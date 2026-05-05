@@ -685,6 +685,93 @@ class AdventureSourceDeletionTombstone(Base):
     created_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class AdventureSpineArtifact(Base):
+    __tablename__ = "adventure_spine_artifacts"
+    __table_args__ = (
+        CheckConstraint(
+            "artifact_kind in ('section_summary', 'chapter_summary', 'module_spine')",
+            name="ck_adventure_spine_artifacts_kind",
+        ),
+        CheckConstraint(
+            "review_status in ('generated', 'reviewed', 'quarantined')",
+            name="ck_adventure_spine_artifacts_review_status",
+        ),
+        UniqueConstraint(
+            "campaign_id",
+            "source_id",
+            "source_section_id",
+            "artifact_kind",
+            "input_hash",
+            name="uq_adventure_spine_artifact_input",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_section_id: Mapped[str | None] = mapped_column(
+        ForeignKey("adventure_source_sections.id", ondelete="CASCADE"), index=True
+    )
+    llm_run_id: Mapped[str | None] = mapped_column(ForeignKey("llm_runs.id", ondelete="SET NULL"), index=True)
+    provider_profile_id: Mapped[str | None] = mapped_column(
+        ForeignKey("llm_provider_profiles.id", ondelete="SET NULL"), index=True
+    )
+    artifact_kind: Mapped[str] = mapped_column(nullable=False)
+    review_status: Mapped[str] = mapped_column(default="generated", nullable=False)
+    stale: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
+    input_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    provider_profile_hash: Mapped[str] = mapped_column(nullable=False)
+    prompt_version: Mapped[str] = mapped_column(nullable=False)
+    schema_version: Mapped[str] = mapped_column(nullable=False)
+    source_refs_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    summary_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    reviewed_at: Mapped[str | None] = mapped_column()
+    reviewed_by: Mapped[str | None] = mapped_column()
+    quarantined_at: Mapped[str | None] = mapped_column()
+    quarantined_by: Mapped[str | None] = mapped_column()
+    audit_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class AdventureSpineGenerationConfirmation(Base):
+    __tablename__ = "adventure_spine_generation_confirmations"
+    __table_args__ = (
+        CheckConstraint(
+            "provider_locality in ('local', 'remote')",
+            name="ck_adventure_spine_confirmations_locality",
+        ),
+        UniqueConstraint(
+            "campaign_id",
+            "source_id",
+            "provider_profile_hash",
+            "provider_locality",
+            name="uq_adventure_spine_confirmation_key",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    provider_profile_id: Mapped[str | None] = mapped_column(
+        ForeignKey("llm_provider_profiles.id", ondelete="SET NULL"), index=True
+    )
+    provider_profile_hash: Mapped[str] = mapped_column(nullable=False)
+    provider_locality: Mapped[str] = mapped_column(nullable=False)
+    confirmed_by: Mapped[str | None] = mapped_column()
+    confirmed_at: Mapped[str] = mapped_column(nullable=False)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+
+
 class SessionOrderCounter(Base):
     __tablename__ = "session_order_counters"
 

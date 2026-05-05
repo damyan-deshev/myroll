@@ -221,7 +221,7 @@ def test_health_reports_db_ok_and_z_timestamp(seeded_settings):
     body = response.json()
     assert body["status"] == "ok"
     assert body["db"] == "ok"
-    assert body["schema_version"] == "20260505_0020"
+    assert body["schema_version"] == "20260505_0021"
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
     assert body["time"].endswith("Z")
@@ -258,7 +258,7 @@ def test_meta_reports_seed_and_schema(seeded_settings):
     body = response.json()
     assert body["app"] == "myroll"
     assert body["version"] == "dev"
-    assert body["schema_version"] == "20260505_0020"
+    assert body["schema_version"] == "20260505_0021"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
@@ -286,7 +286,7 @@ def test_storage_status_reports_shortened_paths_and_artifacts(seeded_settings):
     assert body["latest_backup"]["created_at"].endswith("Z")
     assert body["latest_export"]["archive_name"].endswith(".export.tar.gz")
     assert body["latest_export"]["download_url"].startswith("/api/storage/exports/")
-    assert body["schema_version"] == "20260505_0020"
+    assert body["schema_version"] == "20260505_0021"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["private_demo_name_map_active"] is False
 
@@ -1618,6 +1618,48 @@ def test_adventure_blocking_sections_cannot_be_compiled_by_review(migrated_setti
     assert established.status_code == 200
     with get_engine(migrated_settings).connect() as connection:
         assert connection.execute(select(ScribeCorpusCard).where(ScribeCorpusCard.lane == "adventure_source")).first() is None
+
+
+def test_gully_fixture_license_and_import_smoke(migrated_settings):
+    fixture_dir = Path(__file__).parent / "fixtures" / "adventures" / "gully_golden_gorgon"
+    required = {"LICENSE.md", "ATTRIBUTION.md", "SOURCE.md", "original.md", "dirty.md"}
+    assert required.issubset({path.name for path in fixture_dir.iterdir() if path.is_file()})
+
+    attribution = (fixture_dir / "ATTRIBUTION.md").read_text(encoding="utf-8")
+    source_notes = (fixture_dir / "SOURCE.md").read_text(encoding="utf-8")
+    dirty = (fixture_dir / "dirty.md").read_text(encoding="utf-8")
+
+    assert "Robert Raulus" in attribution
+    assert "https://creativecommons.org/licenses/by/4.0/" in attribution
+    assert "text-only markdown conversion" in attribution
+    assert "modified" in attribution.lower()
+    assert "Downloaded artifact SHA256" in source_notes
+    assert "d70bbcefe4952598cbca43ca2ed72f4caef30ea035b91edf101aacca3c664cb1" in source_notes
+    assert "intentionally modified" in dirty
+    assert "not a faithful play copy" in dirty
+
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Gully Fixture Campaign")
+    original = (fixture_dir / "original.md").read_bytes()
+    clean_import = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/import-upload",
+        data={"title": "Gully of the Golden Gorgon"},
+        files={"file": ("gully-original.md", original, "text/markdown")},
+    )
+    assert clean_import.status_code == 201
+    assert clean_import.json()["source"]["section_count"] >= 8
+
+    dirty_import = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/import-upload",
+        data={"title": "Gully dirty fixture"},
+        files={"file": ("gully-dirty.md", dirty.encode("utf-8"), "text/markdown")},
+    )
+    assert dirty_import.status_code == 201
+    dirty_body = json.dumps(dirty_import.json(), ensure_ascii=False)
+    assert "unclosed_fence" in dirty_body
+    assert "dirty_html" in dirty_body
+    assert "contains_image" in dirty_body
+    assert "https://tracker.example" not in dirty_body
 
 
 def test_public_snippet_validation_rejects_cross_campaign_note_and_show_does_not_mutate_runtime(seeded_settings):

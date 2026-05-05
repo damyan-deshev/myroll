@@ -945,3 +945,22 @@ Consequences:
 - Data structures should allow multiple adventure sources per campaign even if the first UX presents one primary source.
 - Dependency Cards are advisory foresight, not memory-candidate evidence.
 - Myroll does not auto-resolve conflicts, auto-promote adventure text to canon, mutate campaign state from suggestions, or score the campaign by how closely it follows the book.
+
+## DR-062: Adventure Spine Harness Is Observability Before Authority
+
+Decision: LLM-6a-ii starts with a Spine Harness pre-slice: licensed fixture, merge contract, derived storage, and one-section summary generation only.
+
+Rationale:
+- Section-summary generation is the first place adventure source text is sent to a configured model provider.
+- Whole-module Spine quality cannot be debugged if fixture conversion, storage, provider drift, and merge logic are introduced in the same slice.
+- Adventure Foresight is useful only if it remains visibly advisory and non-canon while its generation path is tested.
+
+Consequences:
+- The first real fixture is text-only, verified from the primary source license, and includes attribution, source URL, exact downloaded filename, retrieval date, artifact size, SHA256, conversion notes, and excluded assets.
+- `dirty.md` fixture variants are clearly marked as intentionally modified derived test artifacts, not faithful play copies.
+- 6a-ii-pre may create only `section_summary` artifacts. `chapter_summary` and `module_spine` are future schema names but cannot be produced by this pre-slice.
+- Spine artifacts are derived GM-private advisory records, not corpus cards, not recall material, not provider context for existing Scribe tasks, not memory evidence, and not player-safe data.
+- First generation is GM-triggered and requires explicit confirmation keyed by campaign, adventure source, provider profile hash, and provider locality. Remote providers must disclose that selected adventure section text will be sent to that provider.
+- Stale artifacts are unavailable regardless of review status. UI may show "reviewed, now stale", but backend eligibility checks `stale` first.
+- Adventure source deletion purges Spine artifacts and redacts linked `adventure.spine.*` LLM runs down to a text-free shell. Request/response payloads, normalized outputs, source refs, hashes, headings, summary JSON, warning JSON, and specific confidence fields are removed.
+- Real-provider hallucination quality is an advisory matrix/product-quality signal, not a deterministic backend contract.

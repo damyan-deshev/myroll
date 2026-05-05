@@ -25,6 +25,7 @@ from backend.app.db.models import (
     AdventureSource,
     AdventureSourceDeletionTombstone,
     AdventureSourceSection,
+    AdventureSpineArtifact,
     Asset,
     Campaign,
     CampaignMap,
@@ -1771,6 +1772,59 @@ def _delete_adventure_source_cards(db: Session, source_id: str) -> None:
     if card_ids:
         db.execute(text("DELETE FROM scribe_corpus_cards_fts WHERE card_id IN :card_ids").bindparams(bindparam("card_ids", expanding=True)), {"card_ids": card_ids})
         db.execute(delete(ScribeCorpusCard).where(ScribeCorpusCard.id.in_(card_ids)))
+
+
+def _mark_adventure_spine_stale(db: Session, *, source_id: str | None = None, section_id: str | None = None) -> None:
+    now = utc_now_z()
+    statement = update(AdventureSpineArtifact).values(stale=True, updated_at=now)
+    if section_id is not None:
+        statement = statement.where(AdventureSpineArtifact.source_section_id == section_id)
+    elif source_id is not None:
+        statement = statement.where(AdventureSpineArtifact.source_id == source_id)
+    else:
+        return
+    db.execute(statement)
+
+
+def _redact_adventure_spine_runs_for_source(db: Session, *, source_id: str, deletion_correlation_id: str) -> None:
+    run_ids = {
+        row[0]
+        for row in db.execute(
+            select(AdventureSpineArtifact.llm_run_id).where(
+                AdventureSpineArtifact.source_id == source_id,
+                AdventureSpineArtifact.llm_run_id.is_not(None),
+            )
+        )
+    }
+    for run in db.scalars(select(LlmRun).where(LlmRun.task_kind.like("adventure.spine.%"))):
+        try:
+            metadata = json.loads(run.request_metadata_json or "{}")
+        except json.JSONDecodeError:
+            metadata = {}
+        if isinstance(metadata, dict) and metadata.get("adventureSourceId") == source_id:
+            run_ids.add(run.id)
+    if not run_ids:
+        return
+    now = utc_now_z()
+    for run in db.scalars(select(LlmRun).where(LlmRun.id.in_(run_ids))):
+        if not run.task_kind.startswith("adventure.spine."):
+            continue
+        run.request_metadata_json = json.dumps(
+            {
+                "payloadRedacted": True,
+                "redactionReason": "adventure_source_deleted",
+                "deletionCorrelationId": deletion_correlation_id,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        run.request_json = None
+        run.response_text = None
+        run.normalized_output_json = None
+        run.error_message = None
+        run.parse_failure_reason = None
+        run.prompt_tokens_estimate = None
+        run.updated_at = now
 
 
 def _note_out(note: Note) -> NoteOut:
@@ -4728,6 +4782,7 @@ def patch_adventure_source(campaign_id: UUID, source_id: UUID, payload: Adventur
         source.updated_at = now
         if lifecycle_changed:
             db.flush()
+            _mark_adventure_spine_stale(db, source_id=source.id)
             rebuild_campaign_corpus(db, source.campaign_id)
     return _adventure_source_out(source)
 
@@ -4740,14 +4795,17 @@ def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request
         source = _require_adventure_source(db, source_id, campaign_id)
         campaign_id = source.campaign_id
         now = utc_now_z()
+        deletion_correlation_id = _new_id()
+        _redact_adventure_spine_runs_for_source(db, source_id=source.id, deletion_correlation_id=deletion_correlation_id)
         _delete_adventure_source_fts(db, source.id)
+        db.execute(delete(AdventureSpineArtifact).where(AdventureSpineArtifact.source_id == source.id))
         db.delete(source)
         db.flush()
         db.add(
             AdventureSourceDeletionTombstone(
                 id=_new_id(),
                 campaign_id=campaign_id,
-                deletion_correlation_id=_new_id(),
+                deletion_correlation_id=deletion_correlation_id,
                 deleted_by=actor,
                 deleted_at=now,
                 created_at=now,
@@ -4864,6 +4922,7 @@ def patch_adventure_section(campaign_id: UUID, section_id: UUID, payload: Advent
         _upsert_adventure_section_fts(db, section)
         if review_changed:
             db.flush()
+            _mark_adventure_spine_stale(db, section_id=section.id)
             rebuild_campaign_corpus(db, section.campaign_id)
     return _adventure_section_summary_out(db, section)
 

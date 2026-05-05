@@ -295,6 +295,64 @@ export type AdventureSectionSearchResponse = {
   updated_at: string;
 };
 
+export type AdventureSpineArtifact = {
+  id: string;
+  campaign_id: string;
+  source_id: string;
+  source_section_id: string | null;
+  llm_run_id: string | null;
+  provider_profile_id: string | null;
+  artifact_kind: "section_summary" | "chapter_summary" | "module_spine";
+  review_status: "generated" | "reviewed" | "quarantined";
+  stale: boolean;
+  input_hash: string;
+  provider_profile_hash: string;
+  prompt_version: string;
+  schema_version: string;
+  source_refs: Array<Record<string, unknown>>;
+  summary: {
+    summary?: string;
+    confidence?: string;
+    items?: Array<{ kind?: string; text?: string; source_refs?: Array<Record<string, unknown>> }>;
+  } & Record<string, unknown>;
+  warnings: Array<Record<string, unknown>>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdventureSpineSectionStatus = {
+  section_id: string;
+  heading: string;
+  heading_path: string[];
+  review_status: AdventureSectionReviewStatus;
+  blocking_flags: string[];
+  status: string;
+  artifact: AdventureSpineArtifact | null;
+};
+
+export type AdventureSpineResponse = {
+  source_id: string;
+  source_lifecycle_status: AdventureSourceLifecycle;
+  provider_profile_id: string | null;
+  provider_profile_hash: string | null;
+  provider_locality: "local" | "remote" | null;
+  confirmation_required: boolean;
+  sections: AdventureSpineSectionStatus[];
+  artifacts: AdventureSpineArtifact[];
+  updated_at: string;
+};
+
+export type AdventureSpineGenerateResponse = {
+  source_id: string;
+  provider_profile_id: string;
+  provider_profile_hash: string;
+  provider_locality: "local" | "remote";
+  generated: AdventureSpineArtifact[];
+  skipped: Array<Record<string, unknown>>;
+  failed: Array<Record<string, unknown>>;
+  updated_at: string;
+};
+
 export type PublicSnippet = {
   id: string;
   campaign_id: string;

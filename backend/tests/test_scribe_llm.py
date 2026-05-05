@@ -7,10 +7,11 @@ import tarfile
 import uuid
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from backend.app.db.engine import get_engine
-from backend.app.db.models import CampaignMemoryEntry, Entity, LlmProviderProfile, Note, PlanningMarker, SessionRecap
+from backend.app.db.models import AdventureSpineArtifact, CampaignMemoryEntry, Entity, LlmProviderProfile, Note, PlanningMarker, SessionRecap
 from backend.app.factory import create_app
 from backend.app.storage_export import DB_ARCHIVE_PATH, EXPORT_MANIFEST
 from backend.app.time import utc_now_z
@@ -733,6 +734,192 @@ def _fixture_provider(client: TestClient, monkeypatch, fake_send_chat, *, level:
     provider_id = provider.json()["id"]
     assert client.post(f"/api/llm/provider-profiles/{provider_id}/test").status_code == 200
     return provider_id
+
+
+def _reviewed_adventure_source(client: TestClient, campaign_id: str, *, title: str = "Harness Source") -> tuple[dict, dict]:
+    markdown = (
+        "# The Golden Gate\n"
+        "The gate contains the Secret Gorgon Seal and points to Neepton.\n\n"
+        "## Hidden Clock\n"
+        "This section remains unreviewed and must not be summarized yet.\n"
+    )
+    imported = client.post(
+        f"/api/campaigns/{campaign_id}/adventure-sources/import-upload",
+        data={"title": title},
+        files={"file": ("harness.md", markdown.encode("utf-8"), "text/markdown")},
+    )
+    assert imported.status_code == 201
+    source = imported.json()["source"]
+    first_section = next(section for section in imported.json()["sections"] if section["heading"] == "The Golden Gate")
+    reviewed = client.patch(f"/api/campaigns/{campaign_id}/adventure-sections/{first_section['id']}", json={"review_status": "reviewed"})
+    assert reviewed.status_code == 200
+    established = client.patch(
+        f"/api/campaigns/{campaign_id}/adventure-sources/{source['id']}",
+        json={"lifecycle_status": "established"},
+    )
+    assert established.status_code == 200
+    return established.json(), reviewed.json()
+
+
+def test_adventure_spine_section_summary_generation_is_confirmed_and_advisory(migrated_settings, monkeypatch):
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Spine Harness Campaign"}).json()
+    source, section = _reviewed_adventure_source(client, campaign["id"])
+    section_id = section["id"]
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        assert "ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON" in json.dumps(payload)
+        return (
+            json.dumps(
+                {
+                    "summary": "The Golden Gate establishes the gorgon seal.",
+                    "confidence": "high",
+                    "items": [
+                        {
+                            "kind": "location",
+                            "text": "The gate contains the Secret Gorgon Seal.",
+                            "source_refs": [{"section_id": section_id}],
+                        }
+                    ],
+                    "warnings": [],
+                }
+            ),
+            {"provider": "fixture"},
+        )
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    spine = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine",
+        params={"provider_profile_id": provider_id},
+    )
+    assert spine.status_code == 200
+    assert spine.json()["confirmation_required"] is True
+    assert {item["status"] for item in spine.json()["sections"]} >= {"missing", "section_not_reviewed"}
+
+    unconfirmed = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [section_id], "confirm_provider_send": False},
+    )
+    assert unconfirmed.status_code == 409
+    assert unconfirmed.json()["error"]["code"] == "adventure_spine_provider_confirmation_required"
+
+    generated = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [section_id], "confirm_provider_send": True},
+    )
+    assert generated.status_code == 200
+    assert len(generated.json()["generated"]) == 1
+    artifact = generated.json()["generated"][0]
+    assert artifact["artifact_kind"] == "section_summary"
+    assert artifact["summary"]["summary"] == "The Golden Gate establishes the gorgon seal."
+    assert artifact["summary"]["items"][0]["source_refs"] == [{"section_id": section_id}]
+
+    generic_run = client.get(f"/api/llm/runs/{artifact['llm_run_id']}")
+    assert generic_run.status_code == 404
+
+    repeated = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [section_id], "confirm_provider_send": False},
+    )
+    assert repeated.status_code == 200
+    with get_engine(migrated_settings).connect() as connection:
+        count = connection.execute(select(AdventureSpineArtifact).where(AdventureSpineArtifact.source_id == source["id"])).all()
+    assert len(count) == 1
+
+    renamed = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}",
+        json={"title": "Renamed Harness Source"},
+    )
+    assert renamed.status_code == 200
+    after_rename = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine",
+        params={"provider_profile_id": provider_id},
+    )
+    assert after_rename.status_code == 200
+    assert after_rename.json()["confirmation_required"] is False
+
+    assert client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-spine-artifacts/{artifact['id']}",
+        json={"review_status": "reviewed"},
+    ).status_code == 200
+    assert client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{section_id}",
+        json={"review_status": "unreviewed"},
+    ).status_code == 200
+    stale = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine",
+        params={"provider_profile_id": provider_id},
+    )
+    assert stale.status_code == 200
+    assert stale.json()["sections"][0]["status"] == "stale"
+    stale_review = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-spine-artifacts/{artifact['id']}",
+        json={"review_status": "reviewed"},
+    )
+    assert stale_review.status_code == 409
+    assert stale_review.json()["error"]["code"] == "stale_adventure_spine_artifact"
+
+
+def test_adventure_spine_invalid_output_and_delete_redacts_runs(migrated_settings, monkeypatch):
+    monkeypatch.setenv("MYROLL_LLM_PAYLOAD_RETENTION", "debug")
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Spine Redaction Campaign"}).json()
+    source, section = _reviewed_adventure_source(client, campaign["id"], title="Redaction Harness")
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        assert "Secret Gorgon Seal" in json.dumps(payload)
+        return (
+            json.dumps(
+                {
+                    "summary": "The model summarized the Secret Gorgon Seal.",
+                    "confidence": "high",
+                    "items": [{"kind": "location", "text": "Missing refs should fail validation."}],
+                    "warnings": [],
+                }
+            ),
+            {"provider": "fixture"},
+        )
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    generated = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [section["id"]], "confirm_provider_send": True},
+    )
+    assert generated.status_code == 200
+    assert generated.json()["generated"] == []
+    assert generated.json()["failed"][0]["code"] == "adventure_spine_generation_failed"
+
+    connection = sqlite3.connect(migrated_settings.db_path)
+    try:
+        before = connection.execute(
+            "SELECT request_metadata_json, request_json, response_text, normalized_output_json FROM llm_runs WHERE task_kind = ?",
+            ("adventure.spine.section_summary",),
+        ).fetchone()
+    finally:
+        connection.close()
+    assert before is not None
+    assert "Secret Gorgon Seal" in before[1]
+    assert "Secret Gorgon Seal" in before[2]
+
+    deleted = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}")
+    assert deleted.status_code == 204
+
+    connection = sqlite3.connect(migrated_settings.db_path)
+    try:
+        after = connection.execute(
+            "SELECT request_metadata_json, request_json, response_text, normalized_output_json, error_message, parse_failure_reason FROM llm_runs WHERE task_kind = ?",
+            ("adventure.spine.section_summary",),
+        ).fetchone()
+        artifact_count = connection.execute("SELECT COUNT(*) FROM adventure_spine_artifacts").fetchone()[0]
+    finally:
+        connection.close()
+    assert artifact_count == 0
+    metadata = json.loads(after[0])
+    assert metadata["payloadRedacted"] is True
+    assert metadata["redactionReason"] == "adventure_source_deleted"
+    assert after[1:] == (None, None, None, None, None)
+    assert source["id"] not in json.dumps(metadata)
+    assert "Secret Gorgon Seal" not in json.dumps(after, ensure_ascii=False)
 
 
 def test_unreviewed_context_package_cannot_run(migrated_settings, monkeypatch):

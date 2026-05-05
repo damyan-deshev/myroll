@@ -2732,6 +2732,11 @@ LLM-6a-i Adventure Source Import
   No Spine. No Dependency Cards. No prep integration.
   This is a deliberate acceptance boundary, not unfinished prep support.
 
+LLM-6a-ii-pre Spine Harness And Licensed Fixture
+  Real text-only licensed fixture, merge contract, derived Spine storage, and one-section summary generation.
+  No chapter merge. No module spine. No Dependency Cards. No prep integration.
+  This creates observability for Spine generation before any product-authoritative Spine output.
+
 LLM-6a-ii Adventure Spine
   Hierarchical whole-adventure survey: section -> chapter/part spine -> module spine.
   Produces high-level Adventure Foresight summaries, not prep context.
@@ -2770,6 +2775,18 @@ Build across the 6a sub-slices:
 - include future adventure influence only as scoped Spine/Dependency warnings, never as raw future section text unless explicitly pinned by the GM;
 - keep Docling/PDF import as an implementation path over the same document/card model, not a separate evidence model;
 - keep failed/quarantined imports inspectable and excluded from prep context until reviewed.
+
+Spine harness contract:
+- `section_summary` is the only Spine artifact kind generated in 6a-ii-pre. `chapter_summary` and `module_spine` are future schema names only and must not be created by the pre-slice.
+- Section summary input is exactly one established source section that is reviewed, non-quarantined, non-blocking, and within the card/body budget. The prompt must label it `ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON`.
+- Section summary output is bounded JSON with a short summary, confidence, structured items, warnings, and source refs. Structured items that require source refs must point back to the same section ID.
+- Source refs at every future level include source ID, import revision, source hash, section IDs, body hashes, heading paths, generation input hash, prompt version, schema version, and provider profile hash.
+- Deterministic ordering is source order, section order, then artifact level. Re-running unchanged input must produce the same input hash and no duplicate artifact.
+- Failed, quarantined, unreviewed, deleted, or blocking sections are omitted from generation with summary counts. Omission is observable; it is not silently merged.
+- Source lifecycle, section review status, section body hash, import revision, prompt/schema version, provider profile hash, or source deletion makes derived artifacts stale or purged. `stale=true` beats `reviewed` for all backend eligibility checks.
+- Spine artifacts are derived, rebuildable, GM-private, advisory, non-canon, non-player-safe, not memory evidence, not corpus cards, and not queryable by existing recall/context APIs.
+- Source delete purges Spine artifacts and redacts linked `adventure.spine.*` LLM runs down to a shell: task kind/status/timestamp, non-sensitive provider IDs, deletion correlation, and redaction reason only. Request/response text, normalized output, source refs, hashes, section headings, summaries, warnings, and specific confidence fields are removed.
+- First generation for a source/provider requires explicit GM confirmation keyed by campaign ID, adventure source ID, provider profile hash, and provider locality. Rename does not reset confirmation; provider/model/profile/locality/source/campaign changes do.
 
 Spine/chunking strategy:
 - never ask a model to ingest a full long adventure in one prompt;

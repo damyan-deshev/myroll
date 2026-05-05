@@ -8,6 +8,7 @@ import time
 import unicodedata
 import uuid
 from typing import Annotated, Any
+from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
@@ -20,6 +21,10 @@ from sqlalchemy.orm import Session
 from backend.app.api.errors import api_error
 from backend.app.db.engine import session_for_settings
 from backend.app.db.models import (
+    AdventureSource,
+    AdventureSourceSection,
+    AdventureSpineArtifact,
+    AdventureSpineGenerationConfirmation,
     Campaign,
     CampaignMemoryEntry,
     Entity,
@@ -47,6 +52,7 @@ from backend.app.public_safety import (
     warning_ack_required,
 )
 from backend.app.review_rule_packs import PhraseRule, load_phrase_rules
+from backend.app.adventure_import import safe_audit_reason, section_has_blocking_flags
 from backend.app.scribe_corpus import (
     DEFAULT_LIMIT as RECALL_DEFAULT_LIMIT,
     MAX_LIMIT as RECALL_MAX_LIMIT,
@@ -71,6 +77,12 @@ CONFORMANCE_LEVELS = {
     "level_3_tool_capable",
 }
 STRUCTURED_CONFORMANCE = {"level_1_json_best_effort", "level_2_json_validated", "level_3_tool_capable"}
+ADVENTURE_SPINE_SECTION_TASK = "adventure.spine.section_summary"
+ADVENTURE_SPINE_PROMPT_VERSION = "adventure_spine_section_v1"
+ADVENTURE_SPINE_SCHEMA_VERSION = "adventure_spine_section_schema_v1"
+ADVENTURE_SPINE_ARTIFACT_KINDS = {"section_summary", "chapter_summary", "module_spine"}
+ADVENTURE_SPINE_REVIEW_STATUSES = {"generated", "reviewed", "quarantined"}
+LOCAL_PROVIDER_VENDORS = {"ollama", "lmstudio", "kobold"}
 CLAIM_STRENGTHS = {"directly_evidenced", "strong_inference", "weak_inference", "gm_review_required"}
 MEMORY_ACCEPT_STRENGTHS = {"directly_evidenced", "strong_inference"}
 SCOPE_KINDS = {"campaign", "session", "scene"}
@@ -164,6 +176,36 @@ def _require_campaign(db: Session, campaign_id: UUID | str) -> Campaign:
     if campaign is None:
         raise api_error(404, "campaign_not_found", "Campaign not found")
     return campaign
+
+
+def _require_gm_request(request: Request) -> str:
+    role = (request.headers.get("x-myroll-role") or request.headers.get("x-myroll-actor-role") or "gm").strip().lower()
+    if role in {"player", "observer", "viewer"}:
+        raise api_error(403, "gm_role_required", "Adventure Spine is GM-private")
+    actor = (request.headers.get("x-myroll-actor") or request.headers.get("x-myroll-user") or "gm").strip()
+    return actor or "gm"
+
+
+def _require_adventure_source(db: Session, source_id: UUID | str, campaign_id: UUID | str | None = None) -> AdventureSource:
+    source = db.get(AdventureSource, str(source_id))
+    if source is None:
+        raise api_error(404, "adventure_source_not_found", "Adventure source not found")
+    if campaign_id is not None and source.campaign_id != str(campaign_id):
+        raise api_error(404, "adventure_source_not_found", "Adventure source not found")
+    return source
+
+
+def _require_adventure_spine_artifact(
+    db: Session,
+    artifact_id: UUID | str,
+    campaign_id: UUID | str | None = None,
+) -> AdventureSpineArtifact:
+    artifact = db.get(AdventureSpineArtifact, str(artifact_id))
+    if artifact is None:
+        raise api_error(404, "adventure_spine_artifact_not_found", "Adventure Spine artifact not found")
+    if campaign_id is not None and artifact.campaign_id != str(campaign_id):
+        raise api_error(404, "adventure_spine_artifact_not_found", "Adventure Spine artifact not found")
+    return artifact
 
 
 def _require_session(db: Session, session_id: UUID | str) -> CampaignSession:
@@ -414,6 +456,71 @@ class LlmRunOut(BaseModel):
     cancel_requested_at: str | None
     created_at: str
     updated_at: str
+
+
+class AdventureSpineArtifactOut(BaseModel):
+    id: str
+    campaign_id: str
+    source_id: str
+    source_section_id: str | None
+    llm_run_id: str | None
+    provider_profile_id: str | None
+    artifact_kind: str
+    review_status: str
+    stale: bool
+    input_hash: str
+    provider_profile_hash: str
+    prompt_version: str
+    schema_version: str
+    source_refs: list[dict[str, object]]
+    summary: dict[str, object]
+    warnings: list[dict[str, object]]
+    created_at: str
+    updated_at: str
+
+
+class AdventureSpineSectionStatusOut(BaseModel):
+    section_id: str
+    heading: str
+    heading_path: list[str]
+    review_status: str
+    blocking_flags: list[str]
+    status: str
+    artifact: AdventureSpineArtifactOut | None = None
+
+
+class AdventureSpineOut(BaseModel):
+    source_id: str
+    source_lifecycle_status: str
+    provider_profile_id: str | None = None
+    provider_profile_hash: str | None = None
+    provider_locality: str | None = None
+    confirmation_required: bool = False
+    sections: list[AdventureSpineSectionStatusOut]
+    artifacts: list[AdventureSpineArtifactOut]
+    updated_at: str
+
+
+class AdventureSpineGenerateIn(BaseModel):
+    provider_profile_id: UUID
+    section_ids: list[UUID] = Field(default_factory=list)
+    confirm_provider_send: bool = False
+
+
+class AdventureSpineGenerateOut(BaseModel):
+    source_id: str
+    provider_profile_id: str
+    provider_profile_hash: str
+    provider_locality: str
+    generated: list[AdventureSpineArtifactOut]
+    skipped: list[dict[str, object]]
+    failed: list[dict[str, object]]
+    updated_at: str
+
+
+class AdventureSpineArtifactPatch(BaseModel):
+    review_status: str | None = Field(default=None, max_length=40)
+    audit_reason: str | None = Field(default=None, max_length=500)
 
 
 class BuildRecapIn(BaseModel):
@@ -784,6 +891,171 @@ def _provider_out(profile: LlmProviderProfile) -> LlmProviderProfileOut:
     )
 
 
+def _provider_locality(profile: LlmProviderProfile) -> str:
+    parsed = urlparse(profile.base_url)
+    host = (parsed.hostname or "").casefold()
+    if profile.vendor in LOCAL_PROVIDER_VENDORS or host in {"localhost", "127.0.0.1", "::1"}:
+        return "local"
+    return "remote"
+
+
+def _provider_profile_hash(profile: LlmProviderProfile) -> str:
+    payload = {
+        "providerId": profile.id,
+        "vendor": profile.vendor,
+        "baseUrl": profile.base_url,
+        "modelId": profile.model_id,
+        "conformanceLevel": profile.conformance_level,
+        "promptVersion": ADVENTURE_SPINE_PROMPT_VERSION,
+        "schemaVersion": ADVENTURE_SPINE_SCHEMA_VERSION,
+        "sectionBudget": "section_body_v1",
+    }
+    return hashlib.sha256(_json_dump(payload).encode("utf-8")).hexdigest()
+
+
+def _adventure_section_flags(section: AdventureSourceSection) -> list[str]:
+    return [str(item) for item in _json_load(section.extraction_flags_json, [])]
+
+
+def _adventure_blocking_flags(section: AdventureSourceSection) -> list[str]:
+    return sorted({flag for flag in _adventure_section_flags(section) if section_has_blocking_flags([flag])})
+
+
+def _adventure_heading_path(section: AdventureSourceSection) -> list[str]:
+    return [str(item) for item in _json_load(section.heading_path_json, [])]
+
+
+def _adventure_section_source_ref(source: AdventureSource, section: AdventureSourceSection) -> dict[str, object]:
+    return {
+        "kind": "adventure_source_section",
+        "sourceId": source.id,
+        "sectionId": section.id,
+        "importRevision": section.import_revision,
+        "sourceHash": source.source_hash,
+        "bodyHash": section.body_hash,
+        "headingPath": _adventure_heading_path(section),
+        "adventureAsWritten": True,
+        "notCampaignTruth": True,
+    }
+
+
+def _adventure_spine_input_hash(source: AdventureSource, section: AdventureSourceSection, profile_hash: str) -> str:
+    payload = {
+        "artifactKind": "section_summary",
+        "sourceId": source.id,
+        "sourceHash": source.source_hash,
+        "sourceLifecycle": source.lifecycle_status,
+        "sectionId": section.id,
+        "sectionReviewStatus": section.review_status,
+        "sectionBodyHash": section.body_hash,
+        "importRevision": section.import_revision,
+        "promptVersion": ADVENTURE_SPINE_PROMPT_VERSION,
+        "schemaVersion": ADVENTURE_SPINE_SCHEMA_VERSION,
+        "providerProfileHash": profile_hash,
+    }
+    return hashlib.sha256(_json_dump(payload).encode("utf-8")).hexdigest()
+
+
+def _artifact_out(artifact: AdventureSpineArtifact, *, stale: bool | None = None) -> AdventureSpineArtifactOut:
+    return AdventureSpineArtifactOut(
+        id=artifact.id,
+        campaign_id=artifact.campaign_id,
+        source_id=artifact.source_id,
+        source_section_id=artifact.source_section_id,
+        llm_run_id=artifact.llm_run_id,
+        provider_profile_id=artifact.provider_profile_id,
+        artifact_kind=artifact.artifact_kind,
+        review_status=artifact.review_status,
+        stale=artifact.stale if stale is None else stale,
+        input_hash=artifact.input_hash,
+        provider_profile_hash=artifact.provider_profile_hash,
+        prompt_version=artifact.prompt_version,
+        schema_version=artifact.schema_version,
+        source_refs=_json_load(artifact.source_refs_json, []),
+        summary=_json_load(artifact.summary_json, {}),
+        warnings=_json_load(artifact.warnings_json, []),
+        created_at=artifact.created_at,
+        updated_at=artifact.updated_at,
+    )
+
+
+def _section_summary_prompt(source: AdventureSource, section: AdventureSourceSection) -> str:
+    heading_path = " > ".join(_adventure_heading_path(section) or [section.heading])
+    return "\n".join(
+        [
+            "Return valid JSON only.",
+            "",
+            "Task: summarize exactly one adventure-as-written section for GM-private review.",
+            "This is Adventure Foresight, not campaign canon, not played evidence, and not player-safe.",
+            "Summarize only the provided section. Do not infer facts from other sections. Mark unknowns as unknown.",
+            "",
+            "Required JSON shape:",
+            "{",
+            '  "summary": "short section synopsis",',
+            '  "confidence": "low|medium|high|unknown",',
+            '  "items": [',
+            '    {"kind": "npc|location|item|faction|assumption|question", "text": "item text", "source_refs": [{"section_id": "SECTION_ID"}]}',
+            "  ],",
+            '  "warnings": [{"code": "thin_input|fragmentary_input|layout_hazard|other", "severity": "low|medium|high", "message": "warning"}]',
+            "}",
+            "",
+            f"SECTION_ID: {section.id}",
+            f"SOURCE TITLE: {source.title}",
+            f"HEADING PATH: {heading_path}",
+            "",
+            "ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON",
+            section.body,
+        ]
+    )
+
+
+def _validate_section_summary_output(parsed: dict[str, object], *, section_id: str) -> tuple[dict[str, object], list[dict[str, object]]]:
+    summary_text = str(parsed.get("summary") or "").strip()
+    if not summary_text:
+        raise ValueError("section summary is missing summary")
+    confidence = str(parsed.get("confidence") or "unknown").strip().lower()
+    warnings: list[dict[str, object]] = []
+    if confidence not in {"low", "medium", "high", "unknown"}:
+        warnings.append({"code": "invalid_confidence_normalized", "severity": "low", "message": "Confidence was normalized to unknown."})
+        confidence = "unknown"
+    items_raw = parsed.get("items", [])
+    if not isinstance(items_raw, list):
+        raise ValueError("section summary items must be a list")
+    items: list[dict[str, object]] = []
+    for raw in items_raw:
+        if not isinstance(raw, dict):
+            raise ValueError("section summary item must be an object")
+        text_value = str(raw.get("text") or "").strip()
+        if not text_value:
+            raise ValueError("section summary item is missing text")
+        refs = raw.get("source_refs")
+        if not isinstance(refs, list) or not refs:
+            raise ValueError("section summary item is missing source_refs")
+        normalized_refs: list[dict[str, object]] = []
+        for ref in refs:
+            if not isinstance(ref, dict) or str(ref.get("section_id") or "") != section_id:
+                raise ValueError("section summary item references an invalid section")
+            normalized_refs.append({"section_id": section_id})
+        items.append(
+            {
+                "kind": str(raw.get("kind") or "unknown").strip().lower() or "unknown",
+                "text": text_value,
+                "source_refs": normalized_refs,
+            }
+        )
+    for raw_warning in parsed.get("warnings", []) if isinstance(parsed.get("warnings", []), list) else []:
+        if not isinstance(raw_warning, dict):
+            continue
+        warnings.append(
+            {
+                "code": str(raw_warning.get("code") or "other")[:80],
+                "severity": str(raw_warning.get("severity") or "low")[:20],
+                "message": str(raw_warning.get("message") or "")[:500],
+            }
+        )
+    return {"summary": summary_text, "confidence": confidence, "items": items}, warnings
+
+
 def _event_out(event: SessionTranscriptEvent, corrected_by: str | None = None) -> TranscriptEventOut:
     return TranscriptEventOut(
         id=event.id,
@@ -902,7 +1174,12 @@ def _source_classes(source_refs: list[dict[str, object]]) -> list[str]:
 
 
 def _assert_no_adventure_refs(source_refs: list[dict[str, object]]) -> None:
-    if any(ref.get("lane") == "adventure_source" or ref.get("claimRole") == "adventure_as_written" for ref in source_refs):
+    if any(
+        ref.get("lane") == "adventure_source"
+        or ref.get("claimRole") == "adventure_as_written"
+        or ref.get("kind") == "adventure_spine_artifact"
+        for ref in source_refs
+    ):
         raise api_error(400, "adventure_source_not_allowed_in_provider_context", "Adventure-as-written sources cannot enter provider context packages in this slice")
 
 
@@ -3480,6 +3757,372 @@ def correct_transcript_event(event_id: UUID, payload: TranscriptCorrectionCreate
     return _event_out(event)
 
 
+def _spine_artifacts_for_source(db: Session, source_id: str) -> list[AdventureSpineArtifact]:
+    return list(
+        db.scalars(
+            select(AdventureSpineArtifact)
+            .where(AdventureSpineArtifact.source_id == source_id)
+            .order_by(AdventureSpineArtifact.created_at.desc(), AdventureSpineArtifact.id)
+        )
+    )
+
+
+def _spine_sections_for_source(db: Session, source_id: str) -> list[AdventureSourceSection]:
+    return list(
+        db.scalars(
+            select(AdventureSourceSection)
+            .where(AdventureSourceSection.source_id == source_id)
+            .order_by(AdventureSourceSection.order_index, AdventureSourceSection.id)
+        )
+    )
+
+
+def _eligible_spine_section(source: AdventureSource, section: AdventureSourceSection) -> tuple[bool, str]:
+    if source.lifecycle_status != "established":
+        return False, "source_not_established"
+    if section.review_status != "reviewed":
+        return False, "section_not_reviewed"
+    if _adventure_blocking_flags(section):
+        return False, "section_blocking_flags"
+    return True, "eligible"
+
+
+def _spine_out(db: Session, source: AdventureSource, *, profile: LlmProviderProfile | None = None) -> AdventureSpineOut:
+    sections = _spine_sections_for_source(db, source.id)
+    artifacts = _spine_artifacts_for_source(db, source.id)
+    artifacts_by_section: dict[str, AdventureSpineArtifact] = {}
+    for artifact in artifacts:
+        if artifact.artifact_kind == "section_summary" and artifact.source_section_id:
+            artifacts_by_section.setdefault(artifact.source_section_id, artifact)
+    profile_hash = _provider_profile_hash(profile) if profile else None
+    current_hashes = {
+        section.id: _adventure_spine_input_hash(source, section, profile_hash)
+        for section in sections
+        if profile_hash and _eligible_spine_section(source, section)[0]
+    }
+    section_statuses: list[AdventureSpineSectionStatusOut] = []
+    for section in sections:
+        artifact = artifacts_by_section.get(section.id)
+        effective_stale = bool(artifact and (artifact.stale or (current_hashes.get(section.id) and artifact.input_hash != current_hashes[section.id])))
+        eligible, reason = _eligible_spine_section(source, section)
+        if artifact and effective_stale:
+            status_value = "stale"
+        elif artifact:
+            status_value = artifact.review_status
+        elif eligible:
+            status_value = "missing"
+        else:
+            status_value = reason
+        section_statuses.append(
+            AdventureSpineSectionStatusOut(
+                section_id=section.id,
+                heading=section.heading,
+                heading_path=_adventure_heading_path(section),
+                review_status=section.review_status,
+                blocking_flags=_adventure_blocking_flags(section),
+                status=status_value,
+                artifact=_artifact_out(artifact, stale=effective_stale) if artifact else None,
+            )
+        )
+    locality = _provider_locality(profile) if profile else None
+    confirmation_required = False
+    if profile and source.lifecycle_status == "established":
+        confirmation_required = db.scalar(
+            select(func.count()).select_from(AdventureSpineGenerationConfirmation).where(
+                AdventureSpineGenerationConfirmation.campaign_id == source.campaign_id,
+                AdventureSpineGenerationConfirmation.source_id == source.id,
+                AdventureSpineGenerationConfirmation.provider_profile_hash == profile_hash,
+                AdventureSpineGenerationConfirmation.provider_locality == locality,
+            )
+        ) == 0
+    return AdventureSpineOut(
+        source_id=source.id,
+        source_lifecycle_status=source.lifecycle_status,
+        provider_profile_id=profile.id if profile else None,
+        provider_profile_hash=profile_hash,
+        provider_locality=locality,
+        confirmation_required=confirmation_required,
+        sections=section_statuses,
+        artifacts=[_artifact_out(artifact) for artifact in artifacts],
+        updated_at=max([source.updated_at, *(section.updated_at for section in sections), *(artifact.updated_at for artifact in artifacts)], default=utc_now_z()),
+    )
+
+
+def _ensure_spine_confirmation(
+    db: Session,
+    *,
+    campaign_id: str,
+    source_id: str,
+    profile: LlmProviderProfile,
+    actor: str,
+    confirmed: bool,
+) -> tuple[str, str]:
+    profile_hash = _provider_profile_hash(profile)
+    locality = _provider_locality(profile)
+    existing = db.scalar(
+        select(AdventureSpineGenerationConfirmation).where(
+            AdventureSpineGenerationConfirmation.campaign_id == campaign_id,
+            AdventureSpineGenerationConfirmation.source_id == source_id,
+            AdventureSpineGenerationConfirmation.provider_profile_hash == profile_hash,
+            AdventureSpineGenerationConfirmation.provider_locality == locality,
+        )
+    )
+    if existing is not None:
+        return profile_hash, locality
+    if not confirmed:
+        raise api_error(
+            409,
+            "adventure_spine_provider_confirmation_required",
+            f"This will send selected adventure section text to provider {profile.label}.",
+            details=[
+                {
+                    "campaign_id": campaign_id,
+                    "adventure_source_id": source_id,
+                    "provider_profile_hash": profile_hash,
+                    "provider_locality": locality,
+                    "provider_label": profile.label,
+                    "model_id": profile.model_id,
+                }
+            ],
+        )
+    now = utc_now_z()
+    db.add(
+        AdventureSpineGenerationConfirmation(
+            id=_new_id(),
+            campaign_id=campaign_id,
+            source_id=source_id,
+            provider_profile_id=profile.id,
+            provider_profile_hash=profile_hash,
+            provider_locality=locality,
+            confirmed_by=actor,
+            confirmed_at=now,
+            created_at=now,
+        )
+    )
+    db.flush()
+    return profile_hash, locality
+
+
+@router.get("/api/campaigns/{campaign_id}/adventure-sources/{source_id}/spine", response_model=AdventureSpineOut)
+def get_adventure_spine(
+    campaign_id: UUID,
+    source_id: UUID,
+    request: Request,
+    db: DbSession,
+    provider_profile_id: UUID | None = None,
+) -> AdventureSpineOut:
+    _require_gm_request(request)
+    _require_campaign(db, campaign_id)
+    source = _require_adventure_source(db, source_id, campaign_id)
+    profile = _require_provider(db, provider_profile_id) if provider_profile_id else None
+    return _spine_out(db, source, profile=profile)
+
+
+@router.patch("/api/campaigns/{campaign_id}/adventure-spine-artifacts/{artifact_id}", response_model=AdventureSpineArtifactOut)
+def patch_adventure_spine_artifact(
+    campaign_id: UUID,
+    artifact_id: UUID,
+    payload: AdventureSpineArtifactPatch,
+    request: Request,
+    db: DbSession,
+) -> AdventureSpineArtifactOut:
+    actor = _require_gm_request(request)
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        artifact = _require_adventure_spine_artifact(db, artifact_id, campaign_id)
+        data = payload.model_dump(exclude_unset=True)
+        now = utc_now_z()
+        if "review_status" in data and data["review_status"] is not None:
+            status_value = str(data["review_status"])
+            if status_value not in ADVENTURE_SPINE_REVIEW_STATUSES:
+                raise api_error(400, "invalid_adventure_spine_review_status", "Adventure Spine review status is invalid")
+            if artifact.stale and status_value == "reviewed":
+                raise api_error(409, "stale_adventure_spine_artifact", "Stale Adventure Spine artifacts must be regenerated before review")
+            artifact.review_status = status_value
+            artifact.audit_reason = safe_audit_reason(data.get("audit_reason"))
+            if status_value == "reviewed":
+                artifact.reviewed_at = now
+                artifact.reviewed_by = actor
+            elif status_value == "quarantined":
+                artifact.quarantined_at = now
+                artifact.quarantined_by = actor
+        artifact.updated_at = now
+    return _artifact_out(artifact)
+
+
+@router.post("/api/campaigns/{campaign_id}/adventure-sources/{source_id}/spine/section-summaries", response_model=AdventureSpineGenerateOut)
+def generate_adventure_spine_section_summaries(
+    campaign_id: UUID,
+    source_id: UUID,
+    payload: AdventureSpineGenerateIn,
+    request: Request,
+    db: DbSession,
+) -> AdventureSpineGenerateOut:
+    actor = _require_gm_request(request)
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        source = _require_adventure_source(db, source_id, campaign_id)
+        if source.lifecycle_status != "established":
+            raise api_error(400, "adventure_source_not_established", "Adventure source must be established before Spine generation")
+        profile = _require_provider(db, payload.provider_profile_id)
+        if profile.conformance_level not in STRUCTURED_CONFORMANCE:
+            raise api_error(412, "provider_conformance_too_low", "Provider must pass structured JSON testing before Adventure Spine generation")
+        profile_hash, locality = _ensure_spine_confirmation(
+            db,
+            campaign_id=source.campaign_id,
+            source_id=source.id,
+            profile=profile,
+            actor=actor,
+            confirmed=payload.confirm_provider_send,
+        )
+        selected_ids = {str(item) for item in payload.section_ids}
+        section_data: list[dict[str, object]] = []
+        skipped: list[dict[str, object]] = []
+        for section in _spine_sections_for_source(db, source.id):
+            if selected_ids and section.id not in selected_ids:
+                continue
+            eligible, reason = _eligible_spine_section(source, section)
+            if not eligible:
+                skipped.append({"section_id": section.id, "reason": reason})
+                continue
+            input_hash = _adventure_spine_input_hash(source, section, profile_hash)
+            section_data.append(
+                {
+                    "id": section.id,
+                    "input_hash": input_hash,
+                    "source_ref": _adventure_section_source_ref(source, section),
+                }
+            )
+    generated: list[AdventureSpineArtifactOut] = []
+    failed: list[dict[str, object]] = []
+    for item in section_data:
+        with db.begin():
+            section = db.get(AdventureSourceSection, str(item["id"]))
+            source = db.get(AdventureSource, str(source_id))
+            if source is None or section is None:
+                failed.append({"section_id": str(item["id"]), "code": "section_unavailable"})
+                continue
+            prompt = _section_summary_prompt(source, section)
+            request_payload = _chat_request(
+                profile,
+                [
+                    {"role": "system", "content": "Return valid JSON only."},
+                    {"role": "user", "content": prompt},
+                ],
+                response_format=profile.conformance_level == "level_2_json_validated",
+            )
+            started = time.perf_counter()
+            run = _create_run(
+                db,
+                campaign_id=source.campaign_id,
+                session_id=None,
+                task_kind=ADVENTURE_SPINE_SECTION_TASK,
+                provider_profile_id=profile.id,
+                context_package_id=None,
+                request_metadata={
+                    "providerLabel": profile.label,
+                    "modelId": profile.model_id,
+                    "adventureSensitive": True,
+                    "payloadClass": "gm_private_adventure_source",
+                    "providerLocality": locality,
+                    "adventureSourceId": source.id,
+                    "adventureSectionId": section.id,
+                },
+                request_payload=request_payload,
+                prompt_tokens_estimate=_rough_token_estimate(prompt),
+            )
+        response_text: str | None = None
+        try:
+            response_text, provider_metadata = _send_chat(profile, request_payload, timeout=90.0)
+            parsed = _parse_json_object(response_text)
+            summary, warnings = _validate_section_summary_output(parsed, section_id=section.id)
+            source_refs = [item["source_ref"]]
+            now = utc_now_z()
+            artifact_out: AdventureSpineArtifactOut
+            with db.begin():
+                run = _require_run(db, run.id)
+                _finalize_run_success(
+                    db,
+                    run,
+                    response_text=response_text,
+                    normalized_output={"summary": summary, "warnings": warnings, "source_refs": source_refs},
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    metadata=provider_metadata | {"adventureSensitive": True, "providerLocality": locality},
+                )
+                db.execute(
+                    update(AdventureSpineArtifact)
+                    .where(
+                        AdventureSpineArtifact.source_section_id == section.id,
+                        AdventureSpineArtifact.artifact_kind == "section_summary",
+                        AdventureSpineArtifact.input_hash != str(item["input_hash"]),
+                    )
+                    .values(stale=True, updated_at=now)
+                )
+                artifact = db.scalar(
+                    select(AdventureSpineArtifact).where(
+                        AdventureSpineArtifact.campaign_id == source.campaign_id,
+                        AdventureSpineArtifact.source_id == source.id,
+                        AdventureSpineArtifact.source_section_id == section.id,
+                        AdventureSpineArtifact.artifact_kind == "section_summary",
+                        AdventureSpineArtifact.input_hash == str(item["input_hash"]),
+                    )
+                )
+                if artifact is None:
+                    artifact = AdventureSpineArtifact(
+                        id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"myroll:adventure-spine:{source.campaign_id}:{source.id}:{section.id}:{item['input_hash']}")),
+                        campaign_id=source.campaign_id,
+                        source_id=source.id,
+                        source_section_id=section.id,
+                        artifact_kind="section_summary",
+                        review_status="generated",
+                        stale=False,
+                        input_hash=str(item["input_hash"]),
+                        provider_profile_hash=profile_hash,
+                        prompt_version=ADVENTURE_SPINE_PROMPT_VERSION,
+                        schema_version=ADVENTURE_SPINE_SCHEMA_VERSION,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                    db.add(artifact)
+                artifact.llm_run_id = run.id
+                artifact.provider_profile_id = profile.id
+                artifact.review_status = "generated"
+                artifact.stale = False
+                artifact.provider_profile_hash = profile_hash
+                artifact.prompt_version = ADVENTURE_SPINE_PROMPT_VERSION
+                artifact.schema_version = ADVENTURE_SPINE_SCHEMA_VERSION
+                artifact.source_refs_json = _json_dump(source_refs)
+                artifact.summary_json = _json_dump(summary)
+                artifact.warnings_json = _json_dump(warnings)
+                artifact.updated_at = now
+                artifact_out = _artifact_out(artifact)
+            generated.append(artifact_out)
+        except Exception as error:  # noqa: BLE001
+            code = _exception_code(error) if getattr(error, "status_code", None) else "adventure_spine_generation_failed"
+            with db.begin():
+                run = _require_run(db, run.id)
+                _finalize_run_failed(
+                    db,
+                    run,
+                    code=code,
+                    message=str(error),
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    response_text=response_text,
+                    parse_failure_reason=code,
+                )
+            failed.append({"section_id": section.id, "code": code})
+    return AdventureSpineGenerateOut(
+        source_id=str(source_id),
+        provider_profile_id=profile.id,
+        provider_profile_hash=profile_hash,
+        provider_locality=locality,
+        generated=generated,
+        skipped=skipped,
+        failed=failed,
+        updated_at=utc_now_z(),
+    )
+
+
 @router.get("/api/llm/provider-profiles", response_model=LlmProviderProfilesOut)
 def list_provider_profiles(db: DbSession) -> LlmProviderProfilesOut:
     profiles = list(db.scalars(select(LlmProviderProfile).order_by(LlmProviderProfile.updated_at.desc(), LlmProviderProfile.label)))
@@ -4260,7 +4903,10 @@ def accept_memory_candidate(candidate_id: UUID, db: DbSession, payload: MemoryCa
 
 @router.get("/api/llm/runs/{run_id}", response_model=LlmRunOut)
 def get_llm_run(run_id: UUID, db: DbSession) -> LlmRunOut:
-    return _run_out(_require_run(db, run_id))
+    run = _require_run(db, run_id)
+    if run.task_kind.startswith("adventure.spine."):
+        raise api_error(404, "llm_run_not_found", "LLM run not found")
+    return _run_out(run)
 
 
 @router.post("/api/llm/runs/{run_id}/cancel", response_model=LlmRunOut)

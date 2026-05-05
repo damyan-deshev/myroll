@@ -51,6 +51,7 @@ import type {
   AdventureSectionBlockType,
   AdventureSectionSummary,
   AdventureSectionSearchResult,
+  AdventureSpineArtifact,
   AdventureSource,
   AssetBatchUploadResult,
   AssetKind,
@@ -3135,6 +3136,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const [importTitle, setImportTitle] = useState("");
   const [sourceTitle, setSourceTitle] = useState("");
   const [searchText, setSearchText] = useState("");
+  const [spineProviderId, setSpineProviderId] = useState<string | null>(null);
 
   const sourcesQuery = useQuery({
     queryKey: ["adventure-sources", props.selectedCampaignId],
@@ -3162,6 +3164,16 @@ export function AdventureWidget(props: SharedWidgetProps) {
     enabled: Boolean(props.selectedCampaignId && selectedSectionId),
     gcTime: 0
   });
+  const providersQuery = useQuery({ queryKey: ["llm-provider-profiles"], queryFn: api.llmProviderProfiles });
+  const spineProvider = useMemo(
+    () => providersQuery.data?.profiles?.find((profile) => profile.id === spineProviderId) ?? providersQuery.data?.profiles?.[0] ?? null,
+    [providersQuery.data, spineProviderId]
+  );
+  const spineQuery = useQuery({
+    queryKey: ["adventure-spine", props.selectedCampaignId, selectedSource?.id, spineProvider?.id],
+    queryFn: () => api.adventureSpine(props.selectedCampaignId!, selectedSource!.id, spineProvider?.id ?? null),
+    enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established")
+  });
 
   useEffect(() => {
     if (!selectedSource && sourcesQuery.data?.sources[0]) {
@@ -3174,6 +3186,12 @@ export function AdventureWidget(props: SharedWidgetProps) {
     setSelectedSectionId(null);
     setSearchText("");
   }, [selectedSource?.id]);
+
+  useEffect(() => {
+    if (!spineProviderId && providersQuery.data?.profiles?.[0]) {
+      setSpineProviderId(providersQuery.data.profiles[0].id);
+    }
+  }, [providersQuery.data, spineProviderId]);
 
   useEffect(() => {
     const sections = sourceQuery.data?.sections ?? [];
@@ -3219,6 +3237,25 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-source", props.selectedCampaignId, section.source_id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-section-search", props.selectedCampaignId, section.source_id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-section", props.selectedCampaignId, section.id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, section.source_id] });
+    }
+  });
+  const generateSpine = useMutation({
+    mutationFn: (payload: { confirm_provider_send: boolean; section_ids?: string[] }) =>
+      api.generateAdventureSpineSectionSummaries(props.selectedCampaignId!, selectedSource!.id, {
+        provider_profile_id: spineProvider!.id,
+        confirm_provider_send: payload.confirm_provider_send,
+        section_ids: payload.section_ids
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const patchSpineArtifact = useMutation({
+    mutationFn: (payload: { artifact: AdventureSpineArtifact; review_status: AdventureSpineArtifact["review_status"] }) =>
+      api.patchAdventureSpineArtifact(props.selectedCampaignId!, payload.artifact.id, { review_status: payload.review_status }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, selectedSource?.id] });
     }
   });
 
@@ -3228,7 +3265,34 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const searchResults = searchQuery.data?.results ?? [];
   const showingSearch = Boolean(searchText.trim());
   const listItems: Array<AdventureSectionSummary | AdventureSectionSearchResult> = showingSearch ? searchResults : sections;
-  const error = sourcesQuery.error ?? sourceQuery.error ?? searchQuery.error ?? sectionQuery.error ?? uploadSource.error ?? patchSource.error ?? patchSection.error ?? deleteSource.error;
+  const error =
+    sourcesQuery.error ??
+    sourceQuery.error ??
+    searchQuery.error ??
+    sectionQuery.error ??
+    providersQuery.error ??
+    spineQuery.error ??
+    uploadSource.error ??
+    patchSource.error ??
+    patchSection.error ??
+    generateSpine.error ??
+    patchSpineArtifact.error ??
+    deleteSource.error;
+
+  function generateSectionSummaries(sectionIds?: string[]) {
+    if (!spineProvider) return;
+    let confirmed = false;
+    if (spineQuery.data?.confirmation_required) {
+      const locality = spineQuery.data.provider_locality ?? "remote";
+      const message =
+        locality === "remote"
+          ? `This will send selected adventure section text to provider ${spineProvider.label}. Continue?`
+          : `This will send selected adventure section text to local provider ${spineProvider.label}. Continue?`;
+      if (!window.confirm(message)) return;
+      confirmed = true;
+    }
+    generateSpine.mutate({ confirm_provider_send: confirmed, section_ids: sectionIds });
+  }
 
   return (
     <div className="adventure-widget">
@@ -3340,6 +3404,90 @@ export function AdventureWidget(props: SharedWidgetProps) {
           ) : (
             <EmptyText text="Select a section to inspect sanitized markdown." />
           )}
+
+          {selectedSource?.lifecycle_status === "established" ? (
+            <div className="spine-harness">
+              <div className="section-heading">
+                <strong>Spine Harness</strong>
+                <StatusBadge label="GM-private" tone="warn" />
+              </div>
+              <p className="muted-block">Section summaries are Adventure Foresight: not campaign canon, not player-safe, and not prep.</p>
+              <label>
+                <span>Provider</span>
+                <select value={spineProvider?.id ?? ""} onChange={(event) => setSpineProviderId(event.target.value || null)} aria-label="Spine provider profile">
+                  {providersQuery.data?.profiles?.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.label} · {profile.conformance_level}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="token-actions">
+                <button onClick={() => generateSectionSummaries()} disabled={!spineProvider || generateSpine.isPending}>
+                  Generate eligible summaries
+                </button>
+              </div>
+              {spineQuery.data?.confirmation_required && spineProvider ? (
+                <div className="warning-card">
+                  <AlertTriangle size={15} />
+                  <span>This will send selected adventure section text to provider {spineProvider.label} before generation starts.</span>
+                </div>
+              ) : null}
+              <div className="spine-status-grid">
+                {(spineQuery.data?.sections ?? []).map((section) => (
+                  <div key={section.section_id} className="spine-status-row">
+                    <div>
+                      <strong>{section.heading}</strong>
+                      <small>{section.heading_path.join(" > ")}</small>
+                    </div>
+                    <span className="badge-row">
+                      <StatusBadge label={section.status} tone={section.status === "stale" || section.status.includes("blocking") ? "warn" : section.status === "reviewed" || section.status === "generated" ? "ok" : ""} />
+                      {section.blocking_flags.slice(0, 2).map((flag) => <StatusBadge key={flag} label={flag} tone="warn" />)}
+                    </span>
+                    <button onClick={() => generateSectionSummaries([section.section_id])} disabled={!spineProvider || generateSpine.isPending || section.status.includes("not_") || section.status.includes("blocking")}>
+                      Rerun
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {(spineQuery.data?.artifacts ?? []).map((artifact) => (
+                <div key={artifact.id} className="spine-summary-card">
+                  <div className="section-heading">
+                    <strong>{artifact.summary.summary ?? "Generated section summary"}</strong>
+                    <span className="badge-row">
+                      <StatusBadge label="GM-private" tone="warn" />
+                      <StatusBadge label="not campaign canon" tone="warn" />
+                      <StatusBadge label={artifact.stale ? "stale" : artifact.review_status} tone={artifact.stale ? "warn" : artifact.review_status === "reviewed" ? "ok" : ""} />
+                    </span>
+                  </div>
+                  <small>Confidence: {artifact.summary.confidence ?? "unknown"}</small>
+                  {(artifact.summary.items ?? []).length > 0 ? (
+                    <ul>
+                      {(artifact.summary.items ?? []).map((item, index) => (
+                        <li key={`${artifact.id}-${index}`}>
+                          <strong>{item.kind ?? "item"}:</strong> {item.text}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {artifact.warnings.length > 0 ? (
+                    <div className="warning-card">
+                      <AlertTriangle size={15} />
+                      <span>{artifact.warnings.length} generation warning{artifact.warnings.length === 1 ? "" : "s"}</span>
+                    </div>
+                  ) : null}
+                  <div className="token-actions">
+                    <button onClick={() => patchSpineArtifact.mutate({ artifact, review_status: "reviewed" })} disabled={artifact.stale || patchSpineArtifact.isPending}>
+                      Review summary
+                    </button>
+                    <button onClick={() => patchSpineArtifact.mutate({ artifact, review_status: "quarantined" })} disabled={patchSpineArtifact.isPending}>
+                      Quarantine summary
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </section>
       </div>
     </div>

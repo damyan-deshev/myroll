@@ -1119,6 +1119,139 @@ describe("GM shell widgets", () => {
     expect(screen.queryByText("https://tracker.example/x.png")).toBeNull();
   });
 
+  it("renders Adventure Spine Harness and confirms provider generation", async () => {
+    const source = {
+      id: "source-id",
+      campaign_id: "c1",
+      title: "Gully Harness",
+      original_filename: "gully.md",
+      lifecycle_status: "established",
+      import_revision: 1,
+      decoded_char_count: 200,
+      section_count: 1,
+      extraction_flags: [],
+      license_name: null,
+      license_url: null,
+      attribution_text: null,
+      established_at: "2026-05-05T00:00:00Z",
+      quarantined_at: null,
+      created_at: "2026-05-05T00:00:00Z",
+      updated_at: "2026-05-05T00:00:00Z"
+    };
+    const section = {
+      id: "section-id",
+      campaign_id: "c1",
+      source_id: source.id,
+      parent_section_id: null,
+      import_revision: 1,
+      order_index: 0,
+      depth: 1,
+      heading: "The Gate",
+      heading_path: ["The Gate"],
+      body_hash: "hash",
+      start_line: 1,
+      end_line: 4,
+      block_type: "adventure_section",
+      review_status: "reviewed",
+      extraction_flags: [],
+      corpus_eligible: true,
+      blocking_flags: [],
+      reviewed_at: "2026-05-05T00:00:00Z",
+      quarantined_at: null,
+      created_at: source.created_at,
+      updated_at: source.updated_at
+    };
+    const artifact = {
+      id: "artifact-id",
+      campaign_id: "c1",
+      source_id: source.id,
+      source_section_id: section.id,
+      llm_run_id: "run-id",
+      provider_profile_id: "provider-id",
+      artifact_kind: "section_summary",
+      review_status: "generated",
+      stale: false,
+      input_hash: "input-hash",
+      provider_profile_hash: "provider-hash",
+      prompt_version: "v1",
+      schema_version: "v1",
+      source_refs: [{ section_id: section.id }],
+      summary: {
+        summary: "The gate establishes a gorgon clue.",
+        confidence: "high",
+        items: [{ kind: "location", text: "A gorgon clue is present.", source_refs: [{ section_id: section.id }] }]
+      },
+      warnings: [],
+      created_at: source.created_at,
+      updated_at: source.updated_at
+    };
+    const profile = {
+      id: "provider-id",
+      label: "Fixture provider",
+      vendor: "custom",
+      base_url: "https://provider.example/v1",
+      model_id: "fixture-model",
+      key_source: { type: "none", ref: null },
+      conformance_level: "level_2_json_validated",
+      capabilities: {},
+      last_probe_result: null,
+      probed_at: null,
+      created_at: source.created_at,
+      updated_at: source.updated_at
+    };
+    const postBodies: unknown[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/campaigns/c1/adventure-sources") return jsonResponse({ sources: [source], updated_at: source.updated_at });
+      if (url === "/api/campaigns/c1/adventure-sources/source-id") return jsonResponse({ source, sections: [section], updated_at: source.updated_at });
+      if (url === "/api/campaigns/c1/adventure-sections/section-id") return jsonResponse({ ...section, body: "Gate body", preview_body: "Gate body" });
+      if (url === "/api/llm/provider-profiles") return jsonResponse({ profiles: [profile], updated_at: source.updated_at });
+      if (url === "/api/campaigns/c1/adventure-sources/source-id/spine?provider_profile_id=provider-id") {
+        return jsonResponse({
+          source_id: source.id,
+          source_lifecycle_status: "established",
+          provider_profile_id: profile.id,
+          provider_profile_hash: "provider-hash",
+          provider_locality: "remote",
+          confirmation_required: true,
+          sections: [{ section_id: section.id, heading: section.heading, heading_path: section.heading_path, review_status: "reviewed", blocking_flags: [], status: "generated", artifact }],
+          artifacts: [artifact],
+          updated_at: source.updated_at
+        });
+      }
+      if (url === "/api/campaigns/c1/adventure-sources/source-id/spine/section-summaries") {
+        postBodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ source_id: source.id, provider_profile_id: profile.id, provider_profile_hash: "provider-hash", provider_locality: "remote", generated: [artifact], skipped: [], failed: [], updated_at: source.updated_at });
+      }
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    renderWithClient(
+      <AdventureWidget
+        campaigns={[]}
+        sessions={[]}
+        scenes={[]}
+        selectedCampaign={null}
+        selectedCampaignId="c1"
+        selectedSessionId={null}
+        selectedSceneId={null}
+        setSelectedCampaignId={() => undefined}
+        setSelectedSessionId={() => undefined}
+        setSelectedSceneId={() => undefined}
+      />
+    );
+
+    expect(await screen.findByText("Spine Harness")).toBeInTheDocument();
+    expect(screen.getByText("The gate establishes a gorgon clue.")).toBeInTheDocument();
+    expect(screen.getByText("not campaign canon")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Generate eligible summaries"));
+    await waitFor(() => expect(window.confirm).toHaveBeenCalledWith("This will send selected adventure section text to provider Fixture provider. Continue?"));
+    await waitFor(() => expect(postBodies).toHaveLength(1));
+    expect(postBodies[0]).toMatchObject({ provider_profile_id: "provider-id", confirm_provider_send: true });
+  });
+
   it("manages party entities, fields, roster, and publishes party projection", async () => {
     const updatedParty: PartyTrackerConfig = {
       ...partyTracker,

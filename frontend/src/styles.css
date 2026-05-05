@@ -803,6 +803,42 @@ textarea {
   font-size: 12px;
 }
 
+.spine-harness,
+.spine-summary-card {
+  display: grid;
+  gap: 8px;
+  border: 1px solid #28343a;
+  border-radius: 6px;
+  padding: 8px;
+  background: #101619;
+}
+
+.spine-status-grid {
+  display: grid;
+  gap: 6px;
+}
+
+.spine-status-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #253139;
+  border-radius: 6px;
+  padding: 8px;
+  background: #0d1113;
+}
+
+.spine-status-row div {
+  display: grid;
+  gap: 2px;
+}
+
+.spine-status-row small,
+.spine-summary-card small {
+  color: #89969e;
+}
+
 .mini-badge {
   display: inline-flex;
   align-items: center;

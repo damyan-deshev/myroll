@@ -5,6 +5,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 MATRIX_ROOT="${MYROLL_E2E_MATRIX_ROOT:-$PROJECT_ROOT/artifacts/e2e/scribe-campaign-synthetic-matrix}"
+MATRIX_ROOT="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$MATRIX_ROOT")"
+ARTIFACTS_ROOT="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$PROJECT_ROOT/artifacts")"
+case "$MATRIX_ROOT" in
+  "$ARTIFACTS_ROOT"/*) ;;
+  *)
+    echo "MYROLL_E2E_MATRIX_ROOT must resolve under $ARTIFACTS_ROOT" >&2
+    exit 2
+    ;;
+esac
 SCENARIOS=(
   synth_inquest_bg
   synth_heist_bg
