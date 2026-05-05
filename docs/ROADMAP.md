@@ -1162,7 +1162,8 @@ Product decision:
 - First value loop is Scribe-first, not branch-proposal-first: capture what happened, build a reviewed recap, accept memory, recall it later.
 - Branch proposals are primarily prep/review tools after the recap/memory loop works.
 - Next-session prep must support written adventures as well as freestyle campaigns. Imported adventure/module text is a GM-private source lane, not campaign canon; prep adapts adventure-as-written to what actually happened at the table.
-- Adventure import should start with markdown and reviewed structure. Docling/PDF import is the right later pipeline over the same serving shape; OCR/vision from photographed pages is deferred.
+- Adventure import should start with markdown, reviewed structure, import lifecycle, source-location cards, and a progress cursor eligibility window rather than a single current-section pointer. Docling/PDF import is the right later pipeline over the same serving shape; OCR/vision from photographed pages is deferred.
+- Next-session prep packets should be rich editable blocks, not a rigid recap form. The key prep value is divergence resolution: comparing adventure-as-written against campaign canon and helping the GM adapt what comes next.
 - Repository fixtures for adventure import must be original synthetic module text. Purchased/published adventure PDFs may be used locally for structure research, but renamed/paraphrased derived excerpts should not be committed.
 - V1 does not record audio, transcribe audio, summarize live during play, require vectors, require streaming, require tool calls, or auto-update entities from transcripts.
 - AI output is not campaign truth until the GM commits it.

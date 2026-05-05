@@ -918,7 +918,10 @@ Rationale:
 Consequences:
 - Adventure import/progress cursor is a separate slice before next-session prep packets.
 - Adventure cards use a distinct lane/claim role such as `adventure_source` / `adventure_as_written` and remain GM-private.
+- Adventure imports have lifecycle state: `imported`, `reviewed`, `established`, `quarantined`, or `failed`. Only established sources are eligible for prep context by default.
+- Adventure cards carry source location: source document, heading path, section ID, import revision, and source hash.
+- The adventure progress cursor is an eligibility window over current, reached, pinned next, skipped, modified, and blocked sections, not a single pointer.
 - Campaign canon wins over adventure-as-written when the two conflict.
-- Prep output may propose divergence resolutions, but those proposals are private drafts until the GM explicitly applies them.
+- Prep output may propose divergence resolutions, but those proposals are private editable blocks until the GM explicitly applies them.
 - Markdown import is the first implementation target; Docling/PDF/OCR are pipeline options over the same serving shape, not separate evidence models.
 - Raw adventure text is never eligible for `/player`, player-safe context, canon recall, or memory-candidate evidence by default.

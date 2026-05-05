@@ -474,6 +474,55 @@ V1 direction:
 - OCR/vision from photographed pages is deferred until the import/review model is stable;
 - committed test fixtures must use original synthetic adventure text, not renamed or paraphrased copyrighted module content.
 
+Adventure progress is not a single "current section" pointer. Prep needs a small eligibility window:
+- current section;
+- previously reached sections;
+- likely next sections;
+- explicitly pinned sections;
+- skipped, modified, and blocked sections.
+
+Minimum section states:
+
+```ts
+type AdventureSectionState =
+  | "unreached"
+  | "reached"
+  | "current"
+  | "cleared"
+  | "skipped"
+  | "modified"
+  | "blocked";
+```
+
+Minimum progress cursor:
+
+```ts
+type AdventureProgressCursor = {
+  adventureSourceId: string;
+  currentSectionId?: string;
+  pinnedNextSectionIds: string[];
+  modifiedSectionIds: string[];
+  skippedSectionIds: string[];
+  blockedSectionIds: string[];
+};
+```
+
+Every adventure card should carry source location:
+- source document;
+- heading path;
+- section ID;
+- import revision;
+- source hash.
+
+Import lifecycle:
+- `imported`: parsed but not trusted for prep;
+- `reviewed`: GM has inspected structure/cards;
+- `established`: eligible for adventure/prep context;
+- `quarantined`: parsed but blocked from context until fixed;
+- `failed`: import did not produce usable cards.
+
+The prep preview must show the active adventure cursor and section eligibility window before any `session.prep_next` run.
+
 ### 4.3 Session Scribe And Canonization
 
 User story:
@@ -2602,8 +2651,10 @@ Build:
 - add an `adventure_source` lane and `adventure_as_written` claim role for GM-private module/source material;
 - support markdown import first, storing source document metadata, sections, headings, stable section IDs, source hashes, and raw retrieval text;
 - compile adventure section cards into the Scribe/adventure serving layer without treating them as canon, played evidence, public-safe material, or player-display payload;
-- let the GM review/establish an imported adventure and pin a progress cursor such as current chapter/section plus likely next sections;
-- track section state at least as `unreached`, `reached`, `cleared`, `skipped`, or `modified`;
+- let the GM review/establish an imported adventure and maintain a progress cursor eligibility window: current section, reached context, pinned likely next sections, skipped sections, modified sections, and blocked sections;
+- track section state at least as `unreached`, `reached`, `current`, `cleared`, `skipped`, `modified`, or `blocked`;
+- store source location on each card: source document, heading path, section ID, import revision, and source hash;
+- track import lifecycle as `imported`, `reviewed`, `established`, `quarantined`, or `failed`;
 - include only established/pinned/relevant adventure cards in prep contexts, under an explicit `ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON` section;
 - keep Docling/PDF import as an implementation path over the same document/card model, not a separate evidence model;
 - keep failed/quarantined imports inspectable and excluded from prep context until reviewed.
@@ -2616,9 +2667,12 @@ Non-goals:
 
 Tests:
 - imported markdown headings produce stable adventure cards and source hashes;
+- adventure cards expose document title, heading path, section ID, import revision, and source hash;
 - private adventure text is absent from canon recall, player-safe recall, player display, recap evidence, and public-safe context;
 - adventure cards appear only in prep/adventure modes and are labeled `adventure_as_written`;
-- progress cursor controls which adventure sections are eligible for prep context;
+- import lifecycle blocks unreviewed/quarantined/failed sources from prep context;
+- progress cursor eligibility window controls which adventure sections are eligible for prep context;
+- prep preview displays current, likely next, skipped, modified, and blocked sections before run;
 - campaign canon and adventure text can conflict without the adventure text overriding canon;
 - repo fixtures use original synthetic adventure text.
 
@@ -2646,6 +2700,16 @@ Output model:
 - each block carries title, markdown body, optional evidence/source refs, and a clear role label;
 - the GM can edit, dismiss, or `Add to Prep`;
 - saved prep remains private prep by default and does not become canon, public-safe text, or planning state.
+
+Required prep sections:
+- canon-based setup;
+- adventure as written;
+- divergence resolution;
+- planning-based suggestions;
+- speculative prep;
+- GM questions.
+
+`divergence_resolution` is a core value path. It should explicitly compare adventure expectations against campaign canon and propose table-safe adaptation choices without rewriting canon.
 
 Prompt policy:
 - campaign canon wins over adventure-as-written when they conflict;
