@@ -1119,17 +1119,35 @@ def _section_summary_prompt(source: AdventureSource, section: AdventureSourceSec
     )
 
 
+def _rollup_prompt_input_summary(summary: dict[str, object], *, input_scope_key: str) -> dict[str, object]:
+    def normalize(value: object) -> object:
+        if isinstance(value, dict):
+            normalized: dict[str, object] = {}
+            for key, child in value.items():
+                if str(key) == "source_refs":
+                    normalized[key] = [{"artifact_scope_key": input_scope_key}]
+                else:
+                    normalized[str(key)] = normalize(child)
+            return normalized
+        if isinstance(value, list):
+            return [normalize(child) for child in value]
+        return value
+
+    return normalize(summary) if isinstance(summary, dict) else {}
+
+
 def _rollup_prompt(source: AdventureSource, item: dict[str, object]) -> str:
     included = [
         {
             "artifact_scope_key": record["input_scope_key"],
             "artifact_kind": record["input_kind"],
             "review_status": record.get("input_review_status"),
-            "summary": _json_load(db_artifact.summary_json, {}) if (db_artifact := record.get("_artifact")) else None,
+            "summary": _rollup_prompt_input_summary(_json_load(db_artifact.summary_json, {}), input_scope_key=str(record["input_scope_key"])) if (db_artifact := record.get("_artifact")) else None,
         }
         for record in item["records"]  # type: ignore[index]
         if isinstance(record, dict) and record.get("included")
     ]
+    allowed_ref_keys = [str(record["input_scope_key"]) for record in item["records"] if isinstance(record, dict) and record.get("included")]
     coverage = item.get("coverage", {})
     if item["artifact_kind"] == "module_spine":
         task = "produce a module-level Adventure Spine map from rollup summaries"
@@ -1157,6 +1175,7 @@ def _rollup_prompt(source: AdventureSource, item: dict[str, object]) -> str:
             "",
             f"SOURCE TITLE: {source.title}",
             f"ROLLUP SCOPE: {item['scope_key']}",
+            f"VALID SOURCE_REF ARTIFACT_SCOPE_KEYS: {_json_dump(allowed_ref_keys)}",
             f"COVERAGE: {_json_dump(coverage)}",
             "",
             "INPUT SUMMARIES - ADVENTURE FORESIGHT, NOT CAMPAIGN CANON",

@@ -1008,6 +1008,8 @@ def test_adventure_spine_rollups_are_bottom_up_current_and_advisory(migrated_set
                 {"provider": "fixture"},
             )
         if "module-level Adventure Spine" in prompt_text:
+            assert f"section:{gate['id']}" not in prompt_text
+            assert f"section:{hidden['id']}" not in prompt_text
             return (
                 json.dumps(
                     {
