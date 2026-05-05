@@ -2693,6 +2693,12 @@ Status:
 Goal:
 - establish adventure-as-written as a GM-private, non-canon foresight layer so prep can adapt written modules to actual table canon.
 
+Core invariant:
+- ingest whole, serve scoped;
+- Adventure Foresight can advise prep, but it cannot prove campaign truth;
+- source-established does not mean prep-eligible;
+- campaign canon beats adventure-as-written.
+
 Core model:
 
 ```text
@@ -2713,6 +2719,10 @@ Layers:
 Terminology:
 - `Adventure Foresight` is the umbrella for Adventure Spine summaries, Dependency Cards, Dependency Suggestions, and Divergence Candidates;
 - Adventure Foresight is useful for prep and continuity stewardship, but it is not canon, not played evidence, not public-safe text, and not memory-candidate evidence.
+- `Source-established` means the imported document is valid, GM-private, inspectable, and available for adventure workflows.
+- `Spine-established` means the high-level structure is acceptable as advisory foresight.
+- `Dependency-reviewable` means dependency suggestions can appear in just-in-time review.
+- `Prep-eligible` means a specific section/card can enter `session.prep_next`; it is controlled by progress/pin/admissibility, not by source lifecycle alone.
 
 6a is intentionally split into implementation sub-slices:
 
@@ -2720,6 +2730,7 @@ Terminology:
 LLM-6a-i Adventure Source Import
   Markdown import, section tree, block taxonomy, extraction quality, lifecycle, GM-private browsing/search.
   No Spine. No Dependency Cards. No prep integration.
+  This is a deliberate acceptance boundary, not unfinished prep support.
 
 LLM-6a-ii Adventure Spine
   Hierarchical whole-adventure survey: section -> chapter/part spine -> module spine.
@@ -2740,10 +2751,13 @@ Implementation watchpoints:
 - 6a-ii must write the merge contract before code: provider/profile-aware section token budgets and overflow splitting, chapter/part merge rules, module-level merge rules, stable IDs, deterministic ordering, duplicate handling, and schema differences allowed at section/chapter/module granularity.
 - `possible_divergence` suggestions follow the same just-in-time eligibility window as Dependency Cards. Out-of-window suggestions may be accumulated for later review, but they should not flood the GM unless the GM pins or reaches a related section.
 - GM-created prep/planning derived from Adventure Foresight should preserve a lightweight provenance flag such as `adventure_foresight`. This is a diagnostic/audit signal, not a safety boundary and not canon evidence.
+- Section titles and heading paths can be spoilers. Public-safe/player-safe diagnostics must use category-level wording, not adventure titles, section titles, heading paths, source IDs, or future payoff names.
+- The data model must not assume exactly one adventure source. V1 can keep the UX simple with one primary source, but source/progress/eligibility records should be keyed by `adventureSourceId`.
 
 Build across the 6a sub-slices:
 - add an `adventure_source` lane and `adventure_as_written` claim role for GM-private module/source material;
 - support markdown import first, storing source document metadata, sections, headings, stable section IDs, source hashes, and raw retrieval text;
+- distinguish source lifecycle from prep eligibility. An `established` source can be browsed/searched and used for Spine/Foresight, but only current/reached/pinned/admissible sections become prep context;
 - compile adventure section cards into the Scribe/adventure serving layer without treating them as canon, played evidence, public-safe material, or player-display payload;
 - classify imported blocks at least as front matter, playable/adventure section, location, read-aloud, GM notes, NPC, encounter, stat block, map asset, appendix/reference, or back matter;
 - preserve extraction-quality flags so low-confidence layout, image-only pages, OCR-needed pages, and map/stat-block hazards are visible in review;
@@ -2774,6 +2788,7 @@ Conflict detection v1:
 - strong campaign-vs-adventure conflict detection requires an explicit GM-confirmed link;
 - unlinked name overlaps may create `possible_divergence` suggestions only;
 - `possible_divergence` suggestions are scoped through the current/pinned/reached progress window before they appear in normal review;
+- `possible_divergence` is a Scribe suspicion, not a product claim. It cannot change progress, block prep, change dependency state, become a critical warning, enter prep as fact, or serve as campaign evidence without GM confirmation;
 - conflict suggestions never mutate progress, prep, planning, canon, entities, or player state.
 
 Dependency Cards:
@@ -2823,6 +2838,7 @@ GM-mediated loop warning:
 - a GM can intentionally copy Adventure Foresight into a planning marker or private prep note;
 - the resulting prep/planning object should carry provenance such as `source_kind=adventure_foresight` plus source artifact IDs when available;
 - that does not make the foresight canon;
+- the provenance is diagnostic, not an absolute taint. If the table later plays material inspired by foresight, canonization must cite the later played evidence, not the original foresight artifact;
 - future recap/memory still requires played evidence and `Accept into Memory`;
 - UI copy for actions that convert foresight into planning/prep must say `module foresight - not table truth`.
 
@@ -2837,6 +2853,7 @@ Non-goals:
 - no module-following or plot-health score that treats the book as destiny.
 
 Tests:
+- real permissively licensed adventure fixtures may be committed only after license verification and attribution review. Synthetic fixtures remain useful for focused poisoned-phrase and edge-case tests, but they are not enough to validate importer realism;
 - imported markdown headings produce stable adventure cards and source hashes;
 - adventure cards expose document title, heading path, section ID, import revision, and source hash;
 - importer distinguishes front matter, playable sections/locations, read-aloud text, GM notes, NPC/encounter references, stat blocks, map assets, appendix/reference blocks, and back matter;
@@ -2857,9 +2874,13 @@ Tests:
 - adventure matrix scenarios distinguish stochastic dependency quality failures from backend contract failures before 6a-iii ships;
 - oversized sections split deterministically and unchanged source text rebuilds to the same Spine/Dependency artifact IDs and ordering;
 - campaigns without an adventure source hide persistent adventure chrome while keeping the import entry point available;
+- source-established and prep-eligible are tested separately: establishing a source must not make every section eligible for `session.prep_next`;
+- multiple adventure sources can exist without ID collisions, even if V1 exposes only one primary source in the compact UX;
+- public-safe/player-safe diagnostics do not leak adventure source titles, section headings, heading paths, source IDs, or future payoff names;
+- 6a-i has no prep integration by design;
 - prep preview displays current, likely next, skipped, modified, and blocked sections before run;
 - campaign canon and adventure text can conflict without the adventure text overriding canon;
-- repo fixtures use original synthetic adventure text.
+- repo fixtures use either original synthetic adventure text or verified permissively licensed real adventure text with attribution.
 
 Acceptance:
 

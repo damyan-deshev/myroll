@@ -913,7 +913,7 @@ Rationale:
 - Many DMs run from published or homebrew modules rather than pure freestyle notes.
 - Next-session prep needs to compare what the module says with what actually happened at the table.
 - A module can be useful guidance while still being wrong for this campaign after the players diverge from it.
-- Copyrighted adventure PDFs can be used locally for structure research and private GM import, but committed fixtures should be original synthetic adventure text.
+- Copyrighted adventure PDFs can be used locally for structure research and private GM import, but committed fixtures must be either original synthetic adventure text or verified permissively licensed adventure text with attribution.
 
 Consequences:
 - Adventure import/spine/progress cursor is a separate slice before next-session prep packets.
@@ -923,6 +923,7 @@ Consequences:
 - Adventure imports have lifecycle state: `imported`, `reviewed`, `established`, `quarantined`, or `failed`. Only established sources are eligible for prep context by default.
 - Adventure cards carry source location: source document, heading path, section ID, import revision, and source hash.
 - Adventure import preserves extraction quality and block type. Maps, image-only pages, stat blocks, sidebars, read-aloud text, appendices, and front/back matter must not be flattened into undifferentiated prep prose.
+- `Source-established`, `Spine-established`, `Dependency-reviewable`, and `Prep-eligible` are separate states. Establishing an adventure source does not make every section eligible for next-session prep.
 - The adventure progress cursor is an eligibility window over current, reached, pinned next, skipped, modified, and blocked sections, not a single pointer.
 - Whole-adventure ingest may create Adventure Spine summaries and Dependency Cards, but these are foresight artifacts, not prep eligibility and not campaign evidence.
 - Spine/dependency generation uses bottom-up chunking from sections to chapter/part summaries to module-level Spine; never require a whole long module in one model prompt.
@@ -932,11 +933,15 @@ Consequences:
 - V1 Dependency Card vocabulary is deliberately small: directions `seeds`, `enables`, `unlocks`, `contradicted_by_campaign`; severity `critical`, `important`, `optional`, `unknown`; payoff intent `preserve`, `adapt`, `abandon`, `defer`, `unknown`.
 - `replace` remains deferred as a first-class payoff intent/action until GM usage shows it is distinct from `adapt` plus edited prep notes.
 - Strong adventure-vs-campaign conflict warnings require GM-linked adventure/campaign entities or aliases in v1. Unlinked name overlaps are only `possible_divergence` suggestions.
+- `possible_divergence` is a low-authority Scribe suspicion, not a claim. It cannot change progress, block prep, become critical, or enter prep as fact without GM confirmation.
 - Adventure UI is dormant by default but always available through an explicit import action; a freestyle campaign can add an adventure source mid-campaign.
 - A GM can copy Adventure Foresight into prep/planning, but that remains GM-mediated draft/planning. Future canon still requires played evidence and explicit memory acceptance.
+- Foresight-derived prep/planning should preserve diagnostic provenance such as `adventure_foresight`, but this provenance is not an absolute taint and never substitutes for later played evidence.
 - Campaign canon wins over adventure-as-written when the two conflict.
 - Prep output may propose divergence resolutions, but those proposals are private editable blocks until the GM explicitly applies them.
 - Markdown import is the first implementation target; Docling/PDF/OCR are pipeline options over the same serving shape, not separate evidence models.
 - Raw adventure text is never eligible for `/player`, player-safe context, canon recall, or memory-candidate evidence by default.
+- Public/player-safe diagnostics must not reveal adventure titles, section headings, heading paths, source IDs, or future payoff names.
+- Data structures should allow multiple adventure sources per campaign even if the first UX presents one primary source.
 - Dependency Cards are advisory foresight, not memory-candidate evidence.
 - Myroll does not auto-resolve conflicts, auto-promote adventure text to canon, mutate campaign state from suggestions, or score the campaign by how closely it follows the book.
