@@ -454,6 +454,24 @@ prep draft = what the model suggests for next session
 
 Adventure source material is not canon. It is GM-private module guidance. If the table diverges from the written adventure, campaign canon wins and the prep task should help the GM adapt the module.
 
+Core invariant:
+
+```text
+Full ingest gives foresight.
+Progress cursor gives locality.
+Dependency cards give consequence awareness.
+Policy decides admissibility.
+GM confirms authority.
+```
+
+Short form:
+
+```text
+Ingest whole, serve scoped.
+```
+
+Whole-adventure ingest may create foresight artifacts. It must not make the whole adventure prep context.
+
 Example:
 
 ```text
@@ -514,6 +532,35 @@ Every adventure card should carry source location:
 - import revision;
 - source hash.
 
+PDF/layout import reality:
+- even short one-shot adventures can have cover/front matter, playable keyed locations, NPC interaction sections, read-aloud/descriptive text, GM-only lore/revelations, sidebars, maps, appendices, stat blocks, and back matter;
+- simple text extraction may recover prose while losing layout order, boxed/read-aloud boundaries, sidebar placement, stat-block structure, map labels, or drop-cap paragraph starts;
+- PDF/Docling import should report extraction quality per block rather than pretending every extracted paragraph is equally reliable.
+
+Minimum adventure block taxonomy:
+- `front_matter`;
+- `adventure_section`;
+- `location`;
+- `read_aloud`;
+- `gm_notes`;
+- `npc`;
+- `encounter`;
+- `stat_block`;
+- `map_asset`;
+- `appendix_reference`;
+- `back_matter`.
+
+Minimum extraction-quality flags:
+- `text`;
+- `layout`;
+- `ocr_needed`;
+- `image_only`;
+- `low_confidence_order`.
+
+Stat blocks and maps are not ordinary prose:
+- stat blocks should be modeled as structured or semi-structured reference blocks with source page/location and extraction confidence;
+- map/image-only pages should become first-class GM-private asset/reference records with page/source links, even when text extraction is empty.
+
 Import lifecycle:
 - `imported`: parsed but not trusted for prep;
 - `reviewed`: GM has inspected structure/cards;
@@ -522,6 +569,14 @@ Import lifecycle:
 - `failed`: import did not produce usable cards.
 
 The prep preview must show the active adventure cursor and section eligibility window before any `session.prep_next` run.
+
+Future adventure material can influence prep only through constrained channels:
+- high-level established Adventure Spine summaries that do not expose raw future scene text;
+- reviewed Dependency Cards linked to the current/pinned prep window;
+- pending Dependency Suggestions shown as reviewable warnings, not instructions;
+- explicit GM-pinned future sections.
+
+Raw future section text is excluded from prep by default.
 
 ### 4.3 Session Scribe And Canonization
 
@@ -2630,34 +2685,86 @@ Shipped v1 limitations:
 - `candidate_body_resembles_planning_marker` is a conservative exact/substring warning after normalization, not semantic paraphrase detection; GM review remains the authority for whether a candidate describes played events rather than planning intent;
 - hard delete may sever marker/option provenance because new provenance FKs use `ON DELETE SET NULL`.
 
-### LLM-6a: Adventure Import And Progress Cursor
+### LLM-6a: Adventure Import, Spine, And Progress Cursor
 
 Status:
 - planned.
 
 Goal:
-- establish adventure-as-written material as a GM-private corpus lane so prep can adapt written modules to actual table canon.
+- establish adventure-as-written as a GM-private, non-canon foresight layer so prep can adapt written modules to actual table canon.
 
 Core model:
 
 ```text
 Adventure document
   -> reviewed adventure sections/cards
+  -> Adventure Spine
+  -> Dependency Cards
   -> progress cursor
   -> prep context
 ```
+
+Layers:
+- `Adventure Source`: sectioned module/prep text with heading paths, source locations, import revision, source hash, lifecycle, and GM-private visibility. This is what the source document says.
+- `Adventure Spine`: high-level GM-private map of the intended module structure: major arcs, recurring NPCs/factions, important locations, chapter flow, assumptions, future payoffs, fragile moments, clocks/background pressure, and thematic setup/payoff.
+- `Adventure Dependency Cards`: advisory setup/payoff or assumption edges across the module. These are consequence-awareness cards, not graph UI requirements.
+- `Campaign Progress Overlay`: GM-confirmed campaign-specific progress and section/payoff intent.
 
 Build:
 - add an `adventure_source` lane and `adventure_as_written` claim role for GM-private module/source material;
 - support markdown import first, storing source document metadata, sections, headings, stable section IDs, source hashes, and raw retrieval text;
 - compile adventure section cards into the Scribe/adventure serving layer without treating them as canon, played evidence, public-safe material, or player-display payload;
+- classify imported blocks at least as front matter, playable/adventure section, location, read-aloud, GM notes, NPC, encounter, stat block, map asset, appendix/reference, or back matter;
+- preserve extraction-quality flags so low-confidence layout, image-only pages, OCR-needed pages, and map/stat-block hazards are visible in review;
+- ingest the whole adventure early to build source sections, a high-level Adventure Spine, and dependency/payoff suggestions;
 - let the GM review/establish an imported adventure and maintain a progress cursor eligibility window: current section, reached context, pinned likely next sections, skipped sections, modified sections, and blocked sections;
 - track section state at least as `unreached`, `reached`, `current`, `cleared`, `skipped`, `modified`, or `blocked`;
 - store source location on each card: source document, heading path, section ID, import revision, and source hash;
 - track import lifecycle as `imported`, `reviewed`, `established`, `quarantined`, or `failed`;
-- include only established/pinned/relevant adventure cards in prep contexts, under an explicit `ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON` section;
+- include only established/pinned/relevant local adventure cards in prep contexts, under an explicit `ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON` section;
+- include future adventure influence only as scoped Spine/Dependency warnings, never as raw future section text unless explicitly pinned by the GM;
 - keep Docling/PDF import as an implementation path over the same document/card model, not a separate evidence model;
 - keep failed/quarantined imports inspectable and excluded from prep context until reviewed.
+
+Dependency Cards:
+- represent links such as setup -> payoff, clue -> conclusion, hint -> reveal, item/key/writ/map -> later gate, NPC status assumption -> later scene, faction relationship -> later consequence, location state -> later encounter, player knowledge assumption -> later decision, missed early action -> broken future path, or optional emotional seed -> later payoff;
+- carry source section, target section, dependency direction, dependency severity, what must be preserved, failure mode, suggested recovery options, confidence, review status, source locations, and GM intent;
+- are advisory foresight artifacts, not campaign evidence.
+
+Dependency direction examples:
+- `seeds`;
+- `enables`;
+- `explains`;
+- `foreshadows`;
+- `unlocks`;
+- `constrains`;
+- `contradicted_by_campaign`;
+- `alternate_path_to`.
+
+Dependency severity:
+- `critical`: future scene/arc may become unplayable or incoherent;
+- `important`: payoff or resolution path weakens, but alternatives exist;
+- `optional`: emotional/thematic payoff;
+- `flavor`: nice-to-have callback;
+- `unknown`: Scribe is unsure.
+
+GM payoff intent over a dependency:
+- `preserve`: keep the payoff possible;
+- `adapt`: preserve the payoff but change the delivery path;
+- `abandon`: let this payoff die;
+- `replace`: replace it with another payoff;
+- `defer`: GM saw the issue and chose to decide later;
+- `unknown`: no GM decision yet.
+
+Retrieval split:
+- local prep retrieval answers "what source material is relevant to the next session?";
+- foresight retrieval answers "what future payoff, assumption, or opportunity may be affected by the current prep window?";
+- these are separate candidate sets that merge only at the context bundle/preview layer. Do not collapse them into one prompt-soup query.
+
+UX shape:
+- Dependency Cards may form a graph internally, but V1 should expose reviewable cards and prep warnings first;
+- useful actions are `Preserve`, `Adapt`, `Abandon`, `Replace`, `Defer`, `Dismiss`, `Pin related section`, and `Add adaptation to private prep`;
+- do not require the GM to review the whole dependency graph up front. Use just-in-time review for dependencies linked to the current/pinned window.
 
 Non-goals:
 - no automatic copyright-derived fixtures in the repository;
@@ -2668,10 +2775,17 @@ Non-goals:
 Tests:
 - imported markdown headings produce stable adventure cards and source hashes;
 - adventure cards expose document title, heading path, section ID, import revision, and source hash;
+- importer distinguishes front matter, playable sections/locations, read-aloud text, GM notes, NPC/encounter references, stat blocks, map assets, appendix/reference blocks, and back matter;
+- importer marks image-only/OCR-needed/low-confidence-layout blocks instead of silently promoting them into prep text;
+- drop-cap and two-column extraction hazards do not corrupt section identity or source location;
 - private adventure text is absent from canon recall, player-safe recall, player display, recap evidence, and public-safe context;
 - adventure cards appear only in prep/adventure modes and are labeled `adventure_as_written`;
 - import lifecycle blocks unreviewed/quarantined/failed sources from prep context;
 - progress cursor eligibility window controls which adventure sections are eligible for prep context;
+- whole-adventure ingest creates Spine/Dependency artifacts without making future raw sections prep-eligible;
+- future raw section text is absent from prep context unless explicitly pinned by the GM;
+- Dependency Cards cannot be cited as memory-candidate evidence;
+- payoff intent can be set to preserve/adapt/abandon/replace/defer/unknown without mutating canon or progress;
 - prep preview displays current, likely next, skipped, modified, and blocked sections before run;
 - campaign canon and adventure text can conflict without the adventure text overriding canon;
 - repo fixtures use original synthetic adventure text.
@@ -2696,7 +2810,7 @@ Goal:
 
 Output model:
 - the model returns editable prep blocks rather than a single administrative form;
-- block roles include `canon_based`, `adventure_as_written`, `divergence_resolution`, `planning_based`, `speculative_prep`, and `gm_question`;
+- block roles include `canon_based`, `adventure_as_written`, `divergence_resolution`, `dependency_warning`, `foreshadowing_opportunity`, `planning_based`, `speculative_prep`, and `gm_question`;
 - each block carries title, markdown body, optional evidence/source refs, and a clear role label;
 - the GM can edit, dismiss, or `Add to Prep`;
 - saved prep remains private prep by default and does not become canon, public-safe text, or planning state.
@@ -2705,17 +2819,25 @@ Required prep sections:
 - canon-based setup;
 - adventure as written;
 - divergence resolution;
+- dependency warnings;
+- foreshadowing opportunities;
 - planning-based suggestions;
 - speculative prep;
 - GM questions.
 
 `divergence_resolution` is a core value path. It should explicitly compare adventure expectations against campaign canon and propose table-safe adaptation choices without rewriting canon.
 
+`dependency_warning` is risk-oriented: a future scene, payoff, or resolution path may break if a setup, clue, NPC state, item, faction relation, or player-knowledge assumption is missed or invalidated.
+
+`foreshadowing_opportunity` is opportunity-oriented: the current prep window can seed a later reveal, emotional payoff, motif, rumor, symbol, or background pressure without making it required.
+
 Prompt policy:
 - campaign canon wins over adventure-as-written when they conflict;
 - adventure text is module guidance, not table history;
 - planning markers are GM intent, not played evidence;
 - the model may propose creative adaptations, but must label speculation and questions as prep suggestions.
+- a dependency warning is a GM decision point, not an instruction to preserve the book;
+- dependency/adventure source refs are not memory-candidate evidence.
 
 Future apply actions:
 - create planning marker from selected prep block;

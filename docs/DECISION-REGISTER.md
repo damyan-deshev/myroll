@@ -905,9 +905,9 @@ Consequences:
 - The supplement creates only a memory candidate draft with visible `deterministic_planning_marker_candidate` normalization warning. It does not canonize anything; GM `Accept into Memory` remains the only canon write.
 - Synthetic matrix product-quality warnings are allowed to remain review signals once backend contracts, model linkage checks, JSON normalization, and `/player` boundaries pass.
 
-## DR-061: Adventure-As-Written Is A Separate GM-Private Source Lane
+## DR-061: Adventure-As-Written Is A Separate GM-Private Foresight Layer
 
-Decision: written adventures, imported modules, and long-form GM prep documents are modeled as adventure-as-written source material, not as campaign canon or played evidence.
+Decision: written adventures, imported modules, and long-form GM prep documents are modeled as adventure-as-written source material plus GM-private foresight artifacts, not as campaign canon or played evidence.
 
 Rationale:
 - Many DMs run from published or homebrew modules rather than pure freestyle notes.
@@ -916,12 +916,19 @@ Rationale:
 - Copyrighted adventure PDFs can be used locally for structure research and private GM import, but committed fixtures should be original synthetic adventure text.
 
 Consequences:
-- Adventure import/progress cursor is a separate slice before next-session prep packets.
+- Adventure import/spine/progress cursor is a separate slice before next-session prep packets.
 - Adventure cards use a distinct lane/claim role such as `adventure_source` / `adventure_as_written` and remain GM-private.
 - Adventure imports have lifecycle state: `imported`, `reviewed`, `established`, `quarantined`, or `failed`. Only established sources are eligible for prep context by default.
 - Adventure cards carry source location: source document, heading path, section ID, import revision, and source hash.
+- Adventure import preserves extraction quality and block type. Maps, image-only pages, stat blocks, sidebars, read-aloud text, appendices, and front/back matter must not be flattened into undifferentiated prep prose.
 - The adventure progress cursor is an eligibility window over current, reached, pinned next, skipped, modified, and blocked sections, not a single pointer.
+- Whole-adventure ingest may create Adventure Spine summaries and Dependency Cards, but these are foresight artifacts, not prep eligibility and not campaign evidence.
+- Future raw adventure text is excluded from prep by default. It can enter prep only when explicitly pinned by the GM.
+- Future influence normally enters prep through scoped high-level Spine context, reviewed Dependency Cards, or clearly labeled pending dependency suggestions linked to the current/pinned window.
+- Dependency Cards may track setup/payoff, clue/conclusion, NPC/item/faction/location/player-knowledge assumptions, severity, direction, source/target locations, and GM payoff intent.
+- Payoff intent is tracked per dependency as `preserve`, `adapt`, `abandon`, `replace`, `defer`, or `unknown`; a warning is a decision point, not an instruction to obey the book.
 - Campaign canon wins over adventure-as-written when the two conflict.
 - Prep output may propose divergence resolutions, but those proposals are private editable blocks until the GM explicitly applies them.
 - Markdown import is the first implementation target; Docling/PDF/OCR are pipeline options over the same serving shape, not separate evidence models.
 - Raw adventure text is never eligible for `/player`, player-safe context, canon recall, or memory-candidate evidence by default.
+- Dependency Cards are advisory foresight, not memory-candidate evidence.
