@@ -45,4 +45,4 @@ fi
 HOST="${MYROLL_HOST:-127.0.0.1}"
 PORT="${MYROLL_PORT:-8000}"
 
-exec uvicorn backend.app.main:app --host "$HOST" --port "$PORT"
+exec uvicorn backend.app.main:app --host "$HOST" --port "$PORT" --no-access-log
