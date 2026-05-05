@@ -63,6 +63,7 @@ test("English demo profile exports, restores, and preserves explicit public publ
   expect(campaignsResponse.ok()).toBe(true);
   const campaigns = (await campaignsResponse.json()) as Array<{ id: string; name: string }>;
   const campaign = campaigns.find((candidate) => candidate.name === "Chronicle of the Lantern Vale");
+  test.skip(!campaign, "Requires the English demo profile seeded by scripts/start_demo.sh.");
   expect(campaign).toBeTruthy();
 
   const scenesResponse = await request.get(`${apiBase}/api/campaigns/${campaign!.id}/scenes`);

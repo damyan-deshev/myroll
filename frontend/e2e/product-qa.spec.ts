@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const apiBase = process.env.MYROLL_E2E_API_BASE ?? "http://127.0.0.1:8000";
 const screenshotDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../artifacts/playwright");
@@ -83,6 +83,26 @@ function collectPageProblems(page: Page, label: string, problems: string[]): voi
   });
 }
 
+async function dragOnLayer(layer: Locator, start: { x: number; y: number }, end: { x: number; y: number }): Promise<void> {
+  await layer.evaluate(
+    (element, points) => {
+      const rect = element.getBoundingClientRect();
+      const eventInit = (point: { x: number; y: number }, buttons: number) => ({
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + point.x,
+        clientY: rect.top + point.y,
+        button: 0,
+        buttons
+      });
+      element.dispatchEvent(new MouseEvent("mousedown", eventInit(points.start, 1)));
+      element.dispatchEvent(new MouseEvent("mousemove", eventInit(points.end, 1)));
+      element.dispatchEvent(new MouseEvent("mouseup", eventInit(points.end, 0)));
+    },
+    { start, end }
+  );
+}
+
 test.beforeAll(async ({ request }) => {
   const response = await request.get(`${apiBase}/health`);
   expect(response.ok()).toBe(true);
@@ -159,8 +179,8 @@ test("product QA full user journey across GM, assets, maps, and player display",
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator('[data-widget-kind="runtime"]')).toContainText(sceneTitle);
 
-  const handoutFixture = screenshotPath("qa-handout-fixture.png");
-  const mapFixture = screenshotPath("qa-map-fixture.png");
+  const handoutFixture = screenshotPath(`${handoutName}.png`);
+  const mapFixture = screenshotPath(`${mapName}.png`);
   writePngFixture(handoutFixture, 15);
   writePngFixture(mapFixture, 70);
 
@@ -168,11 +188,10 @@ test("product QA full user journey across GM, assets, maps, and player display",
   await expect(assetPanel).toBeVisible();
   await assetPanel.getByLabel("Asset kind").selectOption("handout_image");
   await assetPanel.getByLabel("Asset visibility").selectOption("public_displayable");
-  await assetPanel.getByLabel("Asset name").fill(handoutName);
   await assetPanel.getByLabel("Asset tags").fill("qa, handout");
-  await assetPanel.getByLabel("Asset file").setInputFiles(handoutFixture);
+  await assetPanel.getByLabel("Asset files").setInputFiles(handoutFixture);
   await assetPanel.getByRole("button", { name: /Upload/ }).click();
-  await expect(assetPanel.getByText(handoutName)).toBeVisible();
+  await expect(assetPanel.getByRole("button", { name: new RegExp(`^${handoutName}`) })).toBeVisible();
 
   await assetPanel.getByPlaceholder("Public caption").fill("QA projected handout");
   await assetPanel.getByRole("button", { name: /Send to player/ }).click();
@@ -182,11 +201,10 @@ test("product QA full user journey across GM, assets, maps, and player display",
 
   await assetPanel.getByLabel("Asset kind").selectOption("map_image");
   await assetPanel.getByLabel("Asset visibility").selectOption("public_displayable");
-  await assetPanel.getByLabel("Asset name").fill(mapName);
   await assetPanel.getByLabel("Asset tags").fill("qa, map");
-  await assetPanel.getByLabel("Asset file").setInputFiles(mapFixture);
+  await assetPanel.getByLabel("Asset files").setInputFiles(mapFixture);
   await assetPanel.getByRole("button", { name: /Upload/ }).click();
-  await expect(assetPanel.getByText(mapName)).toBeVisible();
+  await expect(assetPanel.getByRole("button", { name: new RegExp(`^${mapName}`) })).toBeVisible();
 
   const mapPanel = page.locator('[data-widget-kind="map_display"]');
   await expect(mapPanel.getByLabel("Map image asset")).toContainText(mapName);
@@ -198,7 +216,7 @@ test("product QA full user journey across GM, assets, maps, and player display",
 
   const gmGrid = mapPanel.getByLabel("GM grid");
   if (!(await gmGrid.isChecked())) await gmGrid.check();
-  await mapPanel.getByLabel("Grid size").fill("44");
+  await mapPanel.getByRole("spinbutton", { name: "Grid size" }).fill("44");
   await mapPanel.getByLabel("Grid offset X").fill("5");
   await mapPanel.getByLabel("Grid offset Y").fill("7");
   await mapPanel.getByLabel("Grid color").fill("#33ffcc");
@@ -220,30 +238,21 @@ test("product QA full user journey across GM, assets, maps, and player display",
   const fogLayer = mapPanel.locator(".fog-interaction");
   await expect(fogLayer).toBeVisible();
 
-  await fogLayer.hover({ position: { x: 120, y: 90 } });
-  await page.mouse.down();
-  await fogLayer.hover({ position: { x: 360, y: 250 } });
-  await page.mouse.up();
+  await dragOnLayer(fogLayer, { x: 120, y: 90 }, { x: 360, y: 250 });
   await expect(mapPanel.getByText(/Revision 2/)).toBeVisible();
   await page.screenshot({ path: screenshotPath("gm-fog-edit-overlay.png") });
   await expect(player.locator(".player-map canvas")).toBeVisible();
   await player.screenshot({ path: screenshotPath("player-fog-reveal-rect.png") });
 
   await mapPanel.getByLabel("Fog mode").selectOption("hide");
-  await fogLayer.hover({ position: { x: 180, y: 130 } });
-  await page.mouse.down();
-  await fogLayer.hover({ position: { x: 270, y: 200 } });
-  await page.mouse.up();
+  await dragOnLayer(fogLayer, { x: 180, y: 130 }, { x: 270, y: 200 });
   await expect(mapPanel.getByText(/Revision 3/)).toBeVisible();
   await player.screenshot({ path: screenshotPath("player-fog-hide-rect.png") });
 
   await mapPanel.getByLabel("Fog tool").selectOption("brush");
   await mapPanel.getByLabel("Fog mode").selectOption("reveal");
   await mapPanel.getByLabel("Brush radius").fill("18");
-  await fogLayer.hover({ position: { x: 420, y: 120 } });
-  await page.mouse.down();
-  await fogLayer.hover({ position: { x: 520, y: 220 } });
-  await page.mouse.up();
+  await dragOnLayer(fogLayer, { x: 420, y: 120 }, { x: 520, y: 220 });
   await expect(mapPanel.getByText(/Revision 4/)).toBeVisible();
   await player.screenshot({ path: screenshotPath("player-fog-brush.png") });
 

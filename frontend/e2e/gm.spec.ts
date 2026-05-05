@@ -293,19 +293,18 @@ test("asset image display visual flow", async ({ page, request }) => {
     data: { x: 24, y: 72, width: 460, height: 500, z_index: 120 }
   });
 
-  const fixturePath = screenshotPath("asset-fixture.png");
-  writePngFixture(fixturePath);
   const assetName = `Signal Tower ${Date.now()}`;
+  const fixturePath = screenshotPath(`${assetName}.png`);
+  writePngFixture(fixturePath);
 
   await page.goto("/gm/floating");
   const assetPanel = page.locator('[data-widget-kind="asset_library"]');
   await expect(assetPanel).toBeVisible();
   await assetPanel.getByLabel("Asset visibility").selectOption("public_displayable");
-  await assetPanel.getByLabel("Asset name").fill(assetName);
   await assetPanel.getByLabel("Asset tags").fill("signal, handout");
-  await assetPanel.getByLabel("Asset file").setInputFiles(fixturePath);
+  await assetPanel.getByLabel("Asset files").setInputFiles(fixturePath);
   await assetPanel.getByRole("button", { name: /Upload/ }).click();
-  await expect(assetPanel.getByText(assetName)).toBeVisible();
+  await expect(assetPanel.getByRole("button", { name: new RegExp(`^${assetName}`) })).toBeVisible();
 
   const popupPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Open / Reconnect" }).click();
@@ -358,11 +357,6 @@ test("map display visual flow", async ({ page, request }) => {
     data: { x: 1184, y: 72, width: 380, height: 330, z_index: 150 }
   });
 
-  const fixturePath = screenshotPath("map-fixture.png");
-  const portraitFixturePath = screenshotPath("portrait-fixture.png");
-  writePngFixture(fixturePath);
-  writePngFixture(portraitFixturePath);
-
   await page.goto("/gm/floating");
   const runId = Date.now();
   const campaignName = `Map Campaign ${runId}`;
@@ -370,6 +364,10 @@ test("map display visual flow", async ({ page, request }) => {
   const sceneTitle = `Map Scene ${runId}`;
   const mapName = `Harbor Battle Map ${runId}`;
   const portraitName = `Portrait Token ${runId}`;
+  const fixturePath = screenshotPath(`${mapName}.png`);
+  const portraitFixturePath = screenshotPath(`${portraitName}.png`);
+  writePngFixture(fixturePath);
+  writePngFixture(portraitFixturePath);
 
   await page.getByPlaceholder("New campaign").fill(campaignName);
   await page.getByPlaceholder("New campaign").press("Enter");
@@ -393,19 +391,17 @@ test("map display visual flow", async ({ page, request }) => {
   await expect(assetPanel).toBeVisible();
   await assetPanel.getByLabel("Asset kind").selectOption("map_image");
   await assetPanel.getByLabel("Asset visibility").selectOption("public_displayable");
-  await assetPanel.getByLabel("Asset name").fill(mapName);
   await assetPanel.getByLabel("Asset tags").fill("map, harbor");
-  await assetPanel.getByLabel("Asset file").setInputFiles(portraitFixturePath);
+  await assetPanel.getByLabel("Asset files").setInputFiles(fixturePath);
   await assetPanel.getByRole("button", { name: /Upload/ }).click();
-  await expect(assetPanel.getByText(mapName)).toBeVisible();
+  await expect(assetPanel.getByRole("button", { name: new RegExp(`^${mapName}`) })).toBeVisible();
 
   await assetPanel.getByLabel("Asset kind").selectOption("npc_portrait");
   await assetPanel.getByLabel("Asset visibility").selectOption("public_displayable");
-  await assetPanel.getByLabel("Asset name").fill(portraitName);
   await assetPanel.getByLabel("Asset tags").fill("portrait, token");
-  await assetPanel.getByLabel("Asset file").setInputFiles(fixturePath);
+  await assetPanel.getByLabel("Asset files").setInputFiles(portraitFixturePath);
   await assetPanel.getByRole("button", { name: /Upload/ }).click();
-  await expect(assetPanel.getByText(portraitName)).toBeVisible();
+  await expect(assetPanel.getByRole("button", { name: new RegExp(`^${portraitName}`) })).toBeVisible();
 
   const mapPanel = page.locator('[data-widget-kind="map_display"]');
   await expect(mapPanel).toBeVisible();
@@ -418,7 +414,7 @@ test("map display visual flow", async ({ page, request }) => {
 
   const gmGrid = mapPanel.getByLabel("GM grid");
   if (!(await gmGrid.isChecked())) await gmGrid.check();
-  await mapPanel.getByLabel("Grid size").fill("40");
+  await mapPanel.getByRole("spinbutton", { name: "Grid size" }).fill("40");
   await mapPanel.getByLabel("Grid offset X").fill("4");
   await mapPanel.getByLabel("Grid offset Y").fill("6");
   await mapPanel.getByLabel("Grid color").fill("#00ffcc");
@@ -764,7 +760,7 @@ test("party tracker visual flow", async ({ page, request }) => {
   const portraitName = `Party Portrait ${runId}`;
   const secretNotes = `PRIVATE PARTY NOTES ${runId}`;
   const privateTag = `private-party-tag-${runId}`;
-  const fixturePath = screenshotPath("party-portrait-fixture.png");
+  const fixturePath = screenshotPath(`${portraitName}.png`);
   writePngFixture(fixturePath);
 
   await page.goto("/gm/floating");
@@ -780,11 +776,10 @@ test("party tracker visual flow", async ({ page, request }) => {
 
   await assetPanel.getByLabel("Asset kind").selectOption("npc_portrait");
   await assetPanel.getByLabel("Asset visibility").selectOption("public_displayable");
-  await assetPanel.getByLabel("Asset name").fill(portraitName);
   await assetPanel.getByLabel("Asset tags").fill("party, portrait");
-  await assetPanel.getByLabel("Asset file").setInputFiles(fixturePath);
+  await assetPanel.getByLabel("Asset files").setInputFiles(fixturePath);
   await assetPanel.getByRole("button", { name: /Upload/ }).click();
-  await expect(assetPanel.getByText(portraitName)).toBeVisible();
+  await expect(assetPanel.getByRole("button", { name: new RegExp(`^${portraitName}`) })).toBeVisible();
 
   await expect(partyPanel).toBeVisible();
   await partyPanel.getByLabel("Entity kind").selectOption("pc");

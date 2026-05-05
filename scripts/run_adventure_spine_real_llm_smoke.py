@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sqlite3
+import sys
+from pathlib import Path
+from typing import Any
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_VENV_PYTHON = _PROJECT_ROOT / ".venv/bin/python"
+_VENV_ROOT = (_PROJECT_ROOT / ".venv").resolve()
+if os.environ.get("_MYROLL_VENV_REEXEC") != "1" and _VENV_PYTHON.exists() and Path(sys.prefix).resolve() != _VENV_ROOT:
+    os.environ["_MYROLL_VENV_REEXEC"] = "1"
+    os.execv(str(_VENV_PYTHON), [str(_VENV_PYTHON), *sys.argv])
+sys.path.insert(0, str(_PROJECT_ROOT))
+
+from fastapi.testclient import TestClient
+
+from backend.app.db.engine import reset_engine_cache
+from backend.app.db.migrate import upgrade_head
+from backend.app.factory import create_app
+from backend.app.settings import Settings
+
+
+DEFAULT_MODEL = "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q8_K_P"
+BLOCKING_FLAGS = {
+    "body_over_card_cap",
+    "empty_body",
+    "no_headings",
+    "unclosed_fence",
+    "suspicious_fence_span",
+    "parser_failure",
+    "invalid_utf8",
+    "dirty_html",
+}
+
+
+def project_root() -> Path:
+    return _PROJECT_ROOT
+
+
+def _json_response(response) -> dict[str, Any]:  # noqa: ANN001
+    try:
+        return response.json()
+    except Exception:  # noqa: BLE001
+        return {"body": response.text[:1000]}
+
+
+def _assert_run_root(root: Path, repo: Path) -> None:
+    resolved = root.resolve()
+    artifacts = (repo / "artifacts").resolve()
+    if artifacts not in (resolved, *resolved.parents):
+        raise SystemExit(f"Run root must be under {artifacts}: {resolved}")
+
+
+def _post_or_fail(client: TestClient, report: dict[str, Any], key: str, url: str, *, json_body: dict[str, Any]) -> dict[str, Any]:
+    response = client.post(url, json=json_body)
+    report[f"{key}_status"] = response.status_code
+    body = _json_response(response)
+    if response.status_code != 200:
+        report[f"{key}_error"] = body
+        raise RuntimeError(f"{key} failed with status {response.status_code}")
+    return body
+
+
+def _write_report(run_root: Path, report: dict[str, Any]) -> None:
+    run_root.mkdir(parents=True, exist_ok=True)
+    (run_root / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    lines = [
+        "# Adventure Spine Real LLM Smoke",
+        "",
+        f"- Provider: `{report.get('base_url')}`",
+        f"- Model: `{report.get('model')}`",
+        f"- Fixture: `{report.get('fixture')}`",
+        f"- Sections imported: `{report.get('imported_sections')}`",
+        f"- Sections reviewed: `{report.get('reviewed_sections')}`",
+        f"- Sections selected: `{report.get('selected_section_count')}`",
+        f"- Provider probe: `{report.get('provider_probe', {}).get('conformance_level')}`",
+        f"- Section summaries: `{report.get('section_summary_counts')}`",
+        f"- Rollup groups: `{report.get('rollup_groups_counts')}`",
+        f"- Module spine: `{report.get('module_spine_counts')}`",
+        f"- Rollup raw-source marker payload count: `{report.get('rollup_raw_source_marker_payload_count')}`",
+        "",
+    ]
+    if report.get("failures"):
+        lines.append("## Failures")
+        for failure in report["failures"]:
+            lines.append(f"- `{failure}`")
+        lines.append("")
+    (run_root / "report.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def main() -> int:
+    repo = project_root()
+    run_root = Path(os.environ.get("MYROLL_E2E_RUN_ROOT", repo / "artifacts/e2e/adventure-spine-real")).expanduser()
+    _assert_run_root(run_root, repo)
+    if os.environ.get("MYROLL_E2E_KEEP_RUN_ROOT") != "1" and run_root.exists():
+        shutil.rmtree(run_root)
+    data_dir = run_root / "data"
+    fixture = Path(
+        os.environ.get(
+            "MYROLL_E2E_ADVENTURE_FIXTURE",
+            repo / "backend/tests/fixtures/adventures/gully_golden_gorgon/original.md",
+        )
+    ).expanduser()
+    base_url = os.environ.get("MYROLL_E2E_LLM_BASE_URL", "http://192.168.1.117:1234/v1")
+    model = os.environ.get("MYROLL_E2E_LLM_MODEL", DEFAULT_MODEL)
+    section_limit_raw = os.environ.get("MYROLL_E2E_ADVENTURE_SECTION_LIMIT", "8").strip().lower()
+    section_limit = None if section_limit_raw in {"all", "0", ""} else max(1, int(section_limit_raw))
+
+    report: dict[str, Any] = {
+        "base_url": base_url,
+        "model": model,
+        "fixture": str(fixture),
+        "run_root": str(run_root),
+        "failures": [],
+    }
+    try:
+        if not fixture.is_file():
+            raise RuntimeError(f"Fixture not found: {fixture}")
+        for key, value in {
+            "MYROLL_DATA_DIR": str(data_dir),
+            "MYROLL_DB_PATH": str(data_dir / "myroll.e2e.sqlite3"),
+            "MYROLL_ASSET_DIR": str(data_dir / "assets"),
+            "MYROLL_BACKUP_DIR": str(data_dir / "backups"),
+            "MYROLL_EXPORT_DIR": str(data_dir / "exports"),
+            "MYROLL_SEED_MODE": "none",
+            "MYROLL_HOST": "127.0.0.1",
+            "MYROLL_PORT": "8000",
+        }.items():
+            os.environ[key] = value
+
+        reset_engine_cache()
+        settings = Settings.from_env()
+        upgrade_head(settings)
+        client = TestClient(create_app(settings), base_url="http://127.0.0.1:8000")
+
+        campaign = client.post("/api/campaigns", json={"name": "Adventure Spine Real LLM Smoke"}).json()
+        report["campaign_id"] = campaign["id"]
+
+        imported = client.post(
+            f"/api/campaigns/{campaign['id']}/adventure-sources/import-upload",
+            data={
+                "title": "Gully of the Golden Gorgon - real provider smoke",
+                "license_name": "CC BY 4.0",
+                "license_url": "https://creativecommons.org/licenses/by/4.0/",
+                "attribution_text": "Gully of the Golden Gorgon by Robert Raulus; text-only test fixture.",
+            },
+            files={"file": (fixture.name, fixture.read_bytes(), "text/markdown")},
+        )
+        report["import_status"] = imported.status_code
+        if imported.status_code != 201:
+            report["import_error"] = _json_response(imported)
+            raise RuntimeError("adventure import failed")
+        source_detail = imported.json()
+        source = source_detail["source"]
+        sections = source_detail["sections"]
+        report["source_id"] = source["id"]
+        report["imported_sections"] = len(sections)
+
+        reviewed = []
+        blocked = []
+        for section in sections:
+            flags = set(section.get("extraction_flags", []))
+            if flags & BLOCKING_FLAGS:
+                blocked.append({"section_id": section["id"], "heading": section["heading"], "flags": sorted(flags)})
+                continue
+            response = client.patch(
+                f"/api/campaigns/{campaign['id']}/adventure-sections/{section['id']}",
+                json={"review_status": "reviewed"},
+            )
+            if response.status_code == 200:
+                reviewed.append(response.json())
+            else:
+                blocked.append({"section_id": section["id"], "heading": section["heading"], "status": response.status_code})
+        selected = reviewed if section_limit is None else reviewed[:section_limit]
+        report["reviewed_sections"] = len(reviewed)
+        report["blocked_sections"] = blocked
+        report["selected_section_count"] = len(selected)
+        if not selected:
+            raise RuntimeError("no reviewed non-blocking sections selected")
+
+        established = client.patch(
+            f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}",
+            json={"lifecycle_status": "established"},
+        )
+        report["establish_status"] = established.status_code
+        if established.status_code != 200:
+            report["establish_error"] = _json_response(established)
+            raise RuntimeError("source establish failed")
+
+        provider = client.post(
+            "/api/llm/provider-profiles",
+            json={"label": "Adventure Spine real smoke", "vendor": "custom", "base_url": base_url, "model_id": model, "key_source": {"type": "none"}},
+        )
+        report["provider_create_status"] = provider.status_code
+        if provider.status_code != 201:
+            report["provider_create_error"] = _json_response(provider)
+            raise RuntimeError("provider create failed")
+        provider_id = provider.json()["id"]
+        report["provider_id"] = provider_id
+
+        probe = client.post(f"/api/llm/provider-profiles/{provider_id}/test")
+        report["provider_probe_status"] = probe.status_code
+        report["provider_probe"] = _json_response(probe)
+        if probe.status_code != 200 or not report["provider_probe"].get("ok"):
+            raise RuntimeError("provider structured JSON probe failed")
+
+        section_body = _post_or_fail(
+            client,
+            report,
+            "section_summary",
+            f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+            json_body={"provider_profile_id": provider_id, "section_ids": [item["id"] for item in selected], "confirm_provider_send": True},
+        )
+        report["section_summary_counts"] = {key: len(section_body.get(key, [])) for key in ("generated", "failed", "skipped")}
+        report["section_summary_failed"] = section_body.get("failed", [])
+        if not section_body.get("generated") or section_body.get("failed"):
+            raise RuntimeError("section summary generation did not fully pass")
+
+        group_body = _post_or_fail(
+            client,
+            report,
+            "rollup_groups",
+            f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+            json_body={"provider_profile_id": provider_id, "confirm_provider_send": True},
+        )
+        report["rollup_groups_counts"] = {key: len(group_body.get(key, [])) for key in ("generated", "failed", "skipped")}
+        report["rollup_groups_failed"] = group_body.get("failed", [])
+        if not group_body.get("generated") or group_body.get("failed"):
+            raise RuntimeError("rollup group generation did not fully pass")
+
+        module_body = _post_or_fail(
+            client,
+            report,
+            "module_spine",
+            f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/module-spine",
+            json_body={"provider_profile_id": provider_id, "confirm_provider_send": False},
+        )
+        report["module_spine_counts"] = {key: len(module_body.get(key, [])) for key in ("generated", "failed", "skipped")}
+        report["module_spine_failed"] = module_body.get("failed", [])
+        if not module_body.get("generated") or module_body.get("failed"):
+            raise RuntimeError("module spine generation did not fully pass")
+
+        with sqlite3.connect(settings.db_path) as connection:
+            report["artifact_counts"] = [
+                {"artifact_kind": row[0], "review_status": row[1], "stale": row[2], "is_current": row[3], "count": row[4]}
+                for row in connection.execute(
+                    "SELECT artifact_kind, review_status, stale, is_current, COUNT(*) FROM adventure_spine_artifacts GROUP BY artifact_kind, review_status, stale, is_current"
+                )
+            ]
+            report["llm_runs"] = [
+                {"task_kind": row[0], "status": row[1], "error_code": row[2], "duration_ms": row[3], "metadata": json.loads(row[4] or "{}")}
+                for row in connection.execute("SELECT task_kind, status, error_code, duration_ms, request_metadata_json FROM llm_runs ORDER BY created_at")
+            ]
+            report["rollup_raw_source_marker_payload_count"] = connection.execute(
+                "SELECT COUNT(*) FROM llm_runs WHERE task_kind LIKE 'adventure.spine.rollup%' AND COALESCE(request_json, '') LIKE ?",
+                ("%ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON%",),
+            ).fetchone()[0]
+        if report["rollup_raw_source_marker_payload_count"]:
+            raise RuntimeError("rollup prompt unexpectedly contained raw-source marker")
+    except Exception as exc:  # noqa: BLE001
+        report["failures"].append(str(exc))
+        _write_report(run_root, report)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 1
+
+    _write_report(run_root, report)
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
