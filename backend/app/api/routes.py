@@ -22,6 +22,8 @@ from backend.app.db.engine import assert_database_ok, session_for_settings
 from backend.app.db.meta import get_app_meta, get_schema_version
 from backend.app.db.models import (
     AppRuntime,
+    AdventureDependencyCard,
+    AdventureDependencyGenerationScope,
     AdventureSource,
     AdventureSourceDeletionTombstone,
     AdventureSourceSection,
@@ -1802,20 +1804,31 @@ def _delete_adventure_source_cards(db: Session, source_id: str) -> None:
 def _mark_adventure_spine_stale(db: Session, *, source_id: str | None = None, section_id: str | None = None) -> None:
     now = utc_now_z()
     statement = update(AdventureSpineArtifact).values(stale=True, updated_at=now)
+    dependency_scope_statement = update(AdventureDependencyGenerationScope).values(stale=True, updated_at=now)
+    dependency_card_statement = update(AdventureDependencyCard).values(stale=True, updated_at=now)
     if section_id is not None:
         source_row = db.get(AdventureSourceSection, section_id)
         if source_row is None:
             statement = statement.where(AdventureSpineArtifact.source_section_id == section_id)
+            dependency_scope_statement = None
+            dependency_card_statement = None
         else:
             statement = statement.where(AdventureSpineArtifact.source_id == source_row.source_id)
+            dependency_scope_statement = dependency_scope_statement.where(AdventureDependencyGenerationScope.source_id == source_row.source_id)
+            dependency_card_statement = dependency_card_statement.where(AdventureDependencyCard.source_id == source_row.source_id)
     elif source_id is not None:
         statement = statement.where(AdventureSpineArtifact.source_id == source_id)
+        dependency_scope_statement = dependency_scope_statement.where(AdventureDependencyGenerationScope.source_id == source_id)
+        dependency_card_statement = dependency_card_statement.where(AdventureDependencyCard.source_id == source_id)
     else:
         return
     db.execute(statement)
+    if dependency_scope_statement is not None and dependency_card_statement is not None:
+        db.execute(dependency_scope_statement)
+        db.execute(dependency_card_statement)
 
 
-def _redact_adventure_spine_runs_for_source(db: Session, *, source_id: str, deletion_correlation_id: str) -> None:
+def _redact_adventure_foresight_runs_for_source(db: Session, *, source_id: str, deletion_correlation_id: str) -> None:
     run_ids = {
         row[0]
         for row in db.execute(
@@ -1832,11 +1845,18 @@ def _redact_adventure_spine_runs_for_source(db: Session, *, source_id: str, dele
             metadata = {}
         if isinstance(metadata, dict) and metadata.get("adventureSourceId") == source_id:
             run_ids.add(run.id)
+    for run in db.scalars(select(LlmRun).where(LlmRun.task_kind.like("adventure.dependency.%"))):
+        try:
+            metadata = json.loads(run.request_metadata_json or "{}")
+        except json.JSONDecodeError:
+            metadata = {}
+        if isinstance(metadata, dict) and metadata.get("adventureSourceId") == source_id:
+            run_ids.add(run.id)
     if not run_ids:
         return
     now = utc_now_z()
     for run in db.scalars(select(LlmRun).where(LlmRun.id.in_(run_ids))):
-        if not run.task_kind.startswith("adventure.spine."):
+        if not (run.task_kind.startswith("adventure.spine.") or run.task_kind.startswith("adventure.dependency.")):
             continue
         run.request_metadata_json = json.dumps(
             {
@@ -4825,8 +4845,10 @@ def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request
         campaign_id = source.campaign_id
         now = utc_now_z()
         deletion_correlation_id = _new_id()
-        _redact_adventure_spine_runs_for_source(db, source_id=source.id, deletion_correlation_id=deletion_correlation_id)
+        _redact_adventure_foresight_runs_for_source(db, source_id=source.id, deletion_correlation_id=deletion_correlation_id)
         _delete_adventure_source_fts(db, source.id)
+        db.execute(delete(AdventureDependencyCard).where(AdventureDependencyCard.source_id == source.id))
+        db.execute(delete(AdventureDependencyGenerationScope).where(AdventureDependencyGenerationScope.source_id == source.id))
         db.execute(delete(AdventureSpineArtifact).where(AdventureSpineArtifact.source_id == source.id))
         db.delete(source)
         db.flush()

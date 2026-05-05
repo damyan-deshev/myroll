@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from backend.app.db.engine import get_engine
-from backend.app.db.models import AdventureSpineArtifact, CampaignMemoryEntry, Entity, LlmProviderProfile, Note, PlanningMarker, SessionRecap
+from backend.app.db.models import AdventureDependencyCard, AdventureDependencyGenerationScope, AdventureSpineArtifact, CampaignMemoryEntry, Entity, LlmProviderProfile, Note, PlanningMarker, SessionRecap
 from backend.app.factory import create_app
 from backend.app.storage_export import DB_ARCHIVE_PATH, EXPORT_MANIFEST
 from backend.app.time import utc_now_z
@@ -1280,6 +1280,264 @@ def test_adventure_spine_module_overflow_uses_exact_current_part_rollups(migrate
     )
     assert module.status_code == 200
     assert module.json()["generated"][0]["artifact_kind"] == "module_spine"
+
+
+def test_adventure_dependency_cards_are_scoped_versioned_and_advisory(migrated_settings, monkeypatch):
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Dependency Campaign"}).json()
+    session = client.post(f"/api/campaigns/{campaign['id']}/sessions", json={"title": "Opening"}).json()
+    source, sections = _established_adventure_source_with_reviewed_sections(
+        client,
+        campaign["id"],
+        "# Chapter One\nRAW_GATE_BODY should stay out of dependency prompts.\n\n## Tribunal\nThe later tribunal may care about the writ.\n",
+    )
+    source_section = next(section for section in sections if section["heading"] == "Chapter One")
+    target_section = next(section for section in sections if section["heading"] == "Tribunal")
+    send_log: list[str] = []
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        prompt_text = str(payload["messages"][1]["content"])
+        send_log.append(prompt_text)
+        if "suggest sparse Adventure Dependency Cards" in prompt_text:
+            assert "RAW_GATE_BODY" not in prompt_text
+            return (
+                json.dumps(
+                    {
+                        "cards": [
+                            {
+                                "direction": "seeds",
+                                "suggested_impact": "important",
+                                "confidence": "medium",
+                                "source_anchor": {"label": "The writ appears", "artifact_scope_keys": [f"section:{source_section['id']}"]},
+                                "target_anchor": {"label": "Tribunal use", "artifact_scope_keys": [f"section:{target_section['id']}"]},
+                                "explanation": "The early writ may make the later tribunal easier to run.",
+                                "gm_question": "Do you want to preserve this possible payoff?",
+                            }
+                        ],
+                        "warnings": [],
+                    }
+                ),
+                {"provider": "fixture"},
+            )
+        if "module-level Adventure Spine" in prompt_text:
+            return json.dumps({"summary": "Module map.", "confidence": "medium", "future_relevant_elements": [], "warnings": []}), {}
+        if "produce a rollup group summary" in prompt_text:
+            return json.dumps({"summary": "Group map.", "confidence": "medium", "future_relevant_elements": [], "warnings": []}), {}
+        match = re.search(r"SECTION_ID: ([^\n]+)", prompt_text)
+        section_id = match.group(1)
+        return (
+            json.dumps(
+                {
+                    "summary": f"Section summary {section_id}.",
+                    "confidence": "high",
+                    "items": [{"kind": "location", "text": "Bounded summary.", "source_refs": [{"section_id": section_id}]}],
+                    "warnings": [],
+                }
+            ),
+            {},
+        )
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [section["id"] for section in sections], "confirm_provider_send": True},
+    ).status_code == 200
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    ).status_code == 200
+    initial_module = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/module-spine",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    )
+    assert initial_module.status_code == 200, initial_module.json()
+
+    deps = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies",
+        params={"provider_profile_id": provider_id},
+    )
+    assert deps.status_code == 200
+    group_scope = next(scope["generation_scope_key"] for scope in deps.json()["scope_statuses"] if scope["scope_type"] == "group" and scope["status"] != "blocked")
+    assert deps.json()["confirmation_required"] is True
+
+    unconfirmed = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies/suggestions",
+        json={"provider_profile_id": provider_id, "scope_keys": [group_scope], "confirm_provider_send": False},
+    )
+    assert unconfirmed.status_code == 409
+    assert unconfirmed.json()["error"]["code"] == "adventure_spine_provider_confirmation_required"
+
+    generated = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies/suggestions",
+        json={"provider_profile_id": provider_id, "scope_keys": [group_scope], "confirm_provider_send": True},
+    )
+    assert generated.status_code == 200
+    assert len(generated.json()["generated"]) == 1
+    card = generated.json()["generated"][0]
+    assert card["direction"] == "seeds"
+    assert card["suggested_impact"] == "important"
+    assert card["source_anchor"]["section_ids"] == [source_section["id"]]
+    assert card["target_anchor"]["section_ids"] == [target_section["id"]]
+    assert card["usability"] == "reviewable_suggestion"
+    assert "RAW_GATE_BODY" not in "\n".join(prompt for prompt in send_log if "suggest sparse Adventure Dependency Cards" in prompt)
+
+    generic_run = client.get(f"/api/llm/runs/{card['llm_run_id']}")
+    assert generic_run.status_code == 404
+
+    reviewed = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-dependency-cards/{card['id']}",
+        json={"review_status": "reviewed", "intent": "preserve"},
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["usability"] == "current_advisory"
+    assert reviewed.json()["intent"] == "preserve"
+
+    rerun = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies/suggestions",
+        json={"provider_profile_id": provider_id, "scope_keys": [group_scope], "confirm_provider_send": False},
+    )
+    assert rerun.status_code == 200
+    assert len(rerun.json()["linked_prior"]) == 1
+    assert rerun.json()["linked_prior"][0]["related_reviewed_card_id"] == card["id"]
+    assert rerun.json()["linked_prior"][0]["intent"] == "preserve"
+
+    client.post(
+        f"/api/campaigns/{campaign['id']}/scribe/transcript-events",
+        json={"session_id": session["id"], "body": "The party sees a public writ."},
+    )
+    preview = client.post(
+        f"/api/campaigns/{campaign['id']}/llm/context-preview",
+        json={"session_id": session["id"], "task_kind": "session.build_recap", "gm_instruction": "No dependency foresight."},
+    )
+    public_payload = client.get("/api/player-display").json()
+    forbidden = json.dumps({"preview": preview.json(), "public": public_payload}, ensure_ascii=False)
+    assert "The early writ may make" not in forbidden
+    assert "adventure_dependency" not in forbidden
+
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        scope_count = connection.execute("SELECT COUNT(*) FROM adventure_dependency_generation_scopes").fetchone()[0]
+        card_count = connection.execute("SELECT COUNT(*) FROM adventure_dependency_cards").fetchone()[0]
+    assert scope_count == 1
+    assert card_count == 2
+
+    deleted = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}")
+    assert deleted.status_code == 204
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM adventure_dependency_generation_scopes").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM adventure_dependency_cards").fetchone()[0] == 0
+        dependency_run = connection.execute(
+            "SELECT request_metadata_json, request_json, response_text, normalized_output_json FROM llm_runs WHERE task_kind = ?",
+            ("adventure.dependency.suggestions",),
+        ).fetchone()
+    assert dependency_run is not None
+    dependency_metadata = json.loads(dependency_run[0])
+    assert dependency_metadata["payloadRedacted"] is True
+    assert dependency_metadata["redactionReason"] == "adventure_source_deleted"
+    assert dependency_run[1:] == (None, None, None)
+    assert "The early writ may make" not in json.dumps(dependency_run, ensure_ascii=False)
+
+
+def test_adventure_dependency_zero_card_failure_and_stale_edges(migrated_settings, monkeypatch):
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Dependency Stale Campaign"}).json()
+    source, sections = _established_adventure_source_with_reviewed_sections(
+        client,
+        campaign["id"],
+        "# First\nFirst dependency source.\n\n## Second\nSecond dependency target.\n",
+    )
+    mode = {"dependency": "zero"}
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        prompt_text = str(payload["messages"][1]["content"])
+        if "suggest sparse Adventure Dependency Cards" in prompt_text:
+            if mode["dependency"] == "bad":
+                return json.dumps({"cards": [{"direction": "unknown", "source_anchor": {}, "target_anchor": {}, "explanation": "bad"}]}), {}
+            return json.dumps({"cards": [], "warnings": []}), {}
+        if "module-level Adventure Spine" in prompt_text:
+            return json.dumps({"summary": "Module map.", "confidence": "medium", "future_relevant_elements": [], "warnings": []}), {}
+        if "produce a rollup group summary" in prompt_text:
+            return json.dumps({"summary": "Group map.", "confidence": "medium", "future_relevant_elements": [], "warnings": []}), {}
+        match = re.search(r"SECTION_ID: ([^\n]+)", prompt_text)
+        section_id = match.group(1)
+        return json.dumps({"summary": f"Summary {section_id}.", "confidence": "high", "items": [{"kind": "location", "text": "text", "source_refs": [{"section_id": section_id}]}], "warnings": []}), {}
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    first_section = sections[0]
+    second_section = sections[1]
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [first_section["id"]], "confirm_provider_send": True},
+    ).status_code == 200
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    ).status_code == 200
+    module_after_new_section = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/module-spine",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    )
+    assert module_after_new_section.status_code == 200, module_after_new_section.json()
+    deps = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies", params={"provider_profile_id": provider_id}).json()
+    group_scope = next(scope["generation_scope_key"] for scope in deps["scope_statuses"] if scope["scope_type"] == "group" and scope["status"] != "blocked")
+    zero = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies/suggestions",
+        json={"provider_profile_id": provider_id, "scope_keys": [group_scope], "confirm_provider_send": True},
+    )
+    assert zero.status_code == 200
+    assert zero.json()["generated"] == []
+    after_zero = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies", params={"provider_profile_id": provider_id}).json()
+    assert next(scope for scope in after_zero["scope_statuses"] if scope["generation_scope_key"] == group_scope)["status"] == "succeeded_zero_cards"
+
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [second_section["id"]], "confirm_provider_send": False},
+    ).status_code == 200
+    stale_after_input = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies", params={"provider_profile_id": provider_id}).json()
+    assert next(scope for scope in stale_after_input["scope_statuses"] if scope["generation_scope_key"] == group_scope)["status"] == "stale"
+
+
+def test_adventure_dependency_invalid_direction_records_failed_scope(migrated_settings, monkeypatch):
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Dependency Failure Campaign"}).json()
+    source, sections = _established_adventure_source_with_reviewed_sections(
+        client,
+        campaign["id"],
+        "# First\nFirst dependency source.\n",
+    )
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        prompt_text = str(payload["messages"][1]["content"])
+        if "suggest sparse Adventure Dependency Cards" in prompt_text:
+            return json.dumps({"cards": [{"direction": "unknown", "source_anchor": {}, "target_anchor": {}, "explanation": "bad"}]}), {}
+        if "module-level Adventure Spine" in prompt_text:
+            return json.dumps({"summary": "Module map.", "confidence": "medium", "future_relevant_elements": [], "warnings": []}), {}
+        if "produce a rollup group summary" in prompt_text:
+            return json.dumps({"summary": "Group map.", "confidence": "medium", "future_relevant_elements": [], "warnings": []}), {}
+        match = re.search(r"SECTION_ID: ([^\n]+)", prompt_text)
+        section_id = match.group(1)
+        return json.dumps({"summary": f"Summary {section_id}.", "confidence": "high", "items": [{"kind": "location", "text": "text", "source_refs": [{"section_id": section_id}]}], "warnings": []}), {}
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [section["id"] for section in sections], "confirm_provider_send": True},
+    ).status_code == 200
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    ).status_code == 200
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/module-spine",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    ).status_code == 200
+    deps = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies", params={"provider_profile_id": provider_id}).json()
+    group_scope = next(scope["generation_scope_key"] for scope in deps["scope_statuses"] if scope["scope_type"] == "group" and scope["status"] != "blocked")
+    failed = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies/suggestions",
+        json={"provider_profile_id": provider_id, "scope_keys": [group_scope], "confirm_provider_send": True},
+    )
+    assert failed.status_code == 200, failed.json()
+    assert failed.json()["failed"][0]["code"] == "adventure_dependency_generation_failed"
 
 
 def test_provider_locality_uses_url_host_not_vendor():

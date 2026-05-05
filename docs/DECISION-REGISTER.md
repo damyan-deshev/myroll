@@ -985,3 +985,23 @@ Consequences:
 - Provider confirmation extends to derived rollup prompts because generated section/group summaries are still adventure-sensitive.
 - Future-relevant elements in rollups are soft observations only. They cannot carry dependency-shaped fields such as `depends_on`, `unlocks`, `required_for`, `preserve`, `adapt`, `abandon`, `breaks`, or `requires`.
 - Rollup artifacts remain GM-private Adventure Foresight: advisory, non-canon, non-evidence, non-player-safe, not corpus cards, not recall/context material, and not provider context for existing Scribe tasks.
+
+## DR-064: Dependency Cards Are Conditional Foresight, Not Instructions
+
+Decision: LLM-6a-iii creates sparse, reviewable Adventure Dependency Cards from current usable Adventure Spine artifacts. Cards are generated suggestions, not campaign truth, not prep context, and not instructions to preserve the book.
+
+Rationale:
+- Dependency extraction is the first slice where the model can invent convincing cross-module relationships, so generation must be bounded, sparse, anchored, and reviewable.
+- A zero-card result and a failed dependency pass are different product states; both need durable generation-scope records even when no cards exist.
+- GM intent belongs to reviewed card versions, not to transient model suggestions.
+
+Consequences:
+- Dependency generation uses deterministic scopes: group scopes use module spine, one rollup group, and section summaries inside that group; module scope uses module spine and rollup group summaries only. No raw adventure source body or all-groups prompt is used in this slice.
+- Every card requires source and target anchors with Spine artifact IDs and underlying section references when available. Target-less or vague theme cards are rejected.
+- Card identity is ID-based, using source, direction, source/target anchor artifact IDs, underlying section IDs, anchor role/order, and scope type. Labels and explanations are not identity.
+- Generation scopes store included and omitted planned Spine inputs. Omitted or unavailable planned inputs becoming usable stales the scope and cards from that scope.
+- Current suggestion/version semantics prevent reruns from flooding the GM: current unreviewed suggestions can be superseded; reviewed, dismissed, and quarantined cards remain historical; a matching reviewed card produces a linked new suggestion rather than silent overwrite.
+- Suggested impact is labeled "Potential impact if true." It never changes intent, progress, prep eligibility, or future surfacing without GM review.
+- Stale cards are historical/cleanup objects. They may be dismissed or quarantined, but preserve/adapt/abandon/defer intent changes require regenerated or revalidated current cards.
+- Dependency Cards and `adventure.dependency.*` runs remain GM-private Adventure Foresight: not canon, not evidence, not memory-candidate support, not player-safe, not corpus recall, not provider context for existing Scribe tasks, and hidden from generic debug/history.
+- Campaign-canon comparison, divergence detection, entity linking, progress cursor integration, and prep packet use are deferred.

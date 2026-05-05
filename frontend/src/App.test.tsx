@@ -1245,7 +1245,7 @@ describe("GM shell widgets", () => {
 
     expect(await screen.findByText("Spine Harness")).toBeInTheDocument();
     expect(screen.getByText("The gate establishes a gorgon clue.")).toBeInTheDocument();
-    expect(screen.getByText("not campaign canon")).toBeInTheDocument();
+    expect(screen.getAllByText("not campaign canon").length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByText("Generate eligible summaries"));
     await waitFor(() => expect(window.confirm).toHaveBeenCalledWith("This will send selected adventure section text to provider Fixture provider at provider.example. Continue?"));
     await waitFor(() => expect(postBodies).toHaveLength(1));

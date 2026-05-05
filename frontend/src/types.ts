@@ -377,6 +377,85 @@ export type AdventureSpineGenerateResponse = {
   updated_at: string;
 };
 
+export type AdventureDependencyScopeStatus = {
+  id: string | null;
+  source_id: string;
+  generation_scope_key: string;
+  scope_type: "group" | "module" | string;
+  status: "not_run" | "succeeded_with_cards" | "succeeded_zero_cards" | "failed" | "stale" | "blocked" | string;
+  stale: boolean;
+  zero_card_success: boolean;
+  card_count: number;
+  input_hash: string | null;
+  provider_profile_hash: string | null;
+  safe_error_code: string | null;
+  safe_error_message: string | null;
+  latest_failed: { code?: string; message?: string | null; run_id?: string | null } | null;
+  coverage: Record<string, unknown>;
+  updated_at: string | null;
+};
+
+export type AdventureDependencyCard = {
+  id: string;
+  campaign_id: string;
+  source_id: string;
+  generation_scope_id: string | null;
+  generation_scope_key: string;
+  llm_run_id: string | null;
+  fingerprint: string;
+  version: number;
+  is_current_suggestion: boolean;
+  superseded_at: string | null;
+  superseded_by_card_id: string | null;
+  prior_card_id: string | null;
+  related_reviewed_card_id: string | null;
+  review_status: "suggested" | "reviewed" | "quarantined" | "dismissed" | string;
+  intent: "unknown" | "preserve" | "adapt" | "abandon" | "defer" | string;
+  direction: "seeds" | "enables" | "unlocks" | "foreshadows" | "constrains" | string;
+  suggested_impact: "critical" | "important" | "optional" | "unknown" | string;
+  confidence: "low" | "medium" | "high" | "unknown" | string;
+  stale: boolean;
+  usability: string;
+  source_anchor: Record<string, unknown>;
+  target_anchor: Record<string, unknown>;
+  source_refs: Array<Record<string, unknown>>;
+  explanation: string;
+  gm_question: string | null;
+  warnings: Array<Record<string, unknown>>;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdventureDependenciesResponse = {
+  source_id: string;
+  source_lifecycle_status: AdventureSourceLifecycle;
+  provider_profile_id: string | null;
+  provider_profile_hash: string | null;
+  provider_locality: "local" | "remote" | null;
+  confirmation_required: boolean;
+  ready: boolean;
+  scope_statuses: AdventureDependencyScopeStatus[];
+  cards: AdventureDependencyCard[];
+  stale_count: number;
+  zero_card_warnings: Array<Record<string, unknown>>;
+  coverage: Record<string, unknown>;
+  updated_at: string;
+};
+
+export type AdventureDependencyGenerateResponse = {
+  source_id: string;
+  provider_profile_id: string;
+  provider_profile_hash: string;
+  provider_locality: "local" | "remote";
+  generated: AdventureDependencyCard[];
+  updated: AdventureDependencyCard[];
+  linked_prior: AdventureDependencyCard[];
+  skipped: Array<Record<string, unknown>>;
+  failed: Array<Record<string, unknown>>;
+  scope_statuses: AdventureDependencyScopeStatus[];
+  updated_at: string;
+};
+
 export type PublicSnippet = {
   id: string;
   campaign_id: string;

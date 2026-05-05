@@ -51,6 +51,7 @@ import type {
   AdventureSectionBlockType,
   AdventureSectionSummary,
   AdventureSectionSearchResult,
+  AdventureDependencyCard,
   AdventureSpineArtifact,
   AdventureSource,
   AssetBatchUploadResult,
@@ -3188,6 +3189,11 @@ export function AdventureWidget(props: SharedWidgetProps) {
     queryFn: () => api.adventureSpine(props.selectedCampaignId!, selectedSource!.id, spineProvider?.id ?? null),
     enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established")
   });
+  const dependencyQuery = useQuery({
+    queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id, spineProvider?.id],
+    queryFn: () => api.adventureDependencies(props.selectedCampaignId!, selectedSource!.id, spineProvider?.id ?? null),
+    enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established")
+  });
 
   useEffect(() => {
     if (!selectedSource && sourcesQuery.data?.sources[0]) {
@@ -3263,6 +3269,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const generateRollup = useMutation({
@@ -3282,6 +3289,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const patchSpineArtifact = useMutation({
@@ -3289,6 +3297,25 @@ export function AdventureWidget(props: SharedWidgetProps) {
       api.patchAdventureSpineArtifact(props.selectedCampaignId!, payload.artifact.id, { review_status: payload.review_status }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const generateDependencies = useMutation({
+    mutationFn: (payload: { confirm_provider_send: boolean; scope_keys?: string[] }) =>
+      api.generateAdventureDependencySuggestions(props.selectedCampaignId!, selectedSource!.id, {
+        provider_profile_id: spineProvider!.id,
+        confirm_provider_send: payload.confirm_provider_send,
+        scope_keys: payload.scope_keys
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const patchDependencyCard = useMutation({
+    mutationFn: (payload: { card: AdventureDependencyCard; review_status?: AdventureDependencyCard["review_status"]; intent?: AdventureDependencyCard["intent"] }) =>
+      api.patchAdventureDependencyCard(props.selectedCampaignId!, payload.card.id, { review_status: payload.review_status, intent: payload.intent }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
     }
   });
 
@@ -3305,12 +3332,15 @@ export function AdventureWidget(props: SharedWidgetProps) {
     sectionQuery.error ??
     providersQuery.error ??
     spineQuery.error ??
+    dependencyQuery.error ??
     uploadSource.error ??
     patchSource.error ??
     patchSection.error ??
     generateSpine.error ??
     generateRollup.error ??
     patchSpineArtifact.error ??
+    generateDependencies.error ??
+    patchDependencyCard.error ??
     deleteSource.error;
 
   function generateSectionSummaries(sectionIds?: string[]) {
@@ -3353,6 +3383,33 @@ export function AdventureWidget(props: SharedWidgetProps) {
       confirmed = true;
     }
     generateRollup.mutate({ mode, confirm_provider_send: confirmed, scope_keys: scopeKeys });
+  }
+
+  function generateDependencySuggestions(scopeKeys?: string[]) {
+    if (!spineProvider) return;
+    let confirmed = false;
+    if (dependencyQuery.data?.confirmation_required) {
+      const locality = dependencyQuery.data.provider_locality ?? "remote";
+      let destination = spineProvider.base_url;
+      try {
+        destination = new URL(spineProvider.base_url).host;
+      } catch {
+        destination = spineProvider.base_url;
+      }
+      const message =
+        locality === "remote"
+          ? `This will send generated adventure-derived foresight to provider ${spineProvider.label} at ${destination}. Continue?`
+          : `This will send generated adventure-derived foresight to local provider ${spineProvider.label} at ${destination}. Continue?`;
+      if (!window.confirm(message)) return;
+      confirmed = true;
+    }
+    generateDependencies.mutate({ confirm_provider_send: confirmed, scope_keys: scopeKeys });
+  }
+
+  function dependencyAnchorLabel(anchor: Record<string, unknown>): string {
+    const label = typeof anchor.label === "string" && anchor.label.trim() ? anchor.label.trim() : "";
+    const sections = Array.isArray(anchor.section_ids) ? anchor.section_ids.length : 0;
+    return label || (sections ? `${sections} section${sections === 1 ? "" : "s"}` : "Anchor");
   }
 
   return (
@@ -3591,6 +3648,90 @@ export function AdventureWidget(props: SharedWidgetProps) {
                   </div>
                 </div>
               ))}
+              <div className="dependency-harness">
+                <div className="section-heading">
+                  <strong>Dependency Cards</strong>
+                  <span className="badge-row">
+                    <StatusBadge label="GM-private" tone="warn" />
+                    <StatusBadge label="not campaign canon" tone="warn" />
+                  </span>
+                </div>
+                <p className="muted-block">Dependency Cards are conditional Adventure Foresight. They do not change prep, progress, memory, or player-safe output.</p>
+                <div className="token-actions">
+                  <button onClick={() => generateDependencySuggestions()} disabled={!spineProvider || generateDependencies.isPending || !dependencyQuery.data?.ready}>
+                    Generate dependency suggestions
+                  </button>
+                </div>
+                {dependencyQuery.data?.confirmation_required && spineProvider ? (
+                  <div className="warning-card">
+                    <AlertTriangle size={15} />
+                    <span>This will send generated adventure-derived foresight to provider {spineProvider.label} before Dependency Card generation starts.</span>
+                  </div>
+                ) : null}
+                {(dependencyQuery.data?.scope_statuses?.length ?? 0) > 0 ? (
+                  <div className="spine-status-grid">
+                    {(dependencyQuery.data?.scope_statuses ?? []).map((scope) => (
+                      <div key={scope.generation_scope_key} className="spine-status-row">
+                        <div>
+                          <strong>{scope.scope_type === "module" ? "Module dependency scan" : "Group dependency scan"}</strong>
+                          <small>{scope.generation_scope_key}</small>
+                          {scope.latest_failed ? <small>Latest rerun failed: {scope.latest_failed.message ?? scope.latest_failed.code}</small> : null}
+                        </div>
+                        <span className="badge-row">
+                          <StatusBadge label={scope.status} tone={scope.status === "failed" || scope.status === "stale" || scope.status === "blocked" ? "warn" : scope.status.includes("succeeded") ? "ok" : ""} />
+                          <StatusBadge label={`${scope.card_count} cards`} tone={scope.card_count ? "ok" : ""} />
+                        </span>
+                        <button onClick={() => generateDependencySuggestions([scope.generation_scope_key])} disabled={!spineProvider || generateDependencies.isPending || scope.status === "blocked"}>
+                          Rerun
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {(dependencyQuery.data?.cards ?? []).map((card) => {
+                  const stale = Boolean(card.stale);
+                  const intentDisabled = stale || patchDependencyCard.isPending || card.review_status === "dismissed" || card.review_status === "quarantined";
+                  return (
+                    <div key={card.id} className="spine-summary-card">
+                      <div className="section-heading">
+                        <strong>{card.direction} · {dependencyAnchorLabel(card.source_anchor)} → {dependencyAnchorLabel(card.target_anchor)}</strong>
+                        <span className="badge-row">
+                          <StatusBadge label={card.review_status} tone={card.review_status === "reviewed" ? "ok" : card.review_status === "dismissed" || card.review_status === "quarantined" ? "warn" : ""} />
+                          <StatusBadge label={stale ? "stale" : card.usability} tone={stale ? "warn" : card.usability === "current_advisory" || card.usability === "reviewable_suggestion" ? "ok" : "warn"} />
+                          <StatusBadge label={`Potential impact if true: ${card.suggested_impact}`} tone={card.suggested_impact === "critical" || card.suggested_impact === "important" ? "warn" : ""} />
+                          <StatusBadge label={`confidence: ${card.confidence}`} tone={card.confidence === "high" ? "ok" : ""} />
+                        </span>
+                      </div>
+                      <p>{card.explanation}</p>
+                      {card.gm_question ? <small>{card.gm_question}</small> : null}
+                      <label>
+                        <span>Intent</span>
+                        <select
+                          value={card.intent}
+                          disabled={intentDisabled}
+                          onChange={(event) => patchDependencyCard.mutate({ card, intent: event.target.value as AdventureDependencyCard["intent"] })}
+                          aria-label={`Dependency intent ${card.id}`}
+                        >
+                          {["unknown", "preserve", "adapt", "abandon", "defer"].map((intent) => (
+                            <option key={intent} value={intent}>{intent}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="token-actions">
+                        <button onClick={() => patchDependencyCard.mutate({ card, review_status: "reviewed" })} disabled={stale || patchDependencyCard.isPending}>
+                          Review card
+                        </button>
+                        <button onClick={() => patchDependencyCard.mutate({ card, review_status: "dismissed" })} disabled={patchDependencyCard.isPending}>
+                          Dismiss
+                        </button>
+                        <button onClick={() => patchDependencyCard.mutate({ card, review_status: "quarantined" })} disabled={patchDependencyCard.isPending}>
+                          Quarantine
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           ) : null}
         </section>

@@ -82,7 +82,10 @@ def _write_report(run_root: Path, report: dict[str, Any]) -> None:
         f"- Section summaries: `{report.get('section_summary_counts')}`",
         f"- Rollup groups: `{report.get('rollup_groups_counts')}`",
         f"- Module spine: `{report.get('module_spine_counts')}`",
+        f"- Dependency suggestions: `{report.get('dependency_counts')}`",
+        f"- Dependency scopes: `{report.get('dependency_scope_statuses')}`",
         f"- Rollup raw-source marker payload count: `{report.get('rollup_raw_source_marker_payload_count')}`",
+        f"- Dependency raw-source marker payload count: `{report.get('dependency_raw_source_marker_payload_count')}`",
         "",
     ]
     if report.get("failures"):
@@ -110,6 +113,8 @@ def main() -> int:
     model = os.environ.get("MYROLL_E2E_LLM_MODEL", DEFAULT_MODEL)
     section_limit_raw = os.environ.get("MYROLL_E2E_ADVENTURE_SECTION_LIMIT", "8").strip().lower()
     section_limit = None if section_limit_raw in {"all", "0", ""} else max(1, int(section_limit_raw))
+    dependency_scope_limit_raw = os.environ.get("MYROLL_E2E_ADVENTURE_DEPENDENCY_SCOPE_LIMIT", "2").strip().lower()
+    dependency_scope_limit = None if dependency_scope_limit_raw in {"all", "0", ""} else max(1, int(dependency_scope_limit_raw))
 
     report: dict[str, Any] = {
         "base_url": base_url,
@@ -245,6 +250,40 @@ def main() -> int:
         if not module_body.get("generated") or module_body.get("failed"):
             raise RuntimeError("module spine generation did not fully pass")
 
+        dependencies_before = client.get(
+            f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies",
+            params={"provider_profile_id": provider_id},
+        )
+        report["dependencies_before_status"] = dependencies_before.status_code
+        if dependencies_before.status_code != 200:
+            report["dependencies_before_error"] = _json_response(dependencies_before)
+            raise RuntimeError("dependency status fetch failed")
+        dependency_statuses = dependencies_before.json().get("scope_statuses", [])
+        ready_dependency_scopes = [
+            item["generation_scope_key"]
+            for item in dependency_statuses
+            if item.get("status") != "blocked" and item.get("scope_type") == "group"
+        ]
+        if dependency_scope_limit is not None:
+            ready_dependency_scopes = ready_dependency_scopes[:dependency_scope_limit]
+        report["dependency_scope_statuses_before"] = dependency_statuses
+        report["selected_dependency_scopes"] = ready_dependency_scopes
+        if not ready_dependency_scopes:
+            raise RuntimeError("no ready dependency generation scopes")
+
+        dependency_body = _post_or_fail(
+            client,
+            report,
+            "dependency_suggestions",
+            f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/dependencies/suggestions",
+            json_body={"provider_profile_id": provider_id, "scope_keys": ready_dependency_scopes, "confirm_provider_send": True},
+        )
+        report["dependency_counts"] = {key: len(dependency_body.get(key, [])) for key in ("generated", "updated", "linked_prior", "failed", "skipped")}
+        report["dependency_failed"] = dependency_body.get("failed", [])
+        report["dependency_scope_statuses"] = dependency_body.get("scope_statuses", [])
+        if dependency_body.get("failed"):
+            raise RuntimeError("dependency suggestion generation had failed scopes")
+
         with sqlite3.connect(settings.db_path) as connection:
             report["artifact_counts"] = [
                 {"artifact_kind": row[0], "review_status": row[1], "stale": row[2], "is_current": row[3], "count": row[4]}
@@ -260,8 +299,26 @@ def main() -> int:
                 "SELECT COUNT(*) FROM llm_runs WHERE task_kind LIKE 'adventure.spine.rollup%' AND COALESCE(request_json, '') LIKE ?",
                 ("%ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON%",),
             ).fetchone()[0]
+            report["dependency_scope_counts"] = [
+                {"scope_type": row[0], "run_status": row[1], "stale": row[2], "count": row[3]}
+                for row in connection.execute(
+                    "SELECT scope_type, run_status, stale, COUNT(*) FROM adventure_dependency_generation_scopes GROUP BY scope_type, run_status, stale"
+                )
+            ]
+            report["dependency_card_counts"] = [
+                {"review_status": row[0], "direction": row[1], "suggested_impact": row[2], "stale": row[3], "count": row[4]}
+                for row in connection.execute(
+                    "SELECT review_status, direction, suggested_impact, stale, COUNT(*) FROM adventure_dependency_cards GROUP BY review_status, direction, suggested_impact, stale"
+                )
+            ]
+            report["dependency_raw_source_marker_payload_count"] = connection.execute(
+                "SELECT COUNT(*) FROM llm_runs WHERE task_kind LIKE 'adventure.dependency.%' AND COALESCE(request_json, '') LIKE ?",
+                ("%ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON%",),
+            ).fetchone()[0]
         if report["rollup_raw_source_marker_payload_count"]:
             raise RuntimeError("rollup prompt unexpectedly contained raw-source marker")
+        if report["dependency_raw_source_marker_payload_count"]:
+            raise RuntimeError("dependency prompt unexpectedly contained raw-source marker")
     except Exception as exc:  # noqa: BLE001
         report["failures"].append(str(exc))
         _write_report(run_root, report)

@@ -2816,25 +2816,28 @@ Conflict detection v1:
 - conflict suggestions never mutate progress, prep, planning, canon, entities, or player state.
 
 Dependency Cards:
-- represent links such as setup -> payoff, clue -> conclusion, hint -> reveal, item/key/writ/map -> later gate, NPC status assumption -> later scene, faction relationship -> later consequence, location state -> later encounter, player knowledge assumption -> later decision, missed early action -> broken future path, or optional emotional seed -> later payoff;
-- carry source section, target section, dependency direction, dependency severity, what must be preserved, failure mode, suggested recovery options, confidence, review status, source locations, and GM intent;
-- are advisory foresight artifacts, not campaign evidence.
+- are sparse, reviewable source -> target suggestions generated from current usable Adventure Spine artifacts;
+- require source and target anchors, direction, explanation, confidence, suggested impact, and source refs for both sides;
+- use ID-based fingerprints from source, direction, source/target artifact IDs, underlying section IDs, anchor role/order, and scope type. Labels and explanations do not define identity;
+- store generation scopes with included and omitted planned Spine inputs, so zero-card success, failed scopes, and omitted-now-usable invalidation remain observable;
+- are advisory foresight artifacts, not campaign evidence, prep context, player-safe text, progress changes, or instructions to obey the book.
 
 Dependency direction v1:
 - `seeds`;
 - `enables`;
 - `unlocks`;
-- `contradicted_by_campaign`;
+- `foreshadows`;
+- `constrains`.
 
-Additional directions such as `foreshadows`, `explains`, `constrains`, and `alternate_path_to` are deferred until the first vocabulary proves useful.
+`contradicted_by_campaign`, `possible_divergence`, entity linking, and campaign-canon comparison are deferred.
 
-Dependency severity v1:
-- `critical`: future scene/arc may become unplayable or incoherent;
-- `important`: payoff or resolution path weakens, but alternatives exist;
-- `optional`: emotional/thematic payoff;
+Suggested impact v1 is displayed as "Potential impact if true", not as product authority:
+- `critical`;
+- `important`;
+- `optional`;
 - `unknown`: Scribe is unsure.
 
-`flavor` is deferred until the warning surface proves it will not become noisy.
+Impact never changes GM intent, progress, prep eligibility, or future surfacing without GM review.
 
 GM payoff intent over a dependency:
 - `preserve`: keep the payoff possible;
@@ -2844,6 +2847,12 @@ GM payoff intent over a dependency:
 - `unknown`: no GM decision yet.
 
 `replace` is useful later, but v1 can represent it as `adapt` plus edited GM notes unless the UX needs a separate action.
+
+Stale Dependency Cards:
+- reviewed, non-stale cards can become current advisory foresight;
+- reviewed stale cards are historical only;
+- suggested stale cards are cleanup only;
+- stale cards may be dismissed or quarantined, but preserve/adapt/abandon/defer changes require regeneration or revalidation.
 
 Retrieval split:
 - local prep retrieval answers "what source material is relevant to the next session?";

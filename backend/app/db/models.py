@@ -796,7 +796,7 @@ class AdventureSpineGenerationConfirmation(Base):
             name="ck_adventure_spine_confirmations_locality",
         ),
         CheckConstraint(
-            "task_family in ('section_source_text', 'derived_rollup')",
+            "task_family in ('section_source_text', 'derived_rollup', 'dependency_suggestions')",
             name="ck_adventure_spine_confirmations_task_family",
         ),
         UniqueConstraint(
@@ -827,6 +827,169 @@ class AdventureSpineGenerationConfirmation(Base):
     confirmed_by: Mapped[str | None] = mapped_column()
     confirmed_at: Mapped[str] = mapped_column(nullable=False)
     created_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class AdventureDependencyGenerationScope(Base):
+    __tablename__ = "adventure_dependency_generation_scopes"
+    __table_args__ = (
+        CheckConstraint(
+            "scope_type in ('group', 'module')",
+            name="ck_adventure_dependency_scopes_type",
+        ),
+        CheckConstraint(
+            "run_status in ('succeeded_with_cards', 'succeeded_zero_cards', 'failed')",
+            name="ck_adventure_dependency_scopes_status",
+        ),
+        Index(
+            "uq_adventure_dependency_scope_current",
+            "campaign_id",
+            "source_id",
+            "generation_scope_key",
+            unique=True,
+            sqlite_where=text("is_current = 1"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    llm_run_id: Mapped[str | None] = mapped_column(ForeignKey("llm_runs.id", ondelete="SET NULL"), index=True)
+    provider_profile_id: Mapped[str | None] = mapped_column(
+        ForeignKey("llm_provider_profiles.id", ondelete="SET NULL"), index=True
+    )
+    generation_scope_key: Mapped[str] = mapped_column(nullable=False, index=True)
+    scope_type: Mapped[str] = mapped_column(nullable=False)
+    input_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    provider_profile_hash: Mapped[str] = mapped_column(nullable=False)
+    prompt_version: Mapped[str] = mapped_column(nullable=False)
+    schema_version: Mapped[str] = mapped_column(nullable=False)
+    run_status: Mapped[str] = mapped_column(nullable=False)
+    zero_card_success: Mapped[bool] = mapped_column(default=False, nullable=False)
+    stale: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
+    is_current: Mapped[bool] = mapped_column(default=True, nullable=False, index=True)
+    superseded_at: Mapped[str | None] = mapped_column()
+    safe_error_code: Mapped[str | None] = mapped_column()
+    safe_error_message: Mapped[str | None] = mapped_column(Text)
+    last_error_code: Mapped[str | None] = mapped_column()
+    last_error_message: Mapped[str | None] = mapped_column(Text)
+    last_failed_run_id: Mapped[str | None] = mapped_column(ForeignKey("llm_runs.id", ondelete="SET NULL"), index=True)
+    coverage_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class AdventureDependencyGenerationInput(Base):
+    __tablename__ = "adventure_dependency_generation_inputs"
+    __table_args__ = (
+        CheckConstraint("input_order >= 0", name="ck_adventure_dependency_inputs_order"),
+        Index("ix_adventure_dependency_inputs_scope", "generation_scope_id", "input_order"),
+        Index("ix_adventure_dependency_inputs_artifact", "input_artifact_id"),
+        Index("ix_adventure_dependency_inputs_lookup", "source_id", "input_scope_key"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    generation_scope_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_dependency_generation_scopes.id", ondelete="CASCADE"), nullable=False
+    )
+    input_artifact_id: Mapped[str | None] = mapped_column(
+        ForeignKey("adventure_spine_artifacts.id", ondelete="SET NULL"), nullable=True
+    )
+    input_scope_key: Mapped[str] = mapped_column(nullable=False)
+    input_hash: Mapped[str | None] = mapped_column()
+    input_kind: Mapped[str] = mapped_column(nullable=False)
+    input_review_status: Mapped[str | None] = mapped_column()
+    input_usability_state: Mapped[str] = mapped_column(nullable=False)
+    input_coverage_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    input_order: Mapped[int] = mapped_column(nullable=False)
+    included: Mapped[bool] = mapped_column(default=True, nullable=False, index=True)
+    omission_reason: Mapped[str | None] = mapped_column()
+    created_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class AdventureDependencyCard(Base):
+    __tablename__ = "adventure_dependency_cards"
+    __table_args__ = (
+        CheckConstraint(
+            "review_status in ('suggested', 'reviewed', 'quarantined', 'dismissed')",
+            name="ck_adventure_dependency_cards_review_status",
+        ),
+        CheckConstraint(
+            "intent in ('unknown', 'preserve', 'adapt', 'abandon', 'defer')",
+            name="ck_adventure_dependency_cards_intent",
+        ),
+        CheckConstraint(
+            "direction in ('seeds', 'enables', 'unlocks', 'foreshadows', 'constrains')",
+            name="ck_adventure_dependency_cards_direction",
+        ),
+        CheckConstraint(
+            "suggested_impact in ('critical', 'important', 'optional', 'unknown')",
+            name="ck_adventure_dependency_cards_impact",
+        ),
+        CheckConstraint(
+            "confidence in ('low', 'medium', 'high', 'unknown')",
+            name="ck_adventure_dependency_cards_confidence",
+        ),
+        UniqueConstraint("campaign_id", "source_id", "fingerprint", "version", name="uq_adventure_dependency_card_version"),
+        Index(
+            "uq_adventure_dependency_card_current_suggestion",
+            "campaign_id",
+            "source_id",
+            "fingerprint",
+            unique=True,
+            sqlite_where=text("is_current_suggestion = 1"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    generation_scope_id: Mapped[str | None] = mapped_column(
+        ForeignKey("adventure_dependency_generation_scopes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    llm_run_id: Mapped[str | None] = mapped_column(ForeignKey("llm_runs.id", ondelete="SET NULL"), index=True)
+    fingerprint: Mapped[str] = mapped_column(nullable=False, index=True)
+    version: Mapped[int] = mapped_column(default=1, nullable=False)
+    is_current_suggestion: Mapped[bool] = mapped_column(default=True, nullable=False, index=True)
+    superseded_at: Mapped[str | None] = mapped_column()
+    superseded_by_card_id: Mapped[str | None] = mapped_column(ForeignKey("adventure_dependency_cards.id", ondelete="SET NULL"))
+    prior_card_id: Mapped[str | None] = mapped_column(ForeignKey("adventure_dependency_cards.id", ondelete="SET NULL"))
+    related_reviewed_card_id: Mapped[str | None] = mapped_column(ForeignKey("adventure_dependency_cards.id", ondelete="SET NULL"))
+    review_status: Mapped[str] = mapped_column(default="suggested", nullable=False)
+    intent: Mapped[str] = mapped_column(default="unknown", nullable=False)
+    direction: Mapped[str] = mapped_column(nullable=False)
+    suggested_impact: Mapped[str] = mapped_column(nullable=False)
+    confidence: Mapped[str] = mapped_column(default="unknown", nullable=False)
+    stale: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
+    generation_scope_key: Mapped[str] = mapped_column(nullable=False, index=True)
+    source_anchor_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    target_anchor_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    source_refs_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)
+    gm_question: Mapped[str | None] = mapped_column(Text)
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    reviewed_at: Mapped[str | None] = mapped_column()
+    reviewed_by: Mapped[str | None] = mapped_column()
+    quarantined_at: Mapped[str | None] = mapped_column()
+    quarantined_by: Mapped[str | None] = mapped_column()
+    dismissed_at: Mapped[str | None] = mapped_column()
+    dismissed_by: Mapped[str | None] = mapped_column()
+    audit_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
 class SessionOrderCounter(Base):

@@ -5,6 +5,9 @@ import type {
   AdventureSectionReviewStatus,
   AdventureSectionSearchResponse,
   AdventureSectionSummary,
+  AdventureDependenciesResponse,
+  AdventureDependencyCard,
+  AdventureDependencyGenerateResponse,
   AdventureSpineArtifact,
   AdventureSpineGenerateResponse,
   AdventureSpineResponse,
@@ -270,6 +273,28 @@ export const api = {
     payload: { review_status?: AdventureSpineArtifact["review_status"]; audit_reason?: string | null }
   ) =>
     request<AdventureSpineArtifact>(`/api/campaigns/${campaignId}/adventure-spine-artifacts/${artifactId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
+  adventureDependencies: (campaignId: string, sourceId: string, providerProfileId?: string | null) => {
+    const query = providerProfileId ? `?provider_profile_id=${encodeURIComponent(providerProfileId)}` : "";
+    return request<AdventureDependenciesResponse>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}/dependencies${query}`);
+  },
+  generateAdventureDependencySuggestions: (
+    campaignId: string,
+    sourceId: string,
+    payload: { provider_profile_id: string; scope_keys?: string[]; confirm_provider_send?: boolean }
+  ) =>
+    request<AdventureDependencyGenerateResponse>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}/dependencies/suggestions`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  patchAdventureDependencyCard: (
+    campaignId: string,
+    cardId: string,
+    payload: { review_status?: AdventureDependencyCard["review_status"]; intent?: AdventureDependencyCard["intent"]; audit_reason?: string | null }
+  ) =>
+    request<AdventureDependencyCard>(`/api/campaigns/${campaignId}/adventure-dependency-cards/${cardId}`, {
       method: "PATCH",
       body: JSON.stringify(payload)
     }),
