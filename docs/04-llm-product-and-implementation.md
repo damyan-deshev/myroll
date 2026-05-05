@@ -41,7 +41,7 @@ Current shipped status:
 - `[shipped]` LLM-5a campaign corpus cards + FTS5 recall: selected campaign source rows compile into derived, rebuildable Scribe corpus cards; SQLite FTS5 recall now runs inside mode-aware admissibility policy; responses expose evidence coverage, match strategy, safe/GM-private trace shape, and compact Evidence Board-ready card payloads.
 - `[shipped]` LLM-5b corpus-backed context packages: Scribe context preview, reviewed context packages, and actual rendered provider prompts now use the same corpus-backed admissibility bundle. Dynamic evidence/history/planning refs come from corpus cards, synthetic scope refs are framing only, prompt sections preserve claim-role boundaries, and public-safe bundle metadata is safe by construction.
 - `[shipped]` Real-provider Scribe journey verification: opt-in Playwright runners exercise a LAN/OpenAI-compatible model through live capture, branch proposals, planning-marker adoption, played-event capture, session recap, memory accept, recall, and `/player` payload boundary checks. Reports are written under ignored `artifacts/e2e/*` paths for human review and split checks into backend contract, product quality, and model behavior sections. A synthetic Bulgarian scenario matrix now broadens this from one scripted journey to multiple campaign shapes.
-- `[planned]` LLM-6a adventure import and progress cursor: establish GM-private adventure-as-written material as a separate corpus lane before next-session prep. Markdown import comes first; Docling/PDF/OCR import is a later pipeline over the same serving shape. Adventure text is module/source guidance, not campaign canon.
+- `[planned]` LLM-6a adventure import, Spine, and progress cursor: establish GM-private adventure-as-written material plus advisory Adventure Foresight before next-session prep. Markdown import comes first; Docling/PDF/OCR import is a later pipeline over the same serving shape. Adventure text is module/source guidance, not campaign canon.
 - `[planned]` LLM-6b next-session prep packets: use campaign truth plus adventure-as-written context to draft rich GM-private prep blocks. The model may be creative, but the GM selects what to add to prep; prep output does not become canon, public text, or planning state without an explicit later GM action.
 - `[deferred]` vectors, streaming, tool calls, audio recording/transcription, autonomous entity mutation, and player-facing LLM flows.
 
@@ -2710,7 +2710,32 @@ Layers:
 - `Adventure Dependency Cards`: advisory setup/payoff or assumption edges across the module. These are consequence-awareness cards, not graph UI requirements.
 - `Campaign Progress Overlay`: GM-confirmed campaign-specific progress and section/payoff intent.
 
-Build:
+Terminology:
+- `Adventure Foresight` is the umbrella for Adventure Spine summaries, Dependency Cards, Dependency Suggestions, and Divergence Candidates;
+- Adventure Foresight is useful for prep and continuity stewardship, but it is not canon, not played evidence, not public-safe text, and not memory-candidate evidence.
+
+6a is intentionally split into implementation sub-slices:
+
+```text
+LLM-6a-i Adventure Source Import
+  Markdown import, section tree, block taxonomy, extraction quality, lifecycle, GM-private browsing/search.
+  No Spine. No Dependency Cards. No prep integration.
+
+LLM-6a-ii Adventure Spine
+  Hierarchical whole-adventure survey: section -> chapter/part spine -> module spine.
+  Produces high-level Adventure Foresight summaries, not prep context.
+
+LLM-6a-iii Dependency Cards And Review
+  Small-vocabulary dependency suggestions, just-in-time review cards, payoff intent.
+  No automatic progress/canon/prep mutation.
+
+LLM-6a-iv Progress Cursor And Prep Eligibility
+  GM-confirmed progress overlay, local prep retrieval, foresight retrieval, and context-preview integration.
+```
+
+Do not implement all of 6a as one PR.
+
+Build across the 6a sub-slices:
 - add an `adventure_source` lane and `adventure_as_written` claim role for GM-private module/source material;
 - support markdown import first, storing source document metadata, sections, headings, stable section IDs, source hashes, and raw retrieval text;
 - compile adventure section cards into the Scribe/adventure serving layer without treating them as canon, played evidence, public-safe material, or player-display payload;
@@ -2726,35 +2751,51 @@ Build:
 - keep Docling/PDF import as an implementation path over the same document/card model, not a separate evidence model;
 - keep failed/quarantined imports inspectable and excluded from prep context until reviewed.
 
+Spine/chunking strategy:
+- never ask a model to ingest a full long adventure in one prompt;
+- create source cards/sections first;
+- summarize bottom-up: section summaries feed chapter/part summaries, chapter/part summaries feed module-level Spine;
+- extract local dependencies inside a chapter/part first;
+- extract cross-chapter dependencies from chapter/part Spine summaries and open raw sections only on explicit demand;
+- every model-generated Spine/Dependency artifact stores source section IDs, source hashes, import revision, and review status.
+
+Conflict detection v1:
+- do not use embeddings, fuzzy entity matching, or language-specific heuristics as hard truth;
+- import may suggest adventure entities/NPCs/items/locations;
+- the GM can link adventure entities to campaign entities or aliases;
+- strong campaign-vs-adventure conflict detection requires an explicit GM-confirmed link;
+- unlinked name overlaps may create `possible_divergence` suggestions only;
+- conflict suggestions never mutate progress, prep, planning, canon, entities, or player state.
+
 Dependency Cards:
 - represent links such as setup -> payoff, clue -> conclusion, hint -> reveal, item/key/writ/map -> later gate, NPC status assumption -> later scene, faction relationship -> later consequence, location state -> later encounter, player knowledge assumption -> later decision, missed early action -> broken future path, or optional emotional seed -> later payoff;
 - carry source section, target section, dependency direction, dependency severity, what must be preserved, failure mode, suggested recovery options, confidence, review status, source locations, and GM intent;
 - are advisory foresight artifacts, not campaign evidence.
 
-Dependency direction examples:
+Dependency direction v1:
 - `seeds`;
 - `enables`;
-- `explains`;
-- `foreshadows`;
 - `unlocks`;
-- `constrains`;
 - `contradicted_by_campaign`;
-- `alternate_path_to`.
 
-Dependency severity:
+Additional directions such as `foreshadows`, `explains`, `constrains`, and `alternate_path_to` are deferred until the first vocabulary proves useful.
+
+Dependency severity v1:
 - `critical`: future scene/arc may become unplayable or incoherent;
 - `important`: payoff or resolution path weakens, but alternatives exist;
 - `optional`: emotional/thematic payoff;
-- `flavor`: nice-to-have callback;
 - `unknown`: Scribe is unsure.
+
+`flavor` is deferred until the warning surface proves it will not become noisy.
 
 GM payoff intent over a dependency:
 - `preserve`: keep the payoff possible;
 - `adapt`: preserve the payoff but change the delivery path;
 - `abandon`: let this payoff die;
-- `replace`: replace it with another payoff;
 - `defer`: GM saw the issue and chose to decide later;
 - `unknown`: no GM decision yet.
+
+`replace` is useful later, but v1 can represent it as `adapt` plus edited GM notes unless the UX needs a separate action.
 
 Retrieval split:
 - local prep retrieval answers "what source material is relevant to the next session?";
@@ -2763,14 +2804,27 @@ Retrieval split:
 
 UX shape:
 - Dependency Cards may form a graph internally, but V1 should expose reviewable cards and prep warnings first;
-- useful actions are `Preserve`, `Adapt`, `Abandon`, `Replace`, `Defer`, `Dismiss`, `Pin related section`, and `Add adaptation to private prep`;
+- useful V1 actions are `Preserve`, `Adapt`, `Abandon`, `Defer`, `Dismiss`, `Pin related section`, and `Add adaptation to private prep`;
+- `Replace` can become a separate action later if GM usage shows it is meaningfully different from `Adapt` plus edited prep notes;
 - do not require the GM to review the whole dependency graph up front. Use just-in-time review for dependencies linked to the current/pinned window.
+- Adventure support is dormant by default, not locked to campaign creation. Campaigns without an established adventure source should not show persistent Adventure workspace noise, but the GM can import or establish an adventure source at any time through an explicit `Add Adventure Source` / `Import Module or Prep Document` action.
+- After the first established adventure source, the Adventure workspace becomes visible for that campaign. Future support should allow multiple sources such as main module, side quest, homebrew arc, or faction document.
+
+GM-mediated loop warning:
+- a GM can intentionally copy Adventure Foresight into a planning marker or private prep note;
+- that does not make the foresight canon;
+- future recap/memory still requires played evidence and `Accept into Memory`;
+- UI copy for actions that convert foresight into planning/prep must say `module foresight - not table truth`.
 
 Non-goals:
 - no automatic copyright-derived fixtures in the repository;
 - no OCR/vision camera flow in v1;
 - no player-safe/public exposure of raw adventure text;
-- no automatic conversion of adventure text into canon, entities, notes, planning markers, or player snippets.
+- no automatic conversion of adventure text into canon, entities, notes, planning markers, or player snippets;
+- no automatic conflict resolution;
+- no automatic adventure-to-canon promotion;
+- no smart suggestion may mutate campaign state;
+- no module-following or plot-health score that treats the book as destiny.
 
 Tests:
 - imported markdown headings produce stable adventure cards and source hashes;
@@ -2785,7 +2839,10 @@ Tests:
 - whole-adventure ingest creates Spine/Dependency artifacts without making future raw sections prep-eligible;
 - future raw section text is absent from prep context unless explicitly pinned by the GM;
 - Dependency Cards cannot be cited as memory-candidate evidence;
-- payoff intent can be set to preserve/adapt/abandon/replace/defer/unknown without mutating canon or progress;
+- payoff intent can be set to preserve/adapt/abandon/defer/unknown without mutating canon or progress;
+- v1 dependency direction/severity/intent vocabulary is enforced and missing/unknown fields render safely;
+- conflict detection creates strong warnings only for GM-linked adventure/campaign entities and otherwise falls back to `possible_divergence`;
+- campaigns without an adventure source hide persistent adventure chrome while keeping the import entry point available;
 - prep preview displays current, likely next, skipped, modified, and blocked sections before run;
 - campaign canon and adventure text can conflict without the adventure text overriding canon;
 - repo fixtures use original synthetic adventure text.
