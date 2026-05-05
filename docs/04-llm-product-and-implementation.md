@@ -2735,6 +2735,12 @@ LLM-6a-iv Progress Cursor And Prep Eligibility
 
 Do not implement all of 6a as one PR.
 
+Implementation watchpoints:
+- 6a-iii Dependency Cards is expected to be the highest-stochastic-failure sub-slice. Extend the synthetic matrix before shipping 6a-iii with adventure scenarios for clean synthetic markdown, dirty PDF-converted markdown, partial modules, and module-vs-campaign divergence. Reports should keep the existing split between backend contracts, model behavior, and product-quality review signals.
+- 6a-ii must write the merge contract before code: provider/profile-aware section token budgets and overflow splitting, chapter/part merge rules, module-level merge rules, stable IDs, deterministic ordering, duplicate handling, and schema differences allowed at section/chapter/module granularity.
+- `possible_divergence` suggestions follow the same just-in-time eligibility window as Dependency Cards. Out-of-window suggestions may be accumulated for later review, but they should not flood the GM unless the GM pins or reaches a related section.
+- GM-created prep/planning derived from Adventure Foresight should preserve a lightweight provenance flag such as `adventure_foresight`. This is a diagnostic/audit signal, not a safety boundary and not canon evidence.
+
 Build across the 6a sub-slices:
 - add an `adventure_source` lane and `adventure_as_written` claim role for GM-private module/source material;
 - support markdown import first, storing source document metadata, sections, headings, stable section IDs, source hashes, and raw retrieval text;
@@ -2754,7 +2760,9 @@ Build across the 6a sub-slices:
 Spine/chunking strategy:
 - never ask a model to ingest a full long adventure in one prompt;
 - create source cards/sections first;
+- split oversized sections before model review rather than treating a large boss encounter or appendix as one unbounded section prompt. The split threshold should be configurable from the provider/context profile, not a hard-coded small token count;
 - summarize bottom-up: section summaries feed chapter/part summaries, chapter/part summaries feed module-level Spine;
+- use a consistent artifact schema across section, chapter/part, and module levels, while allowing granularity-specific fields. The merge step must be deterministic and idempotent for unchanged source text;
 - extract local dependencies inside a chapter/part first;
 - extract cross-chapter dependencies from chapter/part Spine summaries and open raw sections only on explicit demand;
 - every model-generated Spine/Dependency artifact stores source section IDs, source hashes, import revision, and review status.
@@ -2765,6 +2773,7 @@ Conflict detection v1:
 - the GM can link adventure entities to campaign entities or aliases;
 - strong campaign-vs-adventure conflict detection requires an explicit GM-confirmed link;
 - unlinked name overlaps may create `possible_divergence` suggestions only;
+- `possible_divergence` suggestions are scoped through the current/pinned/reached progress window before they appear in normal review;
 - conflict suggestions never mutate progress, prep, planning, canon, entities, or player state.
 
 Dependency Cards:
@@ -2806,12 +2815,13 @@ UX shape:
 - Dependency Cards may form a graph internally, but V1 should expose reviewable cards and prep warnings first;
 - useful V1 actions are `Preserve`, `Adapt`, `Abandon`, `Defer`, `Dismiss`, `Pin related section`, and `Add adaptation to private prep`;
 - `Replace` can become a separate action later if GM usage shows it is meaningfully different from `Adapt` plus edited prep notes;
-- do not require the GM to review the whole dependency graph up front. Use just-in-time review for dependencies linked to the current/pinned window.
+- do not require the GM to review the whole dependency graph up front. Use just-in-time review for dependencies linked to the current/pinned window;
 - Adventure support is dormant by default, not locked to campaign creation. Campaigns without an established adventure source should not show persistent Adventure workspace noise, but the GM can import or establish an adventure source at any time through an explicit `Add Adventure Source` / `Import Module or Prep Document` action.
 - After the first established adventure source, the Adventure workspace becomes visible for that campaign. Future support should allow multiple sources such as main module, side quest, homebrew arc, or faction document.
 
 GM-mediated loop warning:
 - a GM can intentionally copy Adventure Foresight into a planning marker or private prep note;
+- the resulting prep/planning object should carry provenance such as `source_kind=adventure_foresight` plus source artifact IDs when available;
 - that does not make the foresight canon;
 - future recap/memory still requires played evidence and `Accept into Memory`;
 - UI copy for actions that convert foresight into planning/prep must say `module foresight - not table truth`.
@@ -2842,6 +2852,10 @@ Tests:
 - payoff intent can be set to preserve/adapt/abandon/defer/unknown without mutating canon or progress;
 - v1 dependency direction/severity/intent vocabulary is enforced and missing/unknown fields render safely;
 - conflict detection creates strong warnings only for GM-linked adventure/campaign entities and otherwise falls back to `possible_divergence`;
+- `possible_divergence` suggestions outside the current/pinned/reached progress window are retained for later but not surfaced as immediate review noise;
+- objects created from Adventure Foresight preserve diagnostic provenance without becoming canon/evidence;
+- adventure matrix scenarios distinguish stochastic dependency quality failures from backend contract failures before 6a-iii ships;
+- oversized sections split deterministically and unchanged source text rebuilds to the same Spine/Dependency artifact IDs and ordering;
 - campaigns without an adventure source hide persistent adventure chrome while keeping the import entry point available;
 - prep preview displays current, likely next, skipped, modified, and blocked sections before run;
 - campaign canon and adventure text can conflict without the adventure text overriding canon;
