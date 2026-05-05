@@ -2737,9 +2737,9 @@ LLM-6a-ii-pre Spine Harness And Licensed Fixture
   No chapter merge. No module spine. No Dependency Cards. No prep integration.
   This creates observability for Spine generation before any product-authoritative Spine output.
 
-LLM-6a-ii Adventure Spine
-  Hierarchical whole-adventure survey: section -> chapter/part spine -> module spine.
-  Produces high-level Adventure Foresight summaries, not prep context.
+LLM-6a-ii Adventure Spine Rollups
+  Deterministic bottom-up rollups: section summaries -> rollup group summaries -> optional part summaries -> module spine.
+  Produces high-level Adventure Foresight maps, not prep context, dependency claims, canon evidence, or player-safe output.
 
 LLM-6a-iii Dependency Cards And Review
   Small-vocabulary dependency suggestions, just-in-time review cards, payoff intent.
@@ -2794,6 +2794,13 @@ Spine/chunking strategy:
 - split oversized sections before model review rather than treating a large boss encounter or appendix as one unbounded section prompt. The split threshold should be configurable from the provider/context profile, not a hard-coded small token count;
 - summarize bottom-up: section summaries feed chapter/part summaries, chapter/part summaries feed module-level Spine;
 - use a consistent artifact schema across section, chapter/part, and module levels, while allowing granularity-specific fields. The merge step must be deterministic and idempotent for unchanged source text;
+- rollup groups are deterministic source-revision-bound groups, not necessarily literal chapters. UI should call them "Rollup group summaries" when the source structure is appendix/orphan/reference/overflow material;
+- partial coverage is metadata, not artifact lifecycle. A partial map can be usable only when omissions are explicit, counted, and visible;
+- current rollup artifacts use `is_current` plus `superseded_at`. A failed rerun records a latest-failure warning without destroying a usable current map;
+- rollup prompts use generated Spine artifacts only. Raw adventure section text is not included in group, part, or module rollup prompts;
+- rollup parent artifacts store included input edges and omitted planned input records, so stale propagation is based on dependency records rather than JSON source-ref archaeology;
+- module rollups use current usable group summaries when within cap, otherwise exact current usable part summaries for the current plan. They do not silently omit groups or fall back across plans;
+- future-relevant elements in rollups are soft observations only. They cannot carry dependency-shaped fields such as `depends_on`, `unlocks`, `required_for`, `preserve`, `adapt`, `abandon`, `breaks`, or `requires`;
 - extract local dependencies inside a chapter/part first;
 - extract cross-chapter dependencies from chapter/part Spine summaries and open raw sections only on explicit demand;
 - every model-generated Spine/Dependency artifact stores source section IDs, source hashes, import revision, and review status.

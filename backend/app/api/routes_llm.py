@@ -25,6 +25,7 @@ from backend.app.db.models import (
     AdventureSource,
     AdventureSourceSection,
     AdventureSpineArtifact,
+    AdventureSpineArtifactInput,
     AdventureSpineGenerationConfirmation,
     Campaign,
     CampaignMemoryEntry,
@@ -79,10 +80,38 @@ CONFORMANCE_LEVELS = {
 }
 STRUCTURED_CONFORMANCE = {"level_1_json_best_effort", "level_2_json_validated", "level_3_tool_capable"}
 ADVENTURE_SPINE_SECTION_TASK = "adventure.spine.section_summary"
+ADVENTURE_SPINE_ROLLUP_GROUP_TASK = "adventure.spine.rollup_group_summary"
+ADVENTURE_SPINE_ROLLUP_PART_TASK = "adventure.spine.rollup_part_summary"
+ADVENTURE_SPINE_MODULE_TASK = "adventure.spine.module_spine"
 ADVENTURE_SPINE_PROMPT_VERSION = "adventure_spine_section_v1"
 ADVENTURE_SPINE_SCHEMA_VERSION = "adventure_spine_section_schema_v1"
-ADVENTURE_SPINE_ARTIFACT_KINDS = {"section_summary", "chapter_summary", "module_spine"}
-ADVENTURE_SPINE_REVIEW_STATUSES = {"generated", "reviewed", "quarantined"}
+ADVENTURE_SPINE_ROLLUP_GROUP_PROMPT_VERSION = "adventure_spine_rollup_group_v1"
+ADVENTURE_SPINE_ROLLUP_GROUP_SCHEMA_VERSION = "adventure_spine_rollup_group_schema_v1"
+ADVENTURE_SPINE_ROLLUP_PART_PROMPT_VERSION = "adventure_spine_rollup_part_v1"
+ADVENTURE_SPINE_ROLLUP_PART_SCHEMA_VERSION = "adventure_spine_rollup_part_schema_v1"
+ADVENTURE_SPINE_MODULE_PROMPT_VERSION = "adventure_spine_module_v1"
+ADVENTURE_SPINE_MODULE_SCHEMA_VERSION = "adventure_spine_module_schema_v1"
+ADVENTURE_SPINE_ARTIFACT_KINDS = {"section_summary", "chapter_summary", "part_summary", "module_spine"}
+ADVENTURE_SPINE_REVIEW_STATUSES = {"generated", "reviewed", "quarantined", "failed"}
+ADVENTURE_SPINE_CONFIRMATION_TASK_FAMILIES = {"section_source_text", "derived_rollup"}
+ROLLUP_GROUPING_POLICY_VERSION = "rollup_grouping_v1"
+ROLLUP_DEFAULT_PROMPT_CHARS = 80_000
+ROLLUP_DEFAULT_GROUP_INPUTS = 50
+ROLLUP_DEFAULT_MODULE_INPUTS = 80
+ROLLUP_FORBIDDEN_RELATION_FIELDS = {
+    "depends_on",
+    "dependency",
+    "dependencies",
+    "unlocks",
+    "required_for",
+    "requires",
+    "preserve",
+    "adapt",
+    "abandon",
+    "breaks",
+    "broken_by",
+    "failure_mode",
+}
 CLAIM_STRENGTHS = {"directly_evidenced", "strong_inference", "weak_inference", "gm_review_required"}
 MEMORY_ACCEPT_STRENGTHS = {"directly_evidenced", "strong_inference"}
 SCOPE_KINDS = {"campaign", "session", "scene"}
@@ -469,8 +498,12 @@ class AdventureSpineArtifactOut(BaseModel):
     llm_run_id: str | None
     provider_profile_id: str | None
     artifact_kind: str
+    artifact_scope_key: str
+    is_current: bool
+    superseded_at: str | None
     review_status: str
     stale: bool
+    usable: bool = False
     input_hash: str
     provider_profile_hash: str
     prompt_version: str
@@ -478,6 +511,9 @@ class AdventureSpineArtifactOut(BaseModel):
     source_refs: list[dict[str, object]]
     summary: dict[str, object]
     warnings: list[dict[str, object]]
+    last_error_code: str | None = None
+    last_error_message: str | None = None
+    last_failed_run_id: str | None = None
     created_at: str
     updated_at: str
 
@@ -492,6 +528,18 @@ class AdventureSpineSectionStatusOut(BaseModel):
     artifact: AdventureSpineArtifactOut | None = None
 
 
+class AdventureSpineRollupStatusOut(BaseModel):
+    scope_key: str
+    label: str
+    artifact_kind: str
+    status: str
+    coverage: str
+    usable: bool
+    coverage_counts: dict[str, int]
+    artifact: AdventureSpineArtifactOut | None = None
+    latest_failed: dict[str, object] | None = None
+
+
 class AdventureSpineOut(BaseModel):
     source_id: str
     source_lifecycle_status: str
@@ -499,7 +547,12 @@ class AdventureSpineOut(BaseModel):
     provider_profile_hash: str | None = None
     provider_locality: str | None = None
     confirmation_required: bool = False
+    rollup_confirmation_required: bool = False
     sections: list[AdventureSpineSectionStatusOut]
+    rollup_groups: list[AdventureSpineRollupStatusOut] = Field(default_factory=list)
+    part_rollups: list[AdventureSpineRollupStatusOut] = Field(default_factory=list)
+    module_spine: AdventureSpineRollupStatusOut | None = None
+    coverage: dict[str, object] = Field(default_factory=dict)
     artifacts: list[AdventureSpineArtifactOut]
     updated_at: str
 
@@ -508,6 +561,19 @@ class AdventureSpineGenerateIn(BaseModel):
     provider_profile_id: UUID
     section_ids: list[UUID] = Field(default_factory=list)
     confirm_provider_send: bool = False
+
+
+class AdventureSpineRollupGenerateIn(BaseModel):
+    provider_profile_id: UUID
+    scope_keys: list[str] = Field(default_factory=list, max_length=200)
+    confirm_provider_send: bool = False
+
+    @field_validator("scope_keys", mode="before")
+    @classmethod
+    def normalize_scope_keys(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        return [str(item).strip() for item in value if str(item).strip()]
 
 
 class AdventureSpineGenerateOut(BaseModel):
@@ -914,8 +980,18 @@ def _provider_profile_hash(profile: LlmProviderProfile) -> str:
         "baseUrl": profile.base_url,
         "modelId": profile.model_id,
         "conformanceLevel": profile.conformance_level,
-        "promptVersion": ADVENTURE_SPINE_PROMPT_VERSION,
-        "schemaVersion": ADVENTURE_SPINE_SCHEMA_VERSION,
+        "promptVersions": {
+            "section": ADVENTURE_SPINE_PROMPT_VERSION,
+            "rollupGroup": ADVENTURE_SPINE_ROLLUP_GROUP_PROMPT_VERSION,
+            "rollupPart": ADVENTURE_SPINE_ROLLUP_PART_PROMPT_VERSION,
+            "module": ADVENTURE_SPINE_MODULE_PROMPT_VERSION,
+        },
+        "schemaVersions": {
+            "section": ADVENTURE_SPINE_SCHEMA_VERSION,
+            "rollupGroup": ADVENTURE_SPINE_ROLLUP_GROUP_SCHEMA_VERSION,
+            "rollupPart": ADVENTURE_SPINE_ROLLUP_PART_SCHEMA_VERSION,
+            "module": ADVENTURE_SPINE_MODULE_SCHEMA_VERSION,
+        },
         "sectionBudget": "section_body_v1",
     }
     return hashlib.sha256(_json_dump(payload).encode("utf-8")).hexdigest()
@@ -964,7 +1040,26 @@ def _adventure_spine_input_hash(source: AdventureSource, section: AdventureSourc
     return hashlib.sha256(_json_dump(payload).encode("utf-8")).hexdigest()
 
 
-def _artifact_out(artifact: AdventureSpineArtifact, *, stale: bool | None = None) -> AdventureSpineArtifactOut:
+def _section_scope_key(section_id: str) -> str:
+    return f"section:{section_id}"
+
+
+def _artifact_base_usable(source: AdventureSource | None, artifact: AdventureSpineArtifact | None, *, stale: bool | None = None) -> bool:
+    if source is not None and source.lifecycle_status != "established":
+        return False
+    if artifact is None:
+        return False
+    effective_stale = artifact.stale if stale is None else stale
+    return bool(artifact.is_current and not effective_stale and artifact.review_status not in {"quarantined", "failed"})
+
+
+def _artifact_out(
+    artifact: AdventureSpineArtifact,
+    *,
+    stale: bool | None = None,
+    usable: bool | None = None,
+) -> AdventureSpineArtifactOut:
+    effective_stale = artifact.stale if stale is None else stale
     return AdventureSpineArtifactOut(
         id=artifact.id,
         campaign_id=artifact.campaign_id,
@@ -973,8 +1068,12 @@ def _artifact_out(artifact: AdventureSpineArtifact, *, stale: bool | None = None
         llm_run_id=artifact.llm_run_id,
         provider_profile_id=artifact.provider_profile_id,
         artifact_kind=artifact.artifact_kind,
+        artifact_scope_key=artifact.artifact_scope_key,
+        is_current=artifact.is_current,
+        superseded_at=artifact.superseded_at,
         review_status=artifact.review_status,
-        stale=artifact.stale if stale is None else stale,
+        stale=effective_stale,
+        usable=bool(_artifact_base_usable(None, artifact, stale=effective_stale) if usable is None else usable),
         input_hash=artifact.input_hash,
         provider_profile_hash=artifact.provider_profile_hash,
         prompt_version=artifact.prompt_version,
@@ -982,6 +1081,9 @@ def _artifact_out(artifact: AdventureSpineArtifact, *, stale: bool | None = None
         source_refs=_json_load(artifact.source_refs_json, []),
         summary=_json_load(artifact.summary_json, {}),
         warnings=_json_load(artifact.warnings_json, []),
+        last_error_code=artifact.last_error_code,
+        last_error_message=artifact.last_error_message,
+        last_failed_run_id=artifact.last_failed_run_id,
         created_at=artifact.created_at,
         updated_at=artifact.updated_at,
     )
@@ -1013,6 +1115,52 @@ def _section_summary_prompt(source: AdventureSource, section: AdventureSourceSec
             "",
             "ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON",
             section.body,
+        ]
+    )
+
+
+def _rollup_prompt(source: AdventureSource, item: dict[str, object]) -> str:
+    included = [
+        {
+            "artifact_scope_key": record["input_scope_key"],
+            "artifact_kind": record["input_kind"],
+            "review_status": record.get("input_review_status"),
+            "summary": _json_load(db_artifact.summary_json, {}) if (db_artifact := record.get("_artifact")) else None,
+        }
+        for record in item["records"]  # type: ignore[index]
+        if isinstance(record, dict) and record.get("included")
+    ]
+    coverage = item.get("coverage", {})
+    if item["artifact_kind"] == "module_spine":
+        task = "produce a module-level Adventure Spine map from rollup summaries"
+    elif item["artifact_kind"] == "part_summary":
+        task = "produce an intermediate part rollup from rollup group summaries"
+    else:
+        task = "produce a rollup group summary from section summaries"
+    return "\n".join(
+        [
+            "Return valid JSON only.",
+            "",
+            f"Task: {task}.",
+            "This is Adventure Foresight, not campaign canon, not played evidence, and not player-safe.",
+            "Use only the provided generated summaries. Do not infer from raw adventure text or campaign canon.",
+            "Keep future-relevant elements as soft observations only. Do not create dependency claims.",
+            "Do not use fields named depends_on, unlocks, required_for, preserve, adapt, abandon, breaks, or requires.",
+            "",
+            "Required JSON shape:",
+            "{",
+            '  "summary": "short synopsis",',
+            '  "confidence": "low|medium|high|unknown",',
+            '  "future_relevant_elements": [{"label": "soft label", "why_notable": "why it appears notable", "source_refs": [{"artifact_scope_key": "INPUT_SCOPE"}], "confidence": "low|medium|high|unknown"}],',
+            '  "warnings": [{"code": "partial_coverage|thin_input|other", "severity": "low|medium|high", "message": "warning"}]',
+            "}",
+            "",
+            f"SOURCE TITLE: {source.title}",
+            f"ROLLUP SCOPE: {item['scope_key']}",
+            f"COVERAGE: {_json_dump(coverage)}",
+            "",
+            "INPUT SUMMARIES - ADVENTURE FORESIGHT, NOT CAMPAIGN CANON",
+            _json_dump(included),
         ]
     )
 
@@ -1062,6 +1210,391 @@ def _validate_section_summary_output(parsed: dict[str, object], *, section_id: s
             }
         )
     return {"summary": summary_text, "confidence": confidence, "items": items}, warnings
+
+
+def _reject_dependency_shaped_keys(value: object) -> None:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if str(key).strip().casefold() in ROLLUP_FORBIDDEN_RELATION_FIELDS:
+                raise ValueError("rollup output contains dependency-shaped fields")
+            _reject_dependency_shaped_keys(child)
+    elif isinstance(value, list):
+        for child in value:
+            _reject_dependency_shaped_keys(child)
+
+
+def _validate_rollup_output(parsed: dict[str, object], *, allowed_source_ref_keys: set[str]) -> tuple[dict[str, object], list[dict[str, object]]]:
+    _reject_dependency_shaped_keys(parsed)
+    summary_text = str(parsed.get("summary") or "").strip()
+    if not summary_text:
+        raise ValueError("rollup summary is missing summary")
+    confidence = str(parsed.get("confidence") or "unknown").strip().lower()
+    if confidence not in {"low", "medium", "high", "unknown"}:
+        confidence = "unknown"
+    future_items: list[dict[str, object]] = []
+    raw_future = parsed.get("future_relevant_elements", [])
+    if raw_future is None:
+        raw_future = []
+    if not isinstance(raw_future, list):
+        raise ValueError("future_relevant_elements must be a list")
+    for raw in raw_future:
+        if not isinstance(raw, dict):
+            raise ValueError("future_relevant_elements entries must be objects")
+        extra_keys = {str(key) for key in raw} - {"label", "why_notable", "source_refs", "confidence"}
+        if extra_keys:
+            raise ValueError("future_relevant_elements must remain soft observations")
+        refs = raw.get("source_refs", [])
+        if not isinstance(refs, list):
+            raise ValueError("future_relevant_elements source_refs must be a list")
+        normalized_refs: list[dict[str, object]] = []
+        for ref in refs:
+            if not isinstance(ref, dict):
+                raise ValueError("future_relevant_elements source_refs must be objects")
+            ref_key = str(ref.get("artifact_scope_key") or ref.get("artifactScopeKey") or "")
+            if ref_key and ref_key not in allowed_source_ref_keys:
+                raise ValueError("future_relevant_elements referenced an artifact outside the rollup input")
+            normalized_refs.append({"artifact_scope_key": ref_key} if ref_key else {})
+        future_items.append(
+            {
+                "label": str(raw.get("label") or "").strip()[:160],
+                "why_notable": str(raw.get("why_notable") or "").strip()[:800],
+                "source_refs": normalized_refs,
+                "confidence": str(raw.get("confidence") or "unknown")[:40],
+            }
+        )
+    warnings: list[dict[str, object]] = []
+    for raw_warning in parsed.get("warnings", []) if isinstance(parsed.get("warnings", []), list) else []:
+        if not isinstance(raw_warning, dict):
+            continue
+        warnings.append(
+            {
+                "code": str(raw_warning.get("code") or "other")[:80],
+                "severity": str(raw_warning.get("severity") or "low")[:20],
+                "message": str(raw_warning.get("message") or "")[:500],
+            }
+        )
+    summary: dict[str, object] = {
+        "summary": summary_text,
+        "confidence": confidence,
+        "future_relevant_elements": future_items,
+    }
+    for key in ("recurring_entities", "major_arcs", "likely_playable_structure", "module_assumptions", "local_assumptions", "open_questions"):
+        if key in parsed:
+            value = parsed[key]
+            if isinstance(value, list):
+                summary[key] = [str(item)[:500] for item in value[:40]]
+            elif isinstance(value, str):
+                summary[key] = value[:1000]
+    return summary, warnings
+
+
+def _safe_spine_error_message(code: str) -> str:
+    return {
+        "provider_timeout": "Provider request timed out.",
+        "provider_unavailable": "Provider request failed.",
+        "provider_invalid_response": "Provider returned an invalid response.",
+        "provider_error": "Provider returned an error.",
+        "adventure_spine_generation_failed": "Adventure Spine generation failed.",
+    }.get(code, "Adventure Spine generation failed.")
+
+
+def _current_spine_artifact(
+    db: Session,
+    *,
+    campaign_id: str,
+    source_id: str,
+    artifact_kind: str,
+    artifact_scope_key: str,
+) -> AdventureSpineArtifact | None:
+    return db.scalar(
+        select(AdventureSpineArtifact).where(
+            AdventureSpineArtifact.campaign_id == campaign_id,
+            AdventureSpineArtifact.source_id == source_id,
+            AdventureSpineArtifact.artifact_kind == artifact_kind,
+            AdventureSpineArtifact.artifact_scope_key == artifact_scope_key,
+            AdventureSpineArtifact.is_current.is_(True),
+        )
+    )
+
+
+def _stale_artifact_and_parents(db: Session, artifact_id: str, *, now: str | None = None) -> None:
+    timestamp = now or utc_now_z()
+    pending = [artifact_id]
+    seen: set[str] = set()
+    while pending:
+        current_id = pending.pop()
+        if current_id in seen:
+            continue
+        seen.add(current_id)
+        parent_ids = [
+            row[0]
+            for row in db.execute(
+                select(AdventureSpineArtifactInput.parent_artifact_id).where(
+                    AdventureSpineArtifactInput.input_artifact_id == current_id,
+                    AdventureSpineArtifactInput.included.is_(True),
+                )
+            )
+        ]
+        for parent_id in parent_ids:
+            parent = db.get(AdventureSpineArtifact, parent_id)
+            if parent is None:
+                continue
+            if parent.is_current and not parent.stale:
+                parent.stale = True
+                parent.updated_at = timestamp
+            pending.append(parent.id)
+
+
+def _stale_parents_for_omitted_scope(db: Session, *, source_id: str, input_scope_key: str, now: str | None = None) -> None:
+    timestamp = now or utc_now_z()
+    parent_ids = [
+        row[0]
+        for row in db.execute(
+            select(AdventureSpineArtifactInput.parent_artifact_id).where(
+                AdventureSpineArtifactInput.source_id == source_id,
+                AdventureSpineArtifactInput.input_scope_key == input_scope_key,
+                AdventureSpineArtifactInput.included.is_(False),
+            )
+        )
+    ]
+    for parent_id in parent_ids:
+        parent = db.get(AdventureSpineArtifact, parent_id)
+        if parent is None:
+            continue
+        if parent.is_current and not parent.stale:
+            parent.stale = True
+            parent.updated_at = timestamp
+        _stale_artifact_and_parents(db, parent.id, now=timestamp)
+
+
+def _replace_spine_artifact_inputs(
+    db: Session,
+    *,
+    parent: AdventureSpineArtifact,
+    input_records: list[dict[str, object]],
+    now: str,
+) -> None:
+    db.execute(delete(AdventureSpineArtifactInput).where(AdventureSpineArtifactInput.parent_artifact_id == parent.id))
+    for index, record in enumerate(input_records):
+        db.add(
+            AdventureSpineArtifactInput(
+                id=_new_id(),
+                campaign_id=parent.campaign_id,
+                source_id=parent.source_id,
+                parent_artifact_id=parent.id,
+                input_artifact_id=str(record["input_artifact_id"]) if record.get("input_artifact_id") else None,
+                input_scope_key=str(record["input_scope_key"]),
+                input_hash=str(record["input_hash"]) if record.get("input_hash") else None,
+                input_kind=str(record.get("input_kind") or "unknown"),
+                input_review_status=str(record["input_review_status"]) if record.get("input_review_status") else None,
+                input_usability_state=str(record.get("input_usability_state") or "unknown"),
+                input_coverage_json=_json_dump(record.get("input_coverage") if isinstance(record.get("input_coverage"), dict) else {}),
+                input_order=index,
+                included=bool(record.get("included", True)),
+                omission_reason=str(record["omission_reason"]) if record.get("omission_reason") else None,
+                created_at=now,
+            )
+        )
+
+
+def record_spine_artifact_success(
+    db: Session,
+    *,
+    source: AdventureSource,
+    artifact_kind: str,
+    artifact_scope_key: str,
+    input_hash: str,
+    provider_profile_id: str,
+    provider_profile_hash: str,
+    prompt_version: str,
+    schema_version: str,
+    source_section_id: str | None,
+    llm_run_id: str,
+    source_refs: list[dict[str, object]],
+    summary: dict[str, object],
+    warnings: list[dict[str, object]],
+    input_records: list[dict[str, object]],
+) -> AdventureSpineArtifact:
+    now = utc_now_z()
+    current = _current_spine_artifact(
+        db,
+        campaign_id=source.campaign_id,
+        source_id=source.id,
+        artifact_kind=artifact_kind,
+        artifact_scope_key=artifact_scope_key,
+    )
+    artifact = db.scalar(
+        select(AdventureSpineArtifact).where(
+            AdventureSpineArtifact.campaign_id == source.campaign_id,
+            AdventureSpineArtifact.source_id == source.id,
+            AdventureSpineArtifact.artifact_kind == artifact_kind,
+            AdventureSpineArtifact.artifact_scope_key == artifact_scope_key,
+            AdventureSpineArtifact.input_hash == input_hash,
+        )
+    )
+    if artifact is None:
+        artifact = AdventureSpineArtifact(
+            id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"myroll:adventure-spine:{source.campaign_id}:{source.id}:{artifact_kind}:{artifact_scope_key}:{input_hash}")),
+            campaign_id=source.campaign_id,
+            source_id=source.id,
+            source_section_id=source_section_id,
+            artifact_kind=artifact_kind,
+            artifact_scope_key=artifact_scope_key,
+            input_hash=input_hash,
+            provider_profile_hash=provider_profile_hash,
+            prompt_version=prompt_version,
+            schema_version=schema_version,
+            created_at=now,
+            updated_at=now,
+            is_current=False,
+        )
+        db.add(artifact)
+        db.flush()
+    if current is not None and current.id != artifact.id:
+        current.is_current = False
+        current.superseded_at = now
+        current.updated_at = now
+        _stale_artifact_and_parents(db, current.id, now=now)
+    artifact.source_section_id = source_section_id
+    artifact.llm_run_id = llm_run_id
+    artifact.provider_profile_id = provider_profile_id
+    artifact.review_status = "generated"
+    artifact.stale = False
+    artifact.is_current = True
+    artifact.superseded_at = None
+    artifact.provider_profile_hash = provider_profile_hash
+    artifact.prompt_version = prompt_version
+    artifact.schema_version = schema_version
+    artifact.source_refs_json = _json_dump(source_refs)
+    artifact.summary_json = _json_dump(summary)
+    artifact.warnings_json = _json_dump(warnings)
+    artifact.last_error_code = None
+    artifact.last_error_message = None
+    artifact.last_failed_run_id = None
+    artifact.updated_at = now
+    _replace_spine_artifact_inputs(db, parent=artifact, input_records=input_records, now=now)
+    db.flush()
+    _stale_parents_for_omitted_scope(db, source_id=source.id, input_scope_key=artifact_scope_key, now=now)
+    return artifact
+
+
+def record_spine_artifact_failure_with_existing_current(
+    db: Session,
+    *,
+    current: AdventureSpineArtifact,
+    run_id: str,
+    code: str,
+) -> AdventureSpineArtifact:
+    current.last_error_code = code
+    current.last_error_message = _safe_spine_error_message(code)
+    current.last_failed_run_id = run_id
+    current.updated_at = utc_now_z()
+    db.flush()
+    return current
+
+
+def record_spine_artifact_failure_without_usable_current(
+    db: Session,
+    *,
+    source: AdventureSource,
+    artifact_kind: str,
+    artifact_scope_key: str,
+    input_hash: str,
+    provider_profile_id: str,
+    provider_profile_hash: str,
+    prompt_version: str,
+    schema_version: str,
+    source_section_id: str | None,
+    run_id: str,
+    code: str,
+    input_records: list[dict[str, object]],
+) -> AdventureSpineArtifact:
+    now = utc_now_z()
+    current = _current_spine_artifact(
+        db,
+        campaign_id=source.campaign_id,
+        source_id=source.id,
+        artifact_kind=artifact_kind,
+        artifact_scope_key=artifact_scope_key,
+    )
+    if current is None:
+        current = AdventureSpineArtifact(
+            id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"myroll:adventure-spine-failed:{source.campaign_id}:{source.id}:{artifact_kind}:{artifact_scope_key}:{input_hash}")),
+            campaign_id=source.campaign_id,
+            source_id=source.id,
+            source_section_id=source_section_id,
+            artifact_kind=artifact_kind,
+            artifact_scope_key=artifact_scope_key,
+            input_hash=input_hash,
+            provider_profile_hash=provider_profile_hash,
+            prompt_version=prompt_version,
+            schema_version=schema_version,
+            is_current=True,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(current)
+    current.source_section_id = source_section_id
+    current.llm_run_id = run_id
+    current.provider_profile_id = provider_profile_id
+    current.review_status = "failed"
+    current.stale = False
+    current.last_error_code = code
+    current.last_error_message = _safe_spine_error_message(code)
+    current.last_failed_run_id = run_id
+    current.source_refs_json = "[]"
+    current.summary_json = "{}"
+    current.warnings_json = "[]"
+    current.input_hash = input_hash
+    current.provider_profile_hash = provider_profile_hash
+    current.prompt_version = prompt_version
+    current.schema_version = schema_version
+    current.updated_at = now
+    db.flush()
+    _replace_spine_artifact_inputs(db, parent=current, input_records=input_records, now=now)
+    return current
+
+
+def _record_spine_artifact_failure(
+    db: Session,
+    *,
+    source: AdventureSource,
+    artifact_kind: str,
+    artifact_scope_key: str,
+    input_hash: str,
+    provider_profile_id: str,
+    provider_profile_hash: str,
+    prompt_version: str,
+    schema_version: str,
+    source_section_id: str | None,
+    run_id: str,
+    code: str,
+    input_records: list[dict[str, object]],
+) -> AdventureSpineArtifact:
+    current = _current_spine_artifact(
+        db,
+        campaign_id=source.campaign_id,
+        source_id=source.id,
+        artifact_kind=artifact_kind,
+        artifact_scope_key=artifact_scope_key,
+    )
+    if _artifact_base_usable(source, current):
+        return record_spine_artifact_failure_with_existing_current(db, current=current, run_id=run_id, code=code)
+    return record_spine_artifact_failure_without_usable_current(
+        db,
+        source=source,
+        artifact_kind=artifact_kind,
+        artifact_scope_key=artifact_scope_key,
+        input_hash=input_hash,
+        provider_profile_id=provider_profile_id,
+        provider_profile_hash=provider_profile_hash,
+        prompt_version=prompt_version,
+        schema_version=schema_version,
+        source_section_id=source_section_id,
+        run_id=run_id,
+        code=code,
+        input_records=input_records,
+    )
 
 
 def _event_out(event: SessionTranscriptEvent, corrected_by: str | None = None) -> TranscriptEventOut:
@@ -3769,8 +4302,8 @@ def _spine_artifacts_for_source(db: Session, source_id: str) -> list[AdventureSp
     return list(
         db.scalars(
             select(AdventureSpineArtifact)
-            .where(AdventureSpineArtifact.source_id == source_id)
-            .order_by(AdventureSpineArtifact.created_at.desc(), AdventureSpineArtifact.id)
+            .where(AdventureSpineArtifact.source_id == source_id, AdventureSpineArtifact.is_current.is_(True))
+            .order_by(AdventureSpineArtifact.artifact_kind, AdventureSpineArtifact.artifact_scope_key)
         )
     )
 
@@ -3785,6 +4318,38 @@ def _spine_sections_for_source(db: Session, source_id: str) -> list[AdventureSou
     )
 
 
+def _rollup_slug(value: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value).casefold()
+    ascii_value = normalized.encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_value).strip("-")
+    if slug:
+        return slug[:48]
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
+
+
+def _spine_effective_caps(profile: LlmProviderProfile) -> dict[str, int]:
+    capabilities = _json_load(profile.capabilities_json, {})
+    prompt_chars = ROLLUP_DEFAULT_PROMPT_CHARS
+    if isinstance(capabilities, dict):
+        for key in ("max_prompt_chars", "context_chars"):
+            try:
+                if capabilities.get(key):
+                    prompt_chars = min(prompt_chars, int(capabilities[key]))
+            except (TypeError, ValueError):
+                continue
+        for key in ("max_context_tokens", "context_window"):
+            try:
+                if capabilities.get(key):
+                    prompt_chars = min(prompt_chars, max(4000, int(capabilities[key]) * 3))
+            except (TypeError, ValueError):
+                continue
+    return {
+        "prompt_chars": prompt_chars,
+        "group_inputs": ROLLUP_DEFAULT_GROUP_INPUTS,
+        "module_inputs": ROLLUP_DEFAULT_MODULE_INPUTS,
+    }
+
+
 def _eligible_spine_section(source: AdventureSource, section: AdventureSourceSection) -> tuple[bool, str]:
     if source.lifecycle_status != "established":
         return False, "source_not_established"
@@ -3795,12 +4360,459 @@ def _eligible_spine_section(source: AdventureSource, section: AdventureSourceSec
     return True, "eligible"
 
 
+def _current_artifacts_by_scope(db: Session, source_id: str, artifact_kind: str) -> dict[str, AdventureSpineArtifact]:
+    return {
+        artifact.artifact_scope_key: artifact
+        for artifact in db.scalars(
+            select(AdventureSpineArtifact).where(
+                AdventureSpineArtifact.source_id == source_id,
+                AdventureSpineArtifact.artifact_kind == artifact_kind,
+                AdventureSpineArtifact.is_current.is_(True),
+            )
+        )
+    }
+
+
+def _artifact_summary_chars(artifact: AdventureSpineArtifact) -> int:
+    return len(artifact.summary_json or "") + len(artifact.warnings_json or "") + len(artifact.source_refs_json or "")
+
+
+def _input_record_for_artifact(
+    artifact: AdventureSpineArtifact,
+    *,
+    included: bool,
+    usability_state: str,
+    order: int,
+    omission_reason: str | None = None,
+) -> dict[str, object]:
+    return {
+        "_artifact": artifact,
+        "input_artifact_id": artifact.id,
+        "input_scope_key": artifact.artifact_scope_key,
+        "input_hash": artifact.input_hash,
+        "input_kind": artifact.artifact_kind,
+        "input_review_status": artifact.review_status,
+        "input_usability_state": usability_state,
+        "input_coverage": (_json_load(artifact.summary_json, {}).get("coverage") if isinstance(_json_load(artifact.summary_json, {}), dict) else {}) or {},
+        "included": included,
+        "omission_reason": omission_reason,
+        "input_order": order,
+    }
+
+
+def _omitted_input_record(
+    *,
+    scope_key: str,
+    input_kind: str,
+    reason: str,
+    order: int,
+    review_status: str | None = None,
+) -> dict[str, object]:
+    return {
+        "input_artifact_id": None,
+        "input_scope_key": scope_key,
+        "input_hash": None,
+        "input_kind": input_kind,
+        "input_review_status": review_status,
+        "input_usability_state": reason,
+        "input_coverage": {},
+        "included": False,
+        "omission_reason": reason,
+        "input_order": order,
+    }
+
+
+def _coverage_from_records(records: list[dict[str, object]]) -> dict[str, object]:
+    counts = {
+        "included": 0,
+        "generated": 0,
+        "reviewed": 0,
+        "stale_omitted": 0,
+        "quarantined_omitted": 0,
+        "failed_omitted": 0,
+        "missing_omitted": 0,
+        "blocking_omitted": 0,
+        "other_omitted": 0,
+    }
+    for record in records:
+        if record.get("included"):
+            counts["included"] += 1
+            if record.get("input_review_status") == "reviewed":
+                counts["reviewed"] += 1
+            else:
+                counts["generated"] += 1
+            continue
+        reason = str(record.get("omission_reason") or record.get("input_usability_state") or "other")
+        if "stale" in reason:
+            counts["stale_omitted"] += 1
+        elif "quarantined" in reason:
+            counts["quarantined_omitted"] += 1
+        elif "failed" in reason:
+            counts["failed_omitted"] += 1
+        elif "missing" in reason:
+            counts["missing_omitted"] += 1
+        elif "blocking" in reason or "not_reviewed" in reason or "not_established" in reason:
+            counts["blocking_omitted"] += 1
+        else:
+            counts["other_omitted"] += 1
+    omitted = sum(value for key, value in counts.items() if key.endswith("_omitted"))
+    return {"state": "partial" if omitted else "complete", "counts": counts}
+
+
+def _input_hash_for_rollup(
+    *,
+    source: AdventureSource,
+    artifact_kind: str,
+    scope_key: str,
+    provider_profile_hash: str,
+    prompt_version: str,
+    schema_version: str,
+    caps: dict[str, int],
+    records: list[dict[str, object]],
+    plan_hash: str | None = None,
+) -> str:
+    payload = {
+        "artifactKind": artifact_kind,
+        "scopeKey": scope_key,
+        "sourceId": source.id,
+        "sourceHash": source.source_hash,
+        "sourceLifecycle": source.lifecycle_status,
+        "importRevision": source.import_revision,
+        "providerProfileHash": provider_profile_hash,
+        "promptVersion": prompt_version,
+        "schemaVersion": schema_version,
+        "groupingPolicyVersion": ROLLUP_GROUPING_POLICY_VERSION,
+        "effectiveCaps": caps,
+        "planHash": plan_hash,
+        "inputs": [
+            {
+                "scope": record.get("input_scope_key"),
+                "artifactId": record.get("input_artifact_id"),
+                "inputHash": record.get("input_hash"),
+                "kind": record.get("input_kind"),
+                "reviewStatus": record.get("input_review_status"),
+                "usability": record.get("input_usability_state"),
+                "included": bool(record.get("included")),
+                "omissionReason": record.get("omission_reason"),
+                "coverage": record.get("input_coverage"),
+            }
+            for record in records
+        ],
+    }
+    return hashlib.sha256(_json_dump(payload).encode("utf-8")).hexdigest()
+
+
+def _rollup_source_refs(records: list[dict[str, object]]) -> list[dict[str, object]]:
+    refs: list[dict[str, object]] = []
+    for record in records:
+        if not record.get("included") or not record.get("input_artifact_id"):
+            continue
+        refs.append(
+            {
+                "kind": "adventure_spine_artifact",
+                "artifactId": record["input_artifact_id"],
+                "artifactScopeKey": record["input_scope_key"],
+                "artifactKind": record["input_kind"],
+                "inputHash": record["input_hash"],
+                "adventureForesight": True,
+                "notCampaignTruth": True,
+            }
+        )
+    return refs
+
+
+def _build_group_rollup_plan(
+    db: Session,
+    *,
+    source: AdventureSource,
+    provider_profile_hash: str,
+    caps: dict[str, int],
+) -> list[dict[str, object]]:
+    sections = _spine_sections_for_source(db, source.id)
+    section_artifacts = _current_artifacts_by_scope(db, source.id, "section_summary")
+    grouped: dict[str, dict[str, object]] = {}
+    for section in sections:
+        heading_path = _adventure_heading_path(section) or [section.heading]
+        label = heading_path[0] if heading_path else section.heading
+        if section.block_type == "appendix_reference":
+            label = f"Appendix: {label}"
+        order_index = section.order_index
+        group = grouped.setdefault(
+            label,
+            {"label": label, "source_order": order_index, "sections": []},
+        )
+        group["source_order"] = min(int(group["source_order"]), order_index)
+        group["sections"].append(section)
+    planned: list[dict[str, object]] = []
+    for group in sorted(grouped.values(), key=lambda item: (int(item["source_order"]), str(item["label"]))):
+        records: list[dict[str, object]] = []
+        for order, section in enumerate(group["sections"]):
+            scope_key = _section_scope_key(section.id)
+            artifact = section_artifacts.get(scope_key)
+            if artifact is not None and _artifact_base_usable(source, artifact):
+                records.append(_input_record_for_artifact(artifact, included=True, usability_state="usable", order=order))
+                continue
+            eligible, reason = _eligible_spine_section(source, section)
+            omission_reason = reason if not eligible else "section_summary_missing"
+            if artifact is not None:
+                if artifact.stale:
+                    omission_reason = "section_summary_stale"
+                elif artifact.review_status == "quarantined":
+                    omission_reason = "section_summary_quarantined"
+                elif artifact.review_status == "failed":
+                    omission_reason = "section_summary_failed"
+                else:
+                    omission_reason = "section_summary_not_usable"
+                records.append(
+                    _input_record_for_artifact(
+                        artifact,
+                        included=False,
+                        usability_state=omission_reason,
+                        order=order,
+                        omission_reason=omission_reason,
+                    )
+                )
+            else:
+                records.append(_omitted_input_record(scope_key=scope_key, input_kind="section_summary", reason=omission_reason, order=order, review_status=section.review_status))
+        included: list[dict[str, object]] = []
+        chunk_index = 1
+        chunk_chars = 0
+        chunk_records: list[dict[str, object]] = []
+
+        def flush_chunk() -> None:
+            nonlocal chunk_index, chunk_chars, chunk_records
+            if not chunk_records:
+                return
+            source_order = int(group["source_order"])
+            label = str(group["label"])
+            suffix = f":part{chunk_index:02d}" if chunk_index > 1 or len(included) < sum(1 for record in records if record.get("included")) else ""
+            scope_key = f"group:{source_order:04d}:{_rollup_slug(label)}{suffix}"
+            coverage = _coverage_from_records(chunk_records)
+            input_hash = _input_hash_for_rollup(
+                source=source,
+                artifact_kind="chapter_summary",
+                scope_key=scope_key,
+                provider_profile_hash=provider_profile_hash,
+                prompt_version=ADVENTURE_SPINE_ROLLUP_GROUP_PROMPT_VERSION,
+                schema_version=ADVENTURE_SPINE_ROLLUP_GROUP_SCHEMA_VERSION,
+                caps=caps,
+                records=chunk_records,
+            )
+            planned.append(
+                {
+                    "artifact_kind": "chapter_summary",
+                    "task_kind": ADVENTURE_SPINE_ROLLUP_GROUP_TASK,
+                    "prompt_version": ADVENTURE_SPINE_ROLLUP_GROUP_PROMPT_VERSION,
+                    "schema_version": ADVENTURE_SPINE_ROLLUP_GROUP_SCHEMA_VERSION,
+                    "scope_key": scope_key,
+                    "label": label if not suffix else f"{label} {suffix.rsplit(':', 1)[-1]}",
+                    "input_hash": input_hash,
+                    "records": chunk_records,
+                    "coverage": coverage,
+                    "source_refs": _rollup_source_refs(chunk_records),
+                    "blocked": not any(record.get("included") for record in chunk_records),
+                }
+            )
+            chunk_index += 1
+            chunk_chars = 0
+            chunk_records = []
+
+        for record in records:
+            artifact = section_artifacts.get(str(record["input_scope_key"]))
+            record_chars = _artifact_summary_chars(artifact) if record.get("included") and artifact else 200
+            if record.get("included"):
+                included.append(record)
+            if record_chars > caps["prompt_chars"]:
+                planned.append(
+                    {
+                        "artifact_kind": "chapter_summary",
+                        "task_kind": ADVENTURE_SPINE_ROLLUP_GROUP_TASK,
+                        "prompt_version": ADVENTURE_SPINE_ROLLUP_GROUP_PROMPT_VERSION,
+                        "schema_version": ADVENTURE_SPINE_ROLLUP_GROUP_SCHEMA_VERSION,
+                        "scope_key": f"group:{int(group['source_order']):04d}:{_rollup_slug(str(group['label']))}:blocked{len(planned)+1:02d}",
+                        "label": str(group["label"]),
+                        "input_hash": hashlib.sha256(f"{source.id}:{record['input_scope_key']}:blocked".encode("utf-8")).hexdigest(),
+                        "records": [record],
+                        "coverage": _coverage_from_records([record]),
+                        "source_refs": [],
+                        "blocked": True,
+                        "block_reason": "rollup_input_exceeds_provider_cap_even_after_split",
+                    }
+                )
+                continue
+            if (
+                chunk_records
+                and (len([item for item in chunk_records if item.get("included")]) >= caps["group_inputs"] or chunk_chars + record_chars > caps["prompt_chars"])
+            ):
+                flush_chunk()
+            chunk_records.append(record)
+            chunk_chars += record_chars
+        flush_chunk()
+    return planned
+
+
+def _plan_hash(items: list[dict[str, object]], *, caps: dict[str, int], mode: str) -> str:
+    payload = {
+        "mode": mode,
+        "caps": caps,
+        "policy": ROLLUP_GROUPING_POLICY_VERSION,
+        "items": [
+            {
+                "scope": item.get("scope_key"),
+                "inputHash": item.get("input_hash"),
+                "coverage": item.get("coverage"),
+            }
+            for item in items
+        ],
+    }
+    return hashlib.sha256(_json_dump(payload).encode("utf-8")).hexdigest()
+
+
+def _build_part_rollup_plan(
+    db: Session,
+    *,
+    source: AdventureSource,
+    provider_profile_hash: str,
+    caps: dict[str, int],
+    group_plan: list[dict[str, object]] | None = None,
+) -> list[dict[str, object]]:
+    group_plan = group_plan if group_plan is not None else _build_group_rollup_plan(db, source=source, provider_profile_hash=provider_profile_hash, caps=caps)
+    group_artifacts = _current_artifacts_by_scope(db, source.id, "chapter_summary")
+    usable_groups: list[AdventureSpineArtifact] = []
+    for item in group_plan:
+        artifact = group_artifacts.get(str(item["scope_key"]))
+        if artifact is not None and _artifact_base_usable(source, artifact):
+            usable_groups.append(artifact)
+    if len(usable_groups) <= caps["module_inputs"]:
+        return []
+    plan_hash = _plan_hash(
+        [{"scope_key": artifact.artifact_scope_key, "input_hash": artifact.input_hash, "coverage": _json_load(artifact.summary_json, {}).get("coverage", {})} for artifact in usable_groups],
+        caps=caps,
+        mode="part",
+    )
+    planned: list[dict[str, object]] = []
+    for index in range(0, len(usable_groups), caps["module_inputs"]):
+        chunk = usable_groups[index : index + caps["module_inputs"]]
+        records = [
+            _input_record_for_artifact(artifact, included=True, usability_state="usable", order=order)
+            for order, artifact in enumerate(chunk)
+        ]
+        scope_key = f"part:{plan_hash[:12]}:{(index // caps['module_inputs']) + 1:02d}"
+        coverage = _coverage_from_records(records)
+        input_hash = _input_hash_for_rollup(
+            source=source,
+            artifact_kind="part_summary",
+            scope_key=scope_key,
+            provider_profile_hash=provider_profile_hash,
+            prompt_version=ADVENTURE_SPINE_ROLLUP_PART_PROMPT_VERSION,
+            schema_version=ADVENTURE_SPINE_ROLLUP_PART_SCHEMA_VERSION,
+            caps=caps,
+            records=records,
+            plan_hash=plan_hash,
+        )
+        planned.append(
+            {
+                "artifact_kind": "part_summary",
+                "task_kind": ADVENTURE_SPINE_ROLLUP_PART_TASK,
+                "prompt_version": ADVENTURE_SPINE_ROLLUP_PART_PROMPT_VERSION,
+                "schema_version": ADVENTURE_SPINE_ROLLUP_PART_SCHEMA_VERSION,
+                "scope_key": scope_key,
+                "label": f"Module rollup part {(index // caps['module_inputs']) + 1}",
+                "input_hash": input_hash,
+                "records": records,
+                "coverage": coverage,
+                "source_refs": _rollup_source_refs(records),
+                "blocked": False,
+                "plan_hash": plan_hash,
+            }
+        )
+    return planned
+
+
+def _build_module_rollup_plan(
+    db: Session,
+    *,
+    source: AdventureSource,
+    provider_profile_hash: str,
+    caps: dict[str, int],
+    group_plan: list[dict[str, object]] | None = None,
+    part_plan: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
+    group_plan = group_plan if group_plan is not None else _build_group_rollup_plan(db, source=source, provider_profile_hash=provider_profile_hash, caps=caps)
+    group_artifacts = _current_artifacts_by_scope(db, source.id, "chapter_summary")
+    usable_groups = [artifact for item in group_plan if (artifact := group_artifacts.get(str(item["scope_key"]))) is not None and _artifact_base_usable(source, artifact)]
+    if len(usable_groups) > caps["module_inputs"]:
+        part_plan = part_plan if part_plan is not None else _build_part_rollup_plan(db, source=source, provider_profile_hash=provider_profile_hash, caps=caps, group_plan=group_plan)
+        part_artifacts = _current_artifacts_by_scope(db, source.id, "part_summary")
+        records: list[dict[str, object]] = []
+        for order, item in enumerate(part_plan):
+            artifact = part_artifacts.get(str(item["scope_key"]))
+            if artifact is not None and _artifact_base_usable(source, artifact):
+                records.append(_input_record_for_artifact(artifact, included=True, usability_state="usable", order=order))
+            else:
+                reason = "part_summary_missing"
+                if artifact is not None:
+                    reason = "part_summary_stale" if artifact.stale else f"part_summary_{artifact.review_status}"
+                    records.append(_input_record_for_artifact(artifact, included=False, usability_state=reason, order=order, omission_reason=reason))
+                else:
+                    records.append(_omitted_input_record(scope_key=str(item["scope_key"]), input_kind="part_summary", reason=reason, order=order))
+        if len(part_plan) > caps["module_inputs"]:
+            blocked = True
+            block_reason = "module_rollup_overflow_requires_followup_split"
+        else:
+            blocked = not records or any(not record.get("included") for record in records)
+            block_reason = "module_rollup_parts_not_current" if blocked else None
+    else:
+        records = []
+        for order, item in enumerate(group_plan):
+            artifact = group_artifacts.get(str(item["scope_key"]))
+            if artifact is not None and _artifact_base_usable(source, artifact):
+                records.append(_input_record_for_artifact(artifact, included=True, usability_state="usable", order=order))
+            else:
+                reason = "group_summary_missing"
+                if artifact is not None:
+                    reason = "group_summary_stale" if artifact.stale else f"group_summary_{artifact.review_status}"
+                    records.append(_input_record_for_artifact(artifact, included=False, usability_state=reason, order=order, omission_reason=reason))
+                else:
+                    records.append(_omitted_input_record(scope_key=str(item["scope_key"]), input_kind="chapter_summary", reason=reason, order=order))
+        blocked = not any(record.get("included") for record in records)
+        block_reason = "module_spine_no_usable_inputs" if blocked else None
+    plan_hash = _plan_hash([{"scope_key": record["input_scope_key"], "input_hash": record.get("input_hash"), "coverage": record.get("input_coverage")} for record in records], caps=caps, mode="module")
+    coverage = _coverage_from_records(records)
+    input_hash = _input_hash_for_rollup(
+        source=source,
+        artifact_kind="module_spine",
+        scope_key="module",
+        provider_profile_hash=provider_profile_hash,
+        prompt_version=ADVENTURE_SPINE_MODULE_PROMPT_VERSION,
+        schema_version=ADVENTURE_SPINE_MODULE_SCHEMA_VERSION,
+        caps=caps,
+        records=records,
+        plan_hash=plan_hash,
+    )
+    return {
+        "artifact_kind": "module_spine",
+        "task_kind": ADVENTURE_SPINE_MODULE_TASK,
+        "prompt_version": ADVENTURE_SPINE_MODULE_PROMPT_VERSION,
+        "schema_version": ADVENTURE_SPINE_MODULE_SCHEMA_VERSION,
+        "scope_key": "module",
+        "label": "Module Spine",
+        "input_hash": input_hash,
+        "records": records,
+        "coverage": coverage,
+        "source_refs": _rollup_source_refs(records),
+        "blocked": blocked,
+        "block_reason": block_reason,
+        "plan_hash": plan_hash,
+    }
+
+
 def _spine_out(db: Session, source: AdventureSource, *, profile: LlmProviderProfile | None = None) -> AdventureSpineOut:
     sections = _spine_sections_for_source(db, source.id)
     artifacts = _spine_artifacts_for_source(db, source.id)
     artifacts_by_section: dict[str, AdventureSpineArtifact] = {}
     for artifact in artifacts:
-        if artifact.artifact_kind == "section_summary" and artifact.source_section_id:
+        if artifact.artifact_kind == "section_summary" and artifact.source_section_id and artifact.is_current:
             artifacts_by_section.setdefault(artifact.source_section_id, artifact)
     profile_hash = _provider_profile_hash(profile) if profile else None
     current_hashes = {
@@ -3829,7 +4841,7 @@ def _spine_out(db: Session, source: AdventureSource, *, profile: LlmProviderProf
                 review_status=section.review_status,
                 blocking_flags=_adventure_blocking_flags(section),
                 status=status_value,
-                artifact=_artifact_out(artifact, stale=effective_stale) if artifact else None,
+                artifact=_artifact_out(artifact, stale=effective_stale, usable=_artifact_base_usable(source, artifact, stale=effective_stale)) if artifact else None,
             )
         )
     locality = _provider_locality(profile) if profile else None
@@ -3841,8 +4853,71 @@ def _spine_out(db: Session, source: AdventureSource, *, profile: LlmProviderProf
                 AdventureSpineGenerationConfirmation.source_id == source.id,
                 AdventureSpineGenerationConfirmation.provider_profile_hash == profile_hash,
                 AdventureSpineGenerationConfirmation.provider_locality == locality,
+                AdventureSpineGenerationConfirmation.task_family == "section_source_text",
             )
         ) == 0
+    rollup_confirmation_required = False
+    if profile and source.lifecycle_status == "established":
+        rollup_confirmation_required = db.scalar(
+            select(func.count()).select_from(AdventureSpineGenerationConfirmation).where(
+                AdventureSpineGenerationConfirmation.campaign_id == source.campaign_id,
+                AdventureSpineGenerationConfirmation.source_id == source.id,
+                AdventureSpineGenerationConfirmation.provider_profile_hash == profile_hash,
+                AdventureSpineGenerationConfirmation.provider_locality == locality,
+                AdventureSpineGenerationConfirmation.task_family == "derived_rollup",
+            )
+        ) == 0
+    rollup_groups: list[AdventureSpineRollupStatusOut] = []
+    part_rollups: list[AdventureSpineRollupStatusOut] = []
+    module_spine: AdventureSpineRollupStatusOut | None = None
+    rollup_coverage: dict[str, object] = {}
+    if profile:
+        caps = _spine_effective_caps(profile)
+        group_plan = _build_group_rollup_plan(db, source=source, provider_profile_hash=profile_hash or "", caps=caps)
+        part_plan = _build_part_rollup_plan(db, source=source, provider_profile_hash=profile_hash or "", caps=caps, group_plan=group_plan)
+        module_plan = _build_module_rollup_plan(db, source=source, provider_profile_hash=profile_hash or "", caps=caps, group_plan=group_plan, part_plan=part_plan)
+        artifacts_by_scope = {artifact.artifact_scope_key: artifact for artifact in artifacts if artifact.is_current}
+
+        def status_out(item: dict[str, object]) -> AdventureSpineRollupStatusOut:
+            artifact = artifacts_by_scope.get(str(item["scope_key"]))
+            coverage = item.get("coverage", {})
+            coverage_state = str(coverage.get("state") if isinstance(coverage, dict) else "partial")
+            coverage_counts = coverage.get("counts", {}) if isinstance(coverage, dict) and isinstance(coverage.get("counts"), dict) else {}
+            usable = _artifact_base_usable(source, artifact) if artifact else False
+            if item.get("blocked"):
+                status = "blocked"
+            elif artifact and artifact.stale:
+                status = "stale"
+            elif artifact:
+                status = artifact.review_status
+            elif any(record.get("included") for record in item["records"]):  # type: ignore[index]
+                status = "missing"
+            else:
+                status = "blocked"
+            latest_failed = None
+            if artifact and artifact.last_error_code and artifact.review_status != "failed":
+                latest_failed = {"code": artifact.last_error_code, "message": artifact.last_error_message, "run_id": artifact.last_failed_run_id}
+            return AdventureSpineRollupStatusOut(
+                scope_key=str(item["scope_key"]),
+                label=str(item["label"]),
+                artifact_kind=str(item["artifact_kind"]),
+                status=status,
+                coverage=coverage_state,
+                usable=usable,
+                coverage_counts={str(key): int(value) for key, value in coverage_counts.items()},
+                artifact=_artifact_out(artifact, usable=usable) if artifact else None,
+                latest_failed=latest_failed,
+            )
+
+        rollup_groups = [status_out(item) for item in group_plan]
+        part_rollups = [status_out(item) for item in part_plan]
+        module_spine = status_out(module_plan)
+        rollup_coverage = {
+            "caps": caps,
+            "groups": len(rollup_groups),
+            "parts": len(part_rollups),
+            "module": module_spine.coverage if module_spine else "missing",
+        }
     return AdventureSpineOut(
         source_id=source.id,
         source_lifecycle_status=source.lifecycle_status,
@@ -3850,8 +4925,13 @@ def _spine_out(db: Session, source: AdventureSource, *, profile: LlmProviderProf
         provider_profile_hash=profile_hash,
         provider_locality=locality,
         confirmation_required=confirmation_required,
+        rollup_confirmation_required=rollup_confirmation_required,
         sections=section_statuses,
-        artifacts=[_artifact_out(artifact) for artifact in artifacts],
+        rollup_groups=rollup_groups,
+        part_rollups=part_rollups,
+        module_spine=module_spine,
+        coverage=rollup_coverage,
+        artifacts=[_artifact_out(artifact, usable=_artifact_base_usable(source, artifact)) for artifact in artifacts],
         updated_at=max([source.updated_at, *(section.updated_at for section in sections), *(artifact.updated_at for artifact in artifacts)], default=utc_now_z()),
     )
 
@@ -3866,15 +4946,19 @@ def _ensure_spine_confirmation(
     confirmed: bool,
     provider_profile_hash: str,
     provider_locality: str,
+    task_family: str,
     selected_section_ids: list[str],
     input_hashes: list[str],
 ) -> tuple[str, str]:
+    if task_family not in ADVENTURE_SPINE_CONFIRMATION_TASK_FAMILIES:
+        raise api_error(400, "invalid_adventure_spine_task_family", "Adventure Spine confirmation task family is invalid")
     existing = db.scalar(
         select(AdventureSpineGenerationConfirmation).where(
             AdventureSpineGenerationConfirmation.campaign_id == campaign_id,
             AdventureSpineGenerationConfirmation.source_id == source_id,
             AdventureSpineGenerationConfirmation.provider_profile_hash == provider_profile_hash,
             AdventureSpineGenerationConfirmation.provider_locality == provider_locality,
+            AdventureSpineGenerationConfirmation.task_family == task_family,
         )
     )
     if existing is not None:
@@ -3890,6 +4974,7 @@ def _ensure_spine_confirmation(
                     "adventure_source_id": source_id,
                     "provider_profile_hash": provider_profile_hash,
                     "provider_locality": provider_locality,
+                    "task_family": task_family,
                     "provider_label": profile.label,
                     "model_id": profile.model_id,
                 }
@@ -3904,6 +4989,7 @@ def _ensure_spine_confirmation(
             provider_profile_id=profile.id,
             provider_profile_hash=provider_profile_hash,
             provider_locality=provider_locality,
+            task_family=task_family,
             selected_section_ids_json=_json_dump(selected_section_ids),
             input_hashes_json=_json_dump(input_hashes),
             confirmed_by=actor,
@@ -3958,6 +5044,7 @@ def patch_adventure_spine_artifact(
             elif status_value == "quarantined":
                 artifact.quarantined_at = now
                 artifact.quarantined_by = actor
+            _stale_artifact_and_parents(db, artifact.id, now=now)
         artifact.updated_at = now
     return _artifact_out(artifact)
 
@@ -3998,6 +5085,7 @@ def generate_adventure_spine_section_summaries(
                 {
                     "id": section.id,
                     "input_hash": input_hash,
+                    "artifact_scope_key": _section_scope_key(section.id),
                     "source_ref": _adventure_section_source_ref(source, section),
                 }
             )
@@ -4019,6 +5107,7 @@ def generate_adventure_spine_section_summaries(
             confirmed=payload.confirm_provider_send,
             provider_profile_hash=profile_hash,
             provider_locality=locality,
+            task_family="section_source_text",
             selected_section_ids=[str(item["id"]) for item in section_data],
             input_hashes=[str(item["input_hash"]) for item in section_data],
         )
@@ -4066,7 +5155,6 @@ def generate_adventure_spine_section_summaries(
             parsed = _parse_json_object(response_text)
             summary, warnings = _validate_section_summary_output(parsed, section_id=section.id)
             source_refs = [item["source_ref"]]
-            now = utc_now_z()
             artifact_out: AdventureSpineArtifactOut
             with db.begin():
                 run = _require_run(db, run.id)
@@ -4078,53 +5166,24 @@ def generate_adventure_spine_section_summaries(
                     duration_ms=int((time.perf_counter() - started) * 1000),
                     metadata=provider_metadata | {"adventureSensitive": True, "providerLocality": locality},
                 )
-                db.execute(
-                    update(AdventureSpineArtifact)
-                    .where(
-                        AdventureSpineArtifact.source_section_id == section.id,
-                        AdventureSpineArtifact.artifact_kind == "section_summary",
-                        AdventureSpineArtifact.input_hash != str(item["input_hash"]),
-                    )
-                    .values(stale=True, updated_at=now)
+                artifact = record_spine_artifact_success(
+                    db,
+                    source=source,
+                    artifact_kind="section_summary",
+                    artifact_scope_key=str(item["artifact_scope_key"]),
+                    input_hash=str(item["input_hash"]),
+                    provider_profile_id=profile.id,
+                    provider_profile_hash=profile_hash,
+                    prompt_version=ADVENTURE_SPINE_PROMPT_VERSION,
+                    schema_version=ADVENTURE_SPINE_SCHEMA_VERSION,
+                    source_section_id=section.id,
+                    llm_run_id=run.id,
+                    source_refs=source_refs,
+                    summary=summary,
+                    warnings=warnings,
+                    input_records=[],
                 )
-                artifact = db.scalar(
-                    select(AdventureSpineArtifact).where(
-                        AdventureSpineArtifact.campaign_id == source.campaign_id,
-                        AdventureSpineArtifact.source_id == source.id,
-                        AdventureSpineArtifact.source_section_id == section.id,
-                        AdventureSpineArtifact.artifact_kind == "section_summary",
-                        AdventureSpineArtifact.input_hash == str(item["input_hash"]),
-                    )
-                )
-                if artifact is None:
-                    artifact = AdventureSpineArtifact(
-                        id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"myroll:adventure-spine:{source.campaign_id}:{source.id}:{section.id}:{item['input_hash']}")),
-                        campaign_id=source.campaign_id,
-                        source_id=source.id,
-                        source_section_id=section.id,
-                        artifact_kind="section_summary",
-                        review_status="generated",
-                        stale=False,
-                        input_hash=str(item["input_hash"]),
-                        provider_profile_hash=profile_hash,
-                        prompt_version=ADVENTURE_SPINE_PROMPT_VERSION,
-                        schema_version=ADVENTURE_SPINE_SCHEMA_VERSION,
-                        created_at=now,
-                        updated_at=now,
-                    )
-                    db.add(artifact)
-                artifact.llm_run_id = run.id
-                artifact.provider_profile_id = profile.id
-                artifact.review_status = "generated"
-                artifact.stale = False
-                artifact.provider_profile_hash = profile_hash
-                artifact.prompt_version = ADVENTURE_SPINE_PROMPT_VERSION
-                artifact.schema_version = ADVENTURE_SPINE_SCHEMA_VERSION
-                artifact.source_refs_json = _json_dump(source_refs)
-                artifact.summary_json = _json_dump(summary)
-                artifact.warnings_json = _json_dump(warnings)
-                artifact.updated_at = now
-                artifact_out = _artifact_out(artifact)
+                artifact_out = _artifact_out(artifact, usable=_artifact_base_usable(source, artifact))
             generated.append(artifact_out)
         except Exception as error:  # noqa: BLE001
             code = _exception_code(error) if getattr(error, "status_code", None) else "adventure_spine_generation_failed"
@@ -4139,6 +5198,21 @@ def generate_adventure_spine_section_summaries(
                     response_text=response_text,
                     parse_failure_reason=code,
                 )
+                _record_spine_artifact_failure(
+                    db,
+                    source=source,
+                    artifact_kind="section_summary",
+                    artifact_scope_key=str(item["artifact_scope_key"]),
+                    input_hash=str(item["input_hash"]),
+                    provider_profile_id=profile.id,
+                    provider_profile_hash=profile_hash,
+                    prompt_version=ADVENTURE_SPINE_PROMPT_VERSION,
+                    schema_version=ADVENTURE_SPINE_SCHEMA_VERSION,
+                    source_section_id=section.id,
+                    run_id=run.id,
+                    code=code,
+                    input_records=[],
+                )
             failed.append({"section_id": section.id, "code": code})
     return AdventureSpineGenerateOut(
         source_id=str(source_id),
@@ -4150,6 +5224,256 @@ def generate_adventure_spine_section_summaries(
         failed=failed,
         updated_at=utc_now_z(),
     )
+
+
+def _prepare_rollup_generation(
+    db: Session,
+    *,
+    campaign_id: UUID,
+    source_id: UUID,
+    payload: AdventureSpineRollupGenerateIn,
+    actor: str,
+    mode: str,
+) -> tuple[AdventureSource, LlmProviderProfile, str, str, list[dict[str, object]], list[dict[str, object]]]:
+    _require_campaign(db, campaign_id)
+    source = _require_adventure_source(db, source_id, campaign_id)
+    if source.lifecycle_status != "established":
+        raise api_error(400, "adventure_source_not_established", "Adventure source must be established before Spine rollups")
+    profile = _require_provider(db, payload.provider_profile_id)
+    if profile.conformance_level not in STRUCTURED_CONFORMANCE:
+        raise api_error(412, "provider_conformance_too_low", "Provider must pass structured JSON testing before Adventure Spine rollups")
+    profile_hash = _provider_profile_hash(profile)
+    locality = _provider_locality(profile)
+    caps = _spine_effective_caps(profile)
+    group_plan = _build_group_rollup_plan(db, source=source, provider_profile_hash=profile_hash, caps=caps)
+    if mode == "groups":
+        plan = group_plan
+    elif mode == "parts":
+        plan = _build_part_rollup_plan(db, source=source, provider_profile_hash=profile_hash, caps=caps, group_plan=group_plan)
+        if not plan:
+            raise api_error(400, "rollup_parts_not_required", "Module Spine does not require intermediate part rollups for the current plan")
+    elif mode == "module":
+        part_plan = _build_part_rollup_plan(db, source=source, provider_profile_hash=profile_hash, caps=caps, group_plan=group_plan)
+        module_plan = _build_module_rollup_plan(db, source=source, provider_profile_hash=profile_hash, caps=caps, group_plan=group_plan, part_plan=part_plan)
+        if module_plan.get("blocked"):
+            raise api_error(400, str(module_plan.get("block_reason") or "module_spine_no_usable_inputs"), "Module Spine rollup inputs are not ready")
+        plan = [module_plan]
+    else:
+        raise api_error(400, "invalid_spine_rollup_mode", "Adventure Spine rollup mode is invalid")
+    requested = {str(item) for item in payload.scope_keys}
+    skipped = []
+    selected = []
+    for item in plan:
+        if requested and str(item["scope_key"]) not in requested:
+            continue
+        if item.get("blocked"):
+            skipped.append({"scope_key": item["scope_key"], "reason": item.get("block_reason") or "rollup_blocked"})
+            continue
+        if not any(record.get("included") for record in item["records"]):  # type: ignore[index]
+            skipped.append({"scope_key": item["scope_key"], "reason": "rollup_no_usable_inputs"})
+            continue
+        selected.append(item)
+    for missing in sorted(requested - {str(item["scope_key"]) for item in plan}):
+        skipped.append({"scope_key": missing, "reason": "rollup_scope_not_found"})
+    if not selected:
+        raise api_error(400, "no_adventure_spine_rollups_selected", "No eligible Adventure Spine rollups were selected", details=skipped)
+    _ensure_spine_confirmation(
+        db,
+        campaign_id=source.campaign_id,
+        source_id=source.id,
+        profile=profile,
+        actor=actor,
+        confirmed=payload.confirm_provider_send,
+        provider_profile_hash=profile_hash,
+        provider_locality=locality,
+        task_family="derived_rollup",
+        selected_section_ids=[str(item["scope_key"]) for item in selected],
+        input_hashes=[str(item["input_hash"]) for item in selected],
+    )
+    return source, profile, profile_hash, locality, selected, skipped
+
+
+def _generate_rollup_items(
+    db: Session,
+    *,
+    source: AdventureSource,
+    profile: LlmProviderProfile,
+    profile_hash: str,
+    locality: str,
+    items: list[dict[str, object]],
+) -> tuple[list[AdventureSpineArtifactOut], list[dict[str, object]]]:
+    generated: list[AdventureSpineArtifactOut] = []
+    failed: list[dict[str, object]] = []
+    for item in items:
+        with db.begin():
+            source_obj = db.get(AdventureSource, source.id)
+            if source_obj is None:
+                failed.append({"scope_key": str(item["scope_key"]), "code": "source_unavailable"})
+                continue
+            prompt = _rollup_prompt(source_obj, item)
+            request_payload = _chat_request(
+                profile,
+                [
+                    {"role": "system", "content": "Return valid JSON only."},
+                    {"role": "user", "content": prompt},
+                ],
+                response_format=profile.conformance_level == "level_2_json_validated",
+            )
+            started = time.perf_counter()
+            run = _create_run(
+                db,
+                campaign_id=source.campaign_id,
+                session_id=None,
+                task_kind=str(item["task_kind"]),
+                provider_profile_id=profile.id,
+                context_package_id=None,
+                request_metadata={
+                    "providerLabel": profile.label,
+                    "modelId": profile.model_id,
+                    "adventureSensitive": True,
+                    "payloadClass": "gm_private_adventure_foresight",
+                    "providerLocality": locality,
+                    "adventureSourceId": source_obj.id,
+                    "artifactKind": item["artifact_kind"],
+                    "artifactScopeKey": item["scope_key"],
+                    "rollupPlanHash": item.get("plan_hash"),
+                },
+                request_payload=request_payload,
+                prompt_tokens_estimate=_rough_token_estimate(prompt),
+            )
+        response_text: str | None = None
+        try:
+            response_text, provider_metadata = _send_chat(profile, request_payload, timeout=90.0)
+            parsed = _parse_json_object(response_text)
+            allowed_refs = {str(record["input_scope_key"]) for record in item["records"] if isinstance(record, dict) and record.get("included")}  # type: ignore[index]
+            summary, warnings = _validate_rollup_output(parsed, allowed_source_ref_keys=allowed_refs)
+            summary["coverage"] = item["coverage"]
+            summary["rollup_label"] = item["label"]
+            summary["artifact_scope_key"] = item["scope_key"]
+            with db.begin():
+                run = _require_run(db, run.id)
+                _finalize_run_success(
+                    db,
+                    run,
+                    response_text=response_text,
+                    normalized_output={"summary": summary, "warnings": warnings, "source_refs": item["source_refs"]},
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    metadata=provider_metadata | {"adventureSensitive": True, "providerLocality": locality},
+                )
+                artifact = record_spine_artifact_success(
+                    db,
+                    source=source_obj,
+                    artifact_kind=str(item["artifact_kind"]),
+                    artifact_scope_key=str(item["scope_key"]),
+                    input_hash=str(item["input_hash"]),
+                    provider_profile_id=profile.id,
+                    provider_profile_hash=profile_hash,
+                    prompt_version=str(item["prompt_version"]),
+                    schema_version=str(item["schema_version"]),
+                    source_section_id=None,
+                    llm_run_id=run.id,
+                    source_refs=list(item["source_refs"]),  # type: ignore[arg-type]
+                    summary=summary,
+                    warnings=warnings,
+                    input_records=list(item["records"]),  # type: ignore[arg-type]
+                )
+                generated.append(_artifact_out(artifact, usable=_artifact_base_usable(source_obj, artifact)))
+        except Exception as error:  # noqa: BLE001
+            code = _exception_code(error) if getattr(error, "status_code", None) else "adventure_spine_generation_failed"
+            with db.begin():
+                run = _require_run(db, run.id)
+                _finalize_run_failed(
+                    db,
+                    run,
+                    code=code,
+                    message=_safe_spine_error_message(code),
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    response_text=response_text,
+                    parse_failure_reason=code,
+                )
+                _record_spine_artifact_failure(
+                    db,
+                    source=source_obj,
+                    artifact_kind=str(item["artifact_kind"]),
+                    artifact_scope_key=str(item["scope_key"]),
+                    input_hash=str(item["input_hash"]),
+                    provider_profile_id=profile.id,
+                    provider_profile_hash=profile_hash,
+                    prompt_version=str(item["prompt_version"]),
+                    schema_version=str(item["schema_version"]),
+                    source_section_id=None,
+                    run_id=run.id,
+                    code=code,
+                    input_records=list(item["records"]),  # type: ignore[arg-type]
+                )
+            failed.append({"scope_key": str(item["scope_key"]), "code": code})
+    return generated, failed
+
+
+@router.post("/api/campaigns/{campaign_id}/adventure-sources/{source_id}/spine/rollup-groups", response_model=AdventureSpineGenerateOut)
+def generate_adventure_spine_rollup_groups(
+    campaign_id: UUID,
+    source_id: UUID,
+    payload: AdventureSpineRollupGenerateIn,
+    request: Request,
+    db: DbSession,
+) -> AdventureSpineGenerateOut:
+    actor = _require_gm_request(request)
+    with db.begin():
+        source, profile, profile_hash, locality, selected, skipped = _prepare_rollup_generation(
+            db,
+            campaign_id=campaign_id,
+            source_id=source_id,
+            payload=payload,
+            actor=actor,
+            mode="groups",
+        )
+    generated, failed = _generate_rollup_items(db, source=source, profile=profile, profile_hash=profile_hash, locality=locality, items=selected)
+    return AdventureSpineGenerateOut(source_id=str(source_id), provider_profile_id=profile.id, provider_profile_hash=profile_hash, provider_locality=locality, generated=generated, skipped=skipped, failed=failed, updated_at=utc_now_z())
+
+
+@router.post("/api/campaigns/{campaign_id}/adventure-sources/{source_id}/spine/rollup-parts", response_model=AdventureSpineGenerateOut)
+def generate_adventure_spine_rollup_parts(
+    campaign_id: UUID,
+    source_id: UUID,
+    payload: AdventureSpineRollupGenerateIn,
+    request: Request,
+    db: DbSession,
+) -> AdventureSpineGenerateOut:
+    actor = _require_gm_request(request)
+    with db.begin():
+        source, profile, profile_hash, locality, selected, skipped = _prepare_rollup_generation(
+            db,
+            campaign_id=campaign_id,
+            source_id=source_id,
+            payload=payload,
+            actor=actor,
+            mode="parts",
+        )
+    generated, failed = _generate_rollup_items(db, source=source, profile=profile, profile_hash=profile_hash, locality=locality, items=selected)
+    return AdventureSpineGenerateOut(source_id=str(source_id), provider_profile_id=profile.id, provider_profile_hash=profile_hash, provider_locality=locality, generated=generated, skipped=skipped, failed=failed, updated_at=utc_now_z())
+
+
+@router.post("/api/campaigns/{campaign_id}/adventure-sources/{source_id}/spine/module-spine", response_model=AdventureSpineGenerateOut)
+def generate_adventure_spine_module_spine(
+    campaign_id: UUID,
+    source_id: UUID,
+    payload: AdventureSpineRollupGenerateIn,
+    request: Request,
+    db: DbSession,
+) -> AdventureSpineGenerateOut:
+    actor = _require_gm_request(request)
+    with db.begin():
+        source, profile, profile_hash, locality, selected, skipped = _prepare_rollup_generation(
+            db,
+            campaign_id=campaign_id,
+            source_id=source_id,
+            payload=payload,
+            actor=actor,
+            mode="module",
+        )
+    generated, failed = _generate_rollup_items(db, source=source, profile=profile, profile_hash=profile_hash, locality=locality, items=selected)
+    return AdventureSpineGenerateOut(source_id=str(source_id), provider_profile_id=profile.id, provider_profile_hash=profile_hash, provider_locality=locality, generated=generated, skipped=skipped, failed=failed, updated_at=utc_now_z())
 
 
 @router.get("/api/llm/provider-profiles", response_model=LlmProviderProfilesOut)

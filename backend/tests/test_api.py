@@ -223,7 +223,7 @@ def test_health_reports_db_ok_and_z_timestamp(seeded_settings):
     body = response.json()
     assert body["status"] == "ok"
     assert body["db"] == "ok"
-    assert body["schema_version"] == "20260505_0022"
+    assert body["schema_version"] == "20260505_0023"
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
     assert body["time"].endswith("Z")
@@ -260,7 +260,7 @@ def test_meta_reports_seed_and_schema(seeded_settings):
     body = response.json()
     assert body["app"] == "myroll"
     assert body["version"] == "dev"
-    assert body["schema_version"] == "20260505_0022"
+    assert body["schema_version"] == "20260505_0023"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
@@ -288,7 +288,7 @@ def test_storage_status_reports_shortened_paths_and_artifacts(seeded_settings):
     assert body["latest_backup"]["created_at"].endswith("Z")
     assert body["latest_export"]["archive_name"].endswith(".export.tar.gz")
     assert body["latest_export"]["download_url"].startswith("/api/storage/exports/")
-    assert body["schema_version"] == "20260505_0022"
+    assert body["schema_version"] == "20260505_0023"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["private_demo_name_map_active"] is False
 
@@ -1676,6 +1676,24 @@ def test_gully_fixture_license_and_import_smoke(migrated_settings):
     assert "dirty_html" in dirty_body
     assert "contains_image" in dirty_body
     assert "https://tracker.example" not in dirty_body
+
+
+def test_synthetic_large_rollup_fixture_import_smoke(migrated_settings):
+    fixture_path = Path(__file__).parent / "fixtures" / "synthetic_large_rollup_adventure.md"
+    fixture = fixture_path.read_bytes()
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Synthetic Rollup Fixture Campaign")
+
+    imported = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/import-upload",
+        data={"title": "Synthetic Large Rollup Fixture"},
+        files={"file": ("synthetic-large-rollup.md", fixture, "text/markdown")},
+    )
+    assert imported.status_code == 201
+    sections = imported.json()["sections"]
+    assert len(sections) >= 20
+    assert sum(1 for section in sections if section["heading"] == "The Same Door") == 2
+    assert any(section["heading"].startswith("Appendix") for section in sections)
 
 
 def test_adventure_fixture_metadata_validator():

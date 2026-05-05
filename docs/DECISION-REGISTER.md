@@ -964,3 +964,24 @@ Consequences:
 - Stale artifacts are unavailable regardless of review status. UI may show "reviewed, now stale", but backend eligibility checks `stale` first.
 - Adventure source deletion purges Spine artifacts and redacts linked `adventure.spine.*` LLM runs down to a text-free shell. Request/response payloads, normalized outputs, source refs, hashes, headings, summary JSON, warning JSON, and specific confidence fields are removed.
 - Real-provider hallucination quality is an advisory matrix/product-quality signal, not a deterministic backend contract.
+
+## DR-063: Adventure Spine Rollups Are Maps, Not Verdicts
+
+Decision: LLM-6a-ii builds Adventure Spine through deterministic bottom-up rollups from section summaries into rollup group summaries, optional part summaries, and a module-level map.
+
+Rationale:
+- Whole-adventure prompts are brittle, expensive, and opaque for long written modules.
+- Dependency extraction should not run directly over raw imported adventure text or over an unbounded module summary.
+- The product needs an auditable module-wide map before it asks harder setup/payoff questions.
+
+Consequences:
+- Rollup prompts use generated Spine artifacts only; group, part, and module prompts never include raw adventure source body.
+- Internal `chapter_summary` artifacts represent rollup group summaries. They may correspond to chapters, parts, appendices, orphan groups, reference groups, or deterministic overflow groups.
+- Partial coverage is metadata, not lifecycle status. A rollup can be usable only when omissions are explicit, counted, and visible.
+- Current artifact semantics use `is_current` and `superseded_at`. A failed rerun must not supersede a usable current artifact; it records latest failure state until a successful rerun clears it.
+- Parent rollups store included input edges and omitted planned input records, so stale propagation follows dependency records rather than parsed source-ref JSON.
+- Child review, quarantine, staling, supersession, or a previously omitted child becoming usable stales affected parents in the section -> group -> part -> module direction only.
+- Module Spine generation uses current usable group summaries when within cap, otherwise exact current usable part summaries for the current plan. It does not silently omit inputs, mix plans, or fall back across overflow strategies.
+- Provider confirmation extends to derived rollup prompts because generated section/group summaries are still adventure-sensitive.
+- Future-relevant elements in rollups are soft observations only. They cannot carry dependency-shaped fields such as `depends_on`, `unlocks`, `required_for`, `preserve`, `adapt`, `abandon`, `breaks`, or `requires`.
+- Rollup artifacts remain GM-private Adventure Foresight: advisory, non-canon, non-evidence, non-player-safe, not corpus cards, not recall/context material, and not provider context for existing Scribe tasks.

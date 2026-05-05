@@ -1803,7 +1803,11 @@ def _mark_adventure_spine_stale(db: Session, *, source_id: str | None = None, se
     now = utc_now_z()
     statement = update(AdventureSpineArtifact).values(stale=True, updated_at=now)
     if section_id is not None:
-        statement = statement.where(AdventureSpineArtifact.source_section_id == section_id)
+        source_row = db.get(AdventureSourceSection, section_id)
+        if source_row is None:
+            statement = statement.where(AdventureSpineArtifact.source_section_id == section_id)
+        else:
+            statement = statement.where(AdventureSpineArtifact.source_id == source_row.source_id)
     elif source_id is not None:
         statement = statement.where(AdventureSpineArtifact.source_id == source_id)
     else:

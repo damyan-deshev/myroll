@@ -302,9 +302,13 @@ export type AdventureSpineArtifact = {
   source_section_id: string | null;
   llm_run_id: string | null;
   provider_profile_id: string | null;
-  artifact_kind: "section_summary" | "chapter_summary" | "module_spine";
-  review_status: "generated" | "reviewed" | "quarantined";
+  artifact_kind: "section_summary" | "chapter_summary" | "part_summary" | "module_spine";
+  artifact_scope_key: string;
+  is_current: boolean;
+  superseded_at: string | null;
+  review_status: "generated" | "reviewed" | "quarantined" | "failed";
   stale: boolean;
+  usable: boolean;
   input_hash: string;
   provider_profile_hash: string;
   prompt_version: string;
@@ -316,6 +320,9 @@ export type AdventureSpineArtifact = {
     items?: Array<{ kind?: string; text?: string; source_refs?: Array<Record<string, unknown>> }>;
   } & Record<string, unknown>;
   warnings: Array<Record<string, unknown>>;
+  last_error_code: string | null;
+  last_error_message: string | null;
+  last_failed_run_id: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -330,6 +337,18 @@ export type AdventureSpineSectionStatus = {
   artifact: AdventureSpineArtifact | null;
 };
 
+export type AdventureSpineRollupStatus = {
+  scope_key: string;
+  label: string;
+  artifact_kind: "chapter_summary" | "part_summary" | "module_spine";
+  status: "missing" | "generated" | "reviewed" | "stale" | "failed" | "quarantined" | "blocked" | string;
+  coverage: "complete" | "partial" | string;
+  usable: boolean;
+  coverage_counts: Record<string, number>;
+  artifact: AdventureSpineArtifact | null;
+  latest_failed: { code?: string; message?: string | null; run_id?: string | null } | null;
+};
+
 export type AdventureSpineResponse = {
   source_id: string;
   source_lifecycle_status: AdventureSourceLifecycle;
@@ -337,7 +356,12 @@ export type AdventureSpineResponse = {
   provider_profile_hash: string | null;
   provider_locality: "local" | "remote" | null;
   confirmation_required: boolean;
+  rollup_confirmation_required: boolean;
   sections: AdventureSpineSectionStatus[];
+  rollup_groups: AdventureSpineRollupStatus[];
+  part_rollups: AdventureSpineRollupStatus[];
+  module_spine: AdventureSpineRollupStatus | null;
+  coverage: Record<string, unknown>;
   artifacts: AdventureSpineArtifact[];
   updated_at: string;
 };

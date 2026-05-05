@@ -3265,6 +3265,25 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, selectedSource?.id] });
     }
   });
+  const generateRollup = useMutation({
+    mutationFn: (payload: { mode: "groups" | "parts" | "module"; confirm_provider_send: boolean; scope_keys?: string[] }) => {
+      const requestPayload = {
+        provider_profile_id: spineProvider!.id,
+        confirm_provider_send: payload.confirm_provider_send,
+        scope_keys: payload.scope_keys
+      };
+      if (payload.mode === "parts") {
+        return api.generateAdventureSpineRollupParts(props.selectedCampaignId!, selectedSource!.id, requestPayload);
+      }
+      if (payload.mode === "module") {
+        return api.generateAdventureSpineModuleSpine(props.selectedCampaignId!, selectedSource!.id, requestPayload);
+      }
+      return api.generateAdventureSpineRollupGroups(props.selectedCampaignId!, selectedSource!.id, requestPayload);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
   const patchSpineArtifact = useMutation({
     mutationFn: (payload: { artifact: AdventureSpineArtifact; review_status: AdventureSpineArtifact["review_status"] }) =>
       api.patchAdventureSpineArtifact(props.selectedCampaignId!, payload.artifact.id, { review_status: payload.review_status }),
@@ -3290,6 +3309,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     patchSource.error ??
     patchSection.error ??
     generateSpine.error ??
+    generateRollup.error ??
     patchSpineArtifact.error ??
     deleteSource.error;
 
@@ -3312,6 +3332,27 @@ export function AdventureWidget(props: SharedWidgetProps) {
       confirmed = true;
     }
     generateSpine.mutate({ confirm_provider_send: confirmed, section_ids: sectionIds });
+  }
+
+  function generateSpineRollup(mode: "groups" | "parts" | "module", scopeKeys?: string[]) {
+    if (!spineProvider) return;
+    let confirmed = false;
+    if (spineQuery.data?.rollup_confirmation_required) {
+      const locality = spineQuery.data.provider_locality ?? "remote";
+      let destination = spineProvider.base_url;
+      try {
+        destination = new URL(spineProvider.base_url).host;
+      } catch {
+        destination = spineProvider.base_url;
+      }
+      const message =
+        locality === "remote"
+          ? `This will send generated adventure-derived summaries to provider ${spineProvider.label} at ${destination}. Continue?`
+          : `This will send generated adventure-derived summaries to local provider ${spineProvider.label} at ${destination}. Continue?`;
+      if (!window.confirm(message)) return;
+      confirmed = true;
+    }
+    generateRollup.mutate({ mode, confirm_provider_send: confirmed, scope_keys: scopeKeys });
   }
 
   return (
@@ -3446,11 +3487,26 @@ export function AdventureWidget(props: SharedWidgetProps) {
                 <button onClick={() => generateSectionSummaries()} disabled={!spineProvider || generateSpine.isPending}>
                   Generate eligible summaries
                 </button>
+                <button onClick={() => generateSpineRollup("groups")} disabled={!spineProvider || generateRollup.isPending || (spineQuery.data?.rollup_groups?.length ?? 0) === 0}>
+                  Generate rollup groups
+                </button>
+                <button onClick={() => generateSpineRollup("parts")} disabled={!spineProvider || generateRollup.isPending || (spineQuery.data?.part_rollups?.length ?? 0) === 0}>
+                  Generate parts
+                </button>
+                <button onClick={() => generateSpineRollup("module")} disabled={!spineProvider || generateRollup.isPending || !spineQuery.data?.module_spine || spineQuery.data.module_spine.status === "blocked"}>
+                  Generate module spine
+                </button>
               </div>
               {spineQuery.data?.confirmation_required && spineProvider ? (
                 <div className="warning-card">
                   <AlertTriangle size={15} />
                   <span>This will send selected adventure section text to provider {spineProvider.label} before generation starts.</span>
+                </div>
+              ) : null}
+              {spineQuery.data?.rollup_confirmation_required && spineProvider ? (
+                <div className="warning-card">
+                  <AlertTriangle size={15} />
+                  <span>This will send generated adventure-derived summaries to provider {spineProvider.label} before rollup generation starts.</span>
                 </div>
               ) : null}
               <div className="spine-status-grid">
@@ -3470,7 +3526,36 @@ export function AdventureWidget(props: SharedWidgetProps) {
                   </div>
                 ))}
               </div>
-              {(spineQuery.data?.artifacts ?? []).map((artifact) => (
+              {(spineQuery.data?.rollup_groups?.length ?? 0) > 0 || (spineQuery.data?.part_rollups?.length ?? 0) > 0 || spineQuery.data?.module_spine ? (
+                <div className="spine-status-grid">
+                  {[...(spineQuery.data?.rollup_groups ?? []), ...(spineQuery.data?.part_rollups ?? []), ...(spineQuery.data?.module_spine ? [spineQuery.data.module_spine] : [])].map((rollup) => (
+                    <div key={rollup.scope_key} className="spine-status-row">
+                      <div>
+                        <strong>{rollup.artifact_kind === "chapter_summary" ? "Rollup group summary" : rollup.artifact_kind === "part_summary" ? "Part rollup" : "Module Spine"}</strong>
+                        <small>{rollup.label}</small>
+                        {rollup.latest_failed ? <small>Latest rerun failed: {rollup.latest_failed.message ?? rollup.latest_failed.code}</small> : null}
+                      </div>
+                      <span className="badge-row">
+                        <StatusBadge label={rollup.status} tone={rollup.status === "stale" || rollup.status === "blocked" || rollup.latest_failed ? "warn" : rollup.status === "reviewed" || rollup.status === "generated" ? "ok" : ""} />
+                        <StatusBadge label={rollup.coverage} tone={rollup.coverage === "partial" ? "warn" : "ok"} />
+                        <StatusBadge label={rollup.usable ? "usable" : "not usable"} tone={rollup.usable ? "ok" : "warn"} />
+                      </span>
+                      <button
+                        onClick={() =>
+                          generateSpineRollup(
+                            rollup.artifact_kind === "part_summary" ? "parts" : rollup.artifact_kind === "module_spine" ? "module" : "groups",
+                            [rollup.scope_key]
+                          )
+                        }
+                        disabled={!spineProvider || generateRollup.isPending || rollup.status === "blocked"}
+                      >
+                        Rerun
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {(spineQuery.data?.artifacts ?? []).filter((artifact) => artifact.artifact_kind === "section_summary").map((artifact) => (
                 <div key={artifact.id} className="spine-summary-card">
                   <div className="section-heading">
                     <strong>{artifact.summary.summary ?? "Generated section summary"}</strong>

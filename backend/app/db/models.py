@@ -689,11 +689,11 @@ class AdventureSpineArtifact(Base):
     __tablename__ = "adventure_spine_artifacts"
     __table_args__ = (
         CheckConstraint(
-            "artifact_kind in ('section_summary', 'chapter_summary', 'module_spine')",
+            "artifact_kind in ('section_summary', 'chapter_summary', 'part_summary', 'module_spine')",
             name="ck_adventure_spine_artifacts_kind",
         ),
         CheckConstraint(
-            "review_status in ('generated', 'reviewed', 'quarantined')",
+            "review_status in ('generated', 'reviewed', 'quarantined', 'failed')",
             name="ck_adventure_spine_artifacts_review_status",
         ),
         UniqueConstraint(
@@ -703,6 +703,15 @@ class AdventureSpineArtifact(Base):
             "artifact_kind",
             "input_hash",
             name="uq_adventure_spine_artifact_input",
+        ),
+        Index(
+            "uq_adventure_spine_artifact_current_scope",
+            "campaign_id",
+            "source_id",
+            "artifact_kind",
+            "artifact_scope_key",
+            unique=True,
+            sqlite_where=text("is_current = 1"),
         ),
     )
 
@@ -721,6 +730,9 @@ class AdventureSpineArtifact(Base):
         ForeignKey("llm_provider_profiles.id", ondelete="SET NULL"), index=True
     )
     artifact_kind: Mapped[str] = mapped_column(nullable=False)
+    artifact_scope_key: Mapped[str] = mapped_column(default="", nullable=False, index=True)
+    is_current: Mapped[bool] = mapped_column(default=True, nullable=False, index=True)
+    superseded_at: Mapped[str | None] = mapped_column()
     review_status: Mapped[str] = mapped_column(default="generated", nullable=False)
     stale: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
     input_hash: Mapped[str] = mapped_column(nullable=False, index=True)
@@ -730,6 +742,9 @@ class AdventureSpineArtifact(Base):
     source_refs_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     summary_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    last_error_code: Mapped[str | None] = mapped_column()
+    last_error_message: Mapped[str | None] = mapped_column(Text)
+    last_failed_run_id: Mapped[str | None] = mapped_column(ForeignKey("llm_runs.id", ondelete="SET NULL"), index=True)
     reviewed_at: Mapped[str | None] = mapped_column()
     reviewed_by: Mapped[str | None] = mapped_column()
     quarantined_at: Mapped[str | None] = mapped_column()
@@ -739,6 +754,40 @@ class AdventureSpineArtifact(Base):
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class AdventureSpineArtifactInput(Base):
+    __tablename__ = "adventure_spine_artifact_inputs"
+    __table_args__ = (
+        CheckConstraint("input_order >= 0", name="ck_adventure_spine_inputs_order"),
+        Index("ix_adventure_spine_inputs_parent", "parent_artifact_id", "input_order"),
+        Index("ix_adventure_spine_inputs_input_artifact", "input_artifact_id"),
+        Index("ix_adventure_spine_inputs_scope", "source_id", "input_scope_key"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_artifact_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_spine_artifacts.id", ondelete="CASCADE"), nullable=False
+    )
+    input_artifact_id: Mapped[str | None] = mapped_column(
+        ForeignKey("adventure_spine_artifacts.id", ondelete="SET NULL"), nullable=True
+    )
+    input_scope_key: Mapped[str] = mapped_column(nullable=False)
+    input_hash: Mapped[str | None] = mapped_column()
+    input_kind: Mapped[str] = mapped_column(nullable=False)
+    input_review_status: Mapped[str | None] = mapped_column()
+    input_usability_state: Mapped[str] = mapped_column(nullable=False)
+    input_coverage_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    input_order: Mapped[int] = mapped_column(nullable=False)
+    included: Mapped[bool] = mapped_column(default=True, nullable=False, index=True)
+    omission_reason: Mapped[str | None] = mapped_column()
+    created_at: Mapped[str] = mapped_column(nullable=False)
+
+
 class AdventureSpineGenerationConfirmation(Base):
     __tablename__ = "adventure_spine_generation_confirmations"
     __table_args__ = (
@@ -746,11 +795,16 @@ class AdventureSpineGenerationConfirmation(Base):
             "provider_locality in ('local', 'remote')",
             name="ck_adventure_spine_confirmations_locality",
         ),
+        CheckConstraint(
+            "task_family in ('section_source_text', 'derived_rollup')",
+            name="ck_adventure_spine_confirmations_task_family",
+        ),
         UniqueConstraint(
             "campaign_id",
             "source_id",
             "provider_profile_hash",
             "provider_locality",
+            "task_family",
             name="uq_adventure_spine_confirmation_key",
         ),
     )
@@ -767,6 +821,7 @@ class AdventureSpineGenerationConfirmation(Base):
     )
     provider_profile_hash: Mapped[str] = mapped_column(nullable=False)
     provider_locality: Mapped[str] = mapped_column(nullable=False)
+    task_family: Mapped[str] = mapped_column(default="section_source_text", nullable=False)
     selected_section_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     input_hashes_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     confirmed_by: Mapped[str | None] = mapped_column()

@@ -764,6 +764,30 @@ def _reviewed_adventure_source(client: TestClient, campaign_id: str, *, title: s
     return established.json(), reviewed.json()
 
 
+def _established_adventure_source_with_reviewed_sections(client: TestClient, campaign_id: str, markdown: str, *, title: str = "Rollup Source") -> tuple[dict, list[dict]]:
+    imported = client.post(
+        f"/api/campaigns/{campaign_id}/adventure-sources/import-upload",
+        data={"title": title},
+        files={"file": ("rollup.md", markdown.encode("utf-8"), "text/markdown")},
+    )
+    assert imported.status_code == 201
+    source = imported.json()["source"]
+    reviewed_sections: list[dict] = []
+    for section in imported.json()["sections"]:
+        reviewed = client.patch(
+            f"/api/campaigns/{campaign_id}/adventure-sections/{section['id']}",
+            json={"review_status": "reviewed"},
+        )
+        assert reviewed.status_code == 200
+        reviewed_sections.append(reviewed.json())
+    established = client.patch(
+        f"/api/campaigns/{campaign_id}/adventure-sources/{source['id']}",
+        json={"lifecycle_status": "established"},
+    )
+    assert established.status_code == 200
+    return established.json(), reviewed_sections
+
+
 def test_adventure_spine_section_summary_generation_is_confirmed_and_advisory(migrated_settings, monkeypatch):
     client = _client(migrated_settings)
     campaign = client.post("/api/campaigns", json={"name": "Spine Harness Campaign"}).json()
@@ -942,6 +966,318 @@ def test_adventure_spine_invalid_output_and_delete_redacts_runs(migrated_setting
     assert after[1:] == (None, None, None, None, None)
     assert source["id"] not in json.dumps(metadata)
     assert "Secret Gorgon Seal" not in json.dumps(after, ensure_ascii=False)
+
+
+def test_adventure_spine_rollups_are_bottom_up_current_and_advisory(migrated_settings, monkeypatch):
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Spine Rollup Campaign"}).json()
+    session = client.post(f"/api/campaigns/{campaign['id']}/sessions", json={"title": "Opening"}).json()
+    source, sections = _established_adventure_source_with_reviewed_sections(
+        client,
+        campaign["id"],
+        (
+            "# Gatehouse\n"
+            "RAW_ONLY_GATE_DETAIL lives only in the adventure body.\n\n"
+            "## Hidden Clock\n"
+            "The clock can turn the gorgon seal toward the vault.\n"
+        ),
+    )
+    gate = next(section for section in sections if section["heading"] == "Gatehouse")
+    hidden = next(section for section in sections if section["heading"] == "Hidden Clock")
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        prompt_text = str(payload["messages"][1]["content"])
+        if "produce a rollup group summary" in prompt_text:
+            assert "RAW_ONLY_GATE_DETAIL" not in prompt_text
+            return (
+                json.dumps(
+                    {
+                        "summary": "The Gatehouse rollup maps the generated section summaries.",
+                        "confidence": "medium",
+                        "future_relevant_elements": [
+                            {
+                                "label": "Gorgon seal",
+                                "why_notable": "It is mentioned in the section summary.",
+                                "source_refs": [{"artifact_scope_key": f"section:{gate['id']}"}],
+                                "confidence": "low",
+                            }
+                        ],
+                        "warnings": [],
+                    }
+                ),
+                {"provider": "fixture"},
+            )
+        if "module-level Adventure Spine" in prompt_text:
+            return (
+                json.dumps(
+                    {
+                        "summary": "The module spine is a GM-private map of the rollups.",
+                        "confidence": "medium",
+                        "future_relevant_elements": [],
+                        "warnings": [{"code": "partial_coverage", "severity": "low", "message": "Coverage may be partial."}],
+                    }
+                ),
+                {"provider": "fixture"},
+            )
+        match = re.search(r"SECTION_ID: ([^\n]+)", prompt_text)
+        section_id = match.group(1) if match else gate["id"]
+        return (
+            json.dumps(
+                {
+                    "summary": f"Section {section_id} summary mentions the gorgon seal.",
+                    "confidence": "high",
+                    "items": [
+                        {
+                            "kind": "location",
+                            "text": "The section summary is bounded to one section.",
+                            "source_refs": [{"section_id": section_id}],
+                        }
+                    ],
+                    "warnings": [],
+                }
+            ),
+            {"provider": "fixture"},
+        )
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    generated_section = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [gate["id"]], "confirm_provider_send": True},
+    )
+    assert generated_section.status_code == 200
+    assert generated_section.json()["generated"][0]["artifact_scope_key"] == f"section:{gate['id']}"
+
+    unconfirmed_rollup = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    )
+    assert unconfirmed_rollup.status_code == 409
+    assert unconfirmed_rollup.json()["error"]["code"] == "adventure_spine_provider_confirmation_required"
+
+    group = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert group.status_code == 200
+    assert len(group.json()["generated"]) == 1
+    group_artifact = group.json()["generated"][0]
+    assert group_artifact["artifact_kind"] == "chapter_summary"
+    assert group_artifact["summary"]["coverage"]["state"] == "partial"
+    assert group_artifact["summary"]["coverage"]["counts"]["missing_omitted"] == 1
+
+    module = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/module-spine",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    )
+    assert module.status_code == 200
+    assert module.json()["generated"][0]["artifact_kind"] == "module_spine"
+
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        group_edges = connection.execute(
+            "SELECT included FROM adventure_spine_artifact_inputs WHERE parent_artifact_id = ? ORDER BY input_order",
+            (group_artifact["id"],),
+        ).fetchall()
+    assert len(group_edges) == 2
+    assert sum(1 for row in group_edges if row[0]) == 1
+    assert sum(1 for row in group_edges if not row[0]) == 1
+
+    client.post(
+        f"/api/campaigns/{campaign['id']}/scribe/transcript-events",
+        json={"session_id": session["id"], "body": "The party watches a public gate."},
+    )
+    preview = client.post(
+        f"/api/campaigns/{campaign['id']}/llm/context-preview",
+        json={"session_id": session["id"], "task_kind": "session.build_recap", "gm_instruction": "No adventure foresight."},
+    )
+    assert preview.status_code == 201
+    public_payload = client.get("/api/player-display").json()
+    forbidden_text = json.dumps([preview.json(), public_payload], ensure_ascii=False)
+    assert "The Gatehouse rollup maps" not in forbidden_text
+    assert "The module spine is a GM-private map" not in forbidden_text
+    assert "adventure_spine_artifact" not in forbidden_text
+
+    hidden_generated = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [hidden["id"]], "confirm_provider_send": False},
+    )
+    assert hidden_generated.status_code == 200
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        stale_group = connection.execute(
+            "SELECT stale FROM adventure_spine_artifacts WHERE id = ?",
+            (group_artifact["id"],),
+        ).fetchone()
+    assert stale_group == (1,)
+
+
+def test_adventure_spine_rollup_failed_rerun_preserves_current_and_clears_on_success(migrated_settings, monkeypatch):
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Rollup Failure Campaign"}).json()
+    source, section = _reviewed_adventure_source(client, campaign["id"])
+    mode = {"rollup": "ok"}
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        prompt_text = str(payload["messages"][1]["content"])
+        if "produce a rollup group summary" in prompt_text:
+            if mode["rollup"] == "bad":
+                return (
+                    json.dumps(
+                        {
+                            "summary": "Invalid dependency-shaped rollup.",
+                            "confidence": "medium",
+                            "future_relevant_elements": [
+                                {
+                                    "label": "Bad",
+                                    "why_notable": "Bad",
+                                    "depends_on": "Some other section",
+                                    "source_refs": [{"artifact_scope_key": f"section:{section['id']}"}],
+                                    "confidence": "low",
+                                }
+                            ],
+                            "warnings": [],
+                        }
+                    ),
+                    {"provider": "fixture"},
+                )
+            return (
+                json.dumps(
+                    {
+                        "summary": "Healthy group rollup.",
+                        "confidence": "medium",
+                        "future_relevant_elements": [],
+                        "warnings": [],
+                    }
+                ),
+                {"provider": "fixture"},
+            )
+        return (
+            json.dumps(
+                {
+                    "summary": "Section summary for rerun tests.",
+                    "confidence": "high",
+                    "items": [{"kind": "location", "text": "A bounded section.", "source_refs": [{"section_id": section["id"]}]}],
+                    "warnings": [],
+                }
+            ),
+            {"provider": "fixture"},
+        )
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [section["id"]], "confirm_provider_send": True},
+    ).status_code == 200
+    first = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert first.status_code == 200
+    current_id = first.json()["generated"][0]["id"]
+
+    mode["rollup"] = "bad"
+    failed = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    )
+    assert failed.status_code == 200
+    assert failed.json()["generated"] == []
+    assert failed.json()["failed"][0]["code"] == "adventure_spine_generation_failed"
+    spine_after_failure = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine",
+        params={"provider_profile_id": provider_id},
+    ).json()
+    status = spine_after_failure["rollup_groups"][0]
+    assert status["artifact"]["id"] == current_id
+    assert status["status"] == "generated"
+    assert status["latest_failed"]["code"] == "adventure_spine_generation_failed"
+
+    mode["rollup"] = "ok"
+    repaired = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    )
+    assert repaired.status_code == 200
+    spine_after_repair = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine",
+        params={"provider_profile_id": provider_id},
+    ).json()
+    repaired_status = spine_after_repair["rollup_groups"][0]
+    assert repaired_status["status"] == "generated"
+    assert repaired_status["latest_failed"] is None
+
+
+def test_adventure_spine_module_overflow_uses_exact_current_part_rollups(migrated_settings, monkeypatch):
+    from backend.app.api import routes_llm
+
+    monkeypatch.setattr(routes_llm, "ROLLUP_DEFAULT_MODULE_INPUTS", 2)
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Rollup Overflow Campaign"}).json()
+    source, sections = _established_adventure_source_with_reviewed_sections(
+        client,
+        campaign["id"],
+            "# First District\nFirst district material.\n\n# Second District\nSecond district material.\n\n# Third District\nThird district material.\n",
+    )
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        prompt_text = str(payload["messages"][1]["content"])
+        if "module-level Adventure Spine" in prompt_text:
+            return json.dumps({"summary": "Module from exact part rollups.", "confidence": "medium", "future_relevant_elements": [], "warnings": []}), {}
+        if "intermediate part rollup" in prompt_text:
+            return json.dumps({"summary": "Part rollup summary.", "confidence": "medium", "future_relevant_elements": [], "warnings": []}), {}
+        if "produce a rollup group summary" in prompt_text:
+            return json.dumps({"summary": "Group rollup summary.", "confidence": "medium", "future_relevant_elements": [], "warnings": []}), {}
+        match = re.search(r"SECTION_ID: ([^\n]+)", prompt_text)
+        section_id = match.group(1)
+        return (
+            json.dumps(
+                {
+                    "summary": f"Section summary {section_id}.",
+                    "confidence": "high",
+                    "items": [{"kind": "location", "text": "A bounded section.", "source_refs": [{"section_id": section_id}]}],
+                    "warnings": [],
+                }
+            ),
+            {},
+        )
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    generated_sections = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [section["id"] for section in sections], "confirm_provider_send": True},
+    )
+    assert generated_sections.status_code == 200
+    assert len(generated_sections.json()["generated"]) == 3
+    groups = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-groups",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert groups.status_code == 200
+    assert len(groups.json()["generated"]) == 3
+    module_before_parts = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/module-spine",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    )
+    assert module_before_parts.status_code == 400
+    assert module_before_parts.json()["error"]["code"] == "module_rollup_parts_not_current"
+
+    spine = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine",
+        params={"provider_profile_id": provider_id},
+    )
+    assert len(spine.json()["part_rollups"]) == 2
+    assert all(item["scope_key"].startswith("part:") for item in spine.json()["part_rollups"])
+
+    parts = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/rollup-parts",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    )
+    assert parts.status_code == 200
+    assert {item["artifact_kind"] for item in parts.json()["generated"]} == {"part_summary"}
+    module = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/module-spine",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": False},
+    )
+    assert module.status_code == 200
+    assert module.json()["generated"][0]["artifact_kind"] == "module_spine"
 
 
 def test_provider_locality_uses_url_host_not_vendor():

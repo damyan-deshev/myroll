@@ -237,6 +237,33 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload)
     }),
+  generateAdventureSpineRollupGroups: (
+    campaignId: string,
+    sourceId: string,
+    payload: { provider_profile_id: string; scope_keys?: string[]; confirm_provider_send?: boolean }
+  ) =>
+    request<AdventureSpineGenerateResponse>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}/spine/rollup-groups`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  generateAdventureSpineRollupParts: (
+    campaignId: string,
+    sourceId: string,
+    payload: { provider_profile_id: string; scope_keys?: string[]; confirm_provider_send?: boolean }
+  ) =>
+    request<AdventureSpineGenerateResponse>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}/spine/rollup-parts`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  generateAdventureSpineModuleSpine: (
+    campaignId: string,
+    sourceId: string,
+    payload: { provider_profile_id: string; scope_keys?: string[]; confirm_provider_send?: boolean }
+  ) =>
+    request<AdventureSpineGenerateResponse>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}/spine/module-spine`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
   patchAdventureSpineArtifact: (
     campaignId: string,
     artifactId: string,
