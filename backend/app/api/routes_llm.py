@@ -1356,6 +1356,15 @@ def _repair_unescaped_json_string_quotes(text: str) -> str:
             while next_index < length and text[next_index].isspace():
                 next_index += 1
             next_char = text[next_index] if next_index < length else ""
+            if next_char == ":":
+                after_colon_index = next_index + 1
+                while after_colon_index < length and text[after_colon_index].isspace():
+                    after_colon_index += 1
+                if after_colon_index < length and not _looks_like_json_value_start(text, after_colon_index):
+                    repaired.append("”")
+                    changed = True
+                    index += 1
+                    continue
             if next_char == ",":
                 after_comma_index = next_index + 1
                 while after_comma_index < length and text[after_comma_index].isspace():
@@ -2310,6 +2319,8 @@ def _assert_context_fresh(db: Session, package: LlmContextPackage) -> None:
     context_options = _json_load(package.context_options_json, {})
     if package.task_kind not in {"session.build_recap", "scene.branch_directions", "session.player_safe_recap"}:
         raise api_error(400, "unsupported_task", "Unsupported LLM task")
+    if package.review_status != "reviewed":
+        raise api_error(409, "context_preview_unreviewed", "Context preview must be reviewed before running")
     excluded_keys = {str(item) for item in context_options.get("excludedSourceRefs") or []}
     bundle = build_scribe_context_bundle(
         db,
@@ -2377,8 +2388,6 @@ def _safe_stale_reason(visibility_mode: str, old_refs: object, new_refs: list[di
     if "session_transcript_event" in changed_kinds:
         return "played_evidence_changed"
     return "context_sources_changed"
-    if package.review_status != "reviewed":
-        raise api_error(409, "context_preview_unreviewed", "Context preview must be reviewed before running")
 
 
 def _retain_llm_payloads() -> bool:

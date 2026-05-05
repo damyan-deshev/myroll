@@ -85,6 +85,74 @@ def test_json_parser_preserves_structural_quote_before_object_comma():
     assert parsed["memoryCandidateDrafts"][0]["title"] == "Пакт"
 
 
+def test_json_parser_preserves_escaped_inner_quotes():
+    from backend.app.api.routes_llm import _parse_json_object
+
+    parsed = _parse_json_object(
+        '{'
+        '"privateRecap": {'
+        '"title": "Quoted speech",'
+        '"bodyMarkdown": "Mira said \\"hold the gate\\" before dawn."'
+        '},'
+        '"memoryCandidateDrafts": [],'
+        '"continuityWarnings": [],'
+        '"unresolvedThreads": []'
+        '}'
+    )
+
+    assert parsed["privateRecap"]["bodyMarkdown"] == 'Mira said "hold the gate" before dawn.'
+
+
+def test_json_parser_repairs_nested_array_string_quotes_without_collapsing_array_delimiters():
+    from backend.app.api.routes_llm import _parse_json_object
+
+    parsed = _parse_json_object(
+        '{'
+        '"privateRecap": {"title": "Relics", "bodyMarkdown": "The list survived."},'
+        '"memoryCandidateDrafts": [],'
+        '"continuityWarnings": ["The party named the relic "Ash-Key", but did not claim it.", "Second warning"],'
+        '"unresolvedThreads": []'
+        '}'
+    )
+
+    assert parsed["continuityWarnings"] == ['The party named the relic "Ash-Key", but did not claim it.', "Second warning"]
+
+
+def test_json_parser_repairs_inner_quote_before_prose_colon_but_not_key_colon():
+    from backend.app.api.routes_llm import _parse_json_object
+
+    parsed = _parse_json_object(
+        '{'
+        '"privateRecap": {'
+        '"title": "Cipher",'
+        '"bodyMarkdown": "The inscription reads "Open": only the left seal responds."'
+        '},'
+        '"memoryCandidateDrafts": [{"title": "Seal", "body": "Only the left seal responds."}],'
+        '"continuityWarnings": [],'
+        '"unresolvedThreads": []'
+        '}'
+    )
+
+    assert parsed["privateRecap"]["bodyMarkdown"] == 'The inscription reads "Open": only the left seal responds.'
+    assert parsed["memoryCandidateDrafts"][0]["title"] == "Seal"
+
+
+def test_json_parser_rejects_unrecoverable_malformed_pairs():
+    import pytest
+
+    from backend.app.api.routes_llm import _parse_json_object
+
+    with pytest.raises(json.JSONDecodeError):
+        _parse_json_object(
+            '{'
+            '"privateRecap": {"title": "Broken", "bodyMarkdown": "Still broken"},'
+            '"memoryCandidateDrafts": [{"title": "Missing body",}],'
+            '"continuityWarnings": [],'
+            '"unresolvedThreads": []'
+            '}'
+        )
+
+
 def test_provider_probe_retains_raw_payloads_in_debug(monkeypatch):
     from backend.app.api import routes_llm
 
@@ -665,6 +733,38 @@ def _fixture_provider(client: TestClient, monkeypatch, fake_send_chat, *, level:
     provider_id = provider.json()["id"]
     assert client.post(f"/api/llm/provider-profiles/{provider_id}/test").status_code == 200
     return provider_id
+
+
+def test_unreviewed_context_package_cannot_run(migrated_settings, monkeypatch):
+    client = _client(migrated_settings)
+    campaign_id, session_id = _campaign_session(client)
+    client.post(
+        f"/api/campaigns/{campaign_id}/scribe/transcript-events",
+        json={"session_id": session_id, "body": "Aureon returned the moon-silver coin at dawn."},
+    )
+    called = False
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        nonlocal called
+        called = True
+        return "{}", {}
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    preview = client.post(
+        f"/api/campaigns/{campaign_id}/llm/context-preview",
+        json={"session_id": session_id, "task_kind": "session.build_recap", "gm_instruction": "Build from reviewed context only."},
+    )
+    assert preview.status_code == 201
+    assert preview.json()["review_status"] == "unreviewed"
+
+    recap = client.post(
+        f"/api/campaigns/{campaign_id}/llm/session-recap/build",
+        json={"session_id": session_id, "provider_profile_id": provider_id, "context_package_id": preview.json()["id"]},
+    )
+
+    assert recap.status_code == 409
+    assert recap.json()["error"]["code"] == "context_preview_unreviewed"
+    assert called is False
 
 
 def test_recap_verification_child_run_is_advisory(migrated_settings, monkeypatch):
