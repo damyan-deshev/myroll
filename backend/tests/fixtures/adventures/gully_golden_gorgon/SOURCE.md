@@ -18,6 +18,10 @@ Source upload date shown by itch.io: 2025-07-29 22:44 UTC
 
 License statement on source page: "The contents of this work are available for use under the Creative Commons Attribution 4.0 License."
 
+Converted `original.md` size: 6,828 bytes
+
+Converted `original.md` SHA256: `e5cd55f39fb9cb80d938babbd29b4aade3688380deea36668743979951a7e650`
+
 ## Conversion Notes
 
 - The source was downloaded from itch.io and converted to markdown as text only.
@@ -25,4 +29,3 @@ License statement on source page: "The contents of this work are available for u
 - The conversion preserves semantic adventure text, not the original PDF layout.
 - No PDF/OCR/Docling product pipeline was added or exercised for this fixture.
 - Excluded assets: maps, layout images, art, screenshots, and all PDF binaries.
-

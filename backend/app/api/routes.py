@@ -1320,6 +1320,9 @@ def _request_actor(request: Request | None) -> str:
 
 
 def _require_gm_request(request: Request) -> str:
+    # Local-first trust model: absent a multi-user auth layer, same-origin/local
+    # requests are treated as GM. The role headers only prevent explicit
+    # player/viewer surfaces from calling GM-private adventure APIs.
     role = (request.headers.get("x-myroll-role") or request.headers.get("x-myroll-actor-role") or "gm").strip().lower()
     if role in {"player", "observer", "viewer"}:
         raise api_error(403, "gm_role_required", "Adventure sources are GM-private")

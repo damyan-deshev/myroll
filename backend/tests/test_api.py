@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import subprocess
+import sys
 import uuid
 from dataclasses import replace
 from pathlib import Path
@@ -1660,6 +1662,50 @@ def test_gully_fixture_license_and_import_smoke(migrated_settings):
     assert "dirty_html" in dirty_body
     assert "contains_image" in dirty_body
     assert "https://tracker.example" not in dirty_body
+
+
+def test_adventure_fixture_metadata_validator():
+    result = subprocess.run(
+        [sys.executable, "scripts/check_adventure_fixtures.py"],
+        cwd=Path(__file__).parents[2],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_player_display_payload_excludes_adventure_private_terms(migrated_settings):
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Adventure Public Boundary Campaign")
+    markdown = "# The Baron Is The Vampire\nAdventure spoiler body that must stay GM-private.\n"
+    imported = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/import-upload",
+        data={"title": "Vampire Baron Module"},
+        files={"file": ("vampire-baron.md", markdown.encode("utf-8"), "text/markdown")},
+    )
+    assert imported.status_code == 201
+    source = imported.json()["source"]
+    section = imported.json()["sections"][0]
+    snippet = client.post(
+        f"/api/campaigns/{campaign['id']}/public-snippets",
+        json={"title": "Safe public handout", "body": "The party sees a public festival.", "format": "markdown"},
+    )
+    assert snippet.status_code == 201
+    shown = client.post("/api/player-display/show-snippet", json={"snippet_id": snippet.json()["id"]})
+    assert shown.status_code == 200
+    payload = json.dumps({"shown": shown.json(), "current": client.get("/api/player-display").json()}, ensure_ascii=False)
+    for forbidden in (
+        source["id"],
+        section["id"],
+        source["title"],
+        section["heading"],
+        "adventure_source",
+        "adventure_source_section",
+        "adventure_section_id",
+        "adventure_source_id",
+    ):
+        assert forbidden not in payload
 
 
 def test_public_snippet_validation_rejects_cross_campaign_note_and_show_does_not_mutate_runtime(seeded_settings):

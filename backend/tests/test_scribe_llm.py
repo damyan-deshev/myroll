@@ -922,6 +922,52 @@ def test_adventure_spine_invalid_output_and_delete_redacts_runs(migrated_setting
     assert "Secret Gorgon Seal" not in json.dumps(after, ensure_ascii=False)
 
 
+def test_adventure_sources_do_not_drift_into_scribe_context_or_public_safety(migrated_settings):
+    client = _client(migrated_settings)
+    campaign_id, session_id = _campaign_session(client)
+    source, section = _reviewed_adventure_source(client, campaign_id, title="Vampire Baron Module")
+    client.post(
+        f"/api/campaigns/{campaign_id}/scribe/transcript-events",
+        json={"session_id": session_id, "body": "The party interviewed the dock clerk about public festival permits."},
+    )
+    snippet = client.post(
+        f"/api/campaigns/{campaign_id}/public-snippets",
+        json={"title": "Festival", "body": "The public festival is visible from the dock.", "format": "markdown"},
+    )
+    assert snippet.status_code == 201
+    assert client.post("/api/player-display/show-snippet", json={"snippet_id": snippet.json()["id"]}).status_code == 200
+
+    recap = client.post(
+        f"/api/campaigns/{campaign_id}/llm/context-preview",
+        json={"session_id": session_id, "task_kind": "session.build_recap", "gm_instruction": "Build only from table evidence."},
+    )
+    assert recap.status_code == 201
+    branch = _build_reviewed_branch_preview(client, campaign_id=campaign_id, session_id=session_id)
+    player_safe = _build_reviewed_player_safe_preview(client, campaign_id=campaign_id, session_id=session_id)
+
+    forbidden = [
+        source["id"],
+        section["id"],
+        source["title"],
+        section["heading"],
+        "Secret Gorgon Seal",
+        "adventure_source",
+        "adventure_source_section",
+        "adventure_spine_artifact",
+    ]
+    for payload in (recap.json(), branch, player_safe):
+        text = json.dumps(payload, ensure_ascii=False)
+        for value in forbidden:
+            assert value not in text
+
+    scan = client.post(
+        f"/api/campaigns/{campaign_id}/scribe/public-safety-warnings",
+        json={"title": "Draft", "body_markdown": f"The players learned about {source['title']}."},
+    )
+    assert scan.status_code == 200
+    assert any(warning["code"] == "private_reference" for warning in scan.json()["warnings"])
+
+
 def test_unreviewed_context_package_cannot_run(migrated_settings, monkeypatch):
     client = _client(migrated_settings)
     campaign_id, session_id = _campaign_session(client)

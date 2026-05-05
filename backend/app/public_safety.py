@@ -8,7 +8,7 @@ from typing import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app.db.models import CampaignMemoryEntry, Entity, SessionRecap
+from backend.app.db.models import AdventureSource, AdventureSourceSection, CampaignMemoryEntry, Entity, SessionRecap
 from backend.app.review_rule_packs import find_phrase_rule_matches, load_phrase_rules
 
 
@@ -49,6 +49,20 @@ def private_reference_terms(db: Session, campaign_id: str) -> list[str]:
     for memory in memories:
         if memory.title and len(memory.title.strip()) >= 3:
             terms.append(memory.title.strip())
+    adventure_sources = db.scalars(select(AdventureSource).where(AdventureSource.campaign_id == campaign_id))
+    for source in adventure_sources:
+        if source.title and len(source.title.strip()) >= 3:
+            terms.append(source.title.strip())
+        if source.original_filename and len(source.original_filename.strip()) >= 3:
+            terms.append(source.original_filename.strip())
+    adventure_sections = db.scalars(
+        select(AdventureSourceSection)
+        .join(AdventureSource, AdventureSource.id == AdventureSourceSection.source_id)
+        .where(AdventureSource.campaign_id == campaign_id)
+    )
+    for section in adventure_sections:
+        if section.heading and len(section.heading.strip()) >= 3:
+            terms.append(section.heading.strip())
     return sorted(set(terms), key=str.casefold)
 
 
