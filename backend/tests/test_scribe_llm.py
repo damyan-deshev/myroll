@@ -9,6 +9,7 @@ import tarfile
 import uuid
 from pathlib import Path
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
@@ -16,6 +17,7 @@ from sqlalchemy.orm import sessionmaker
 from backend.app.db.engine import get_engine
 from backend.app.db.models import AdventureDependencyCard, AdventureDependencyGenerationScope, AdventureSpineArtifact, CampaignMemoryEntry, Entity, LlmProviderProfile, Note, PlanningMarker, SessionRecap
 from backend.app.factory import create_app
+from backend.app.api.routes_llm import _assert_no_adventure_refs
 from backend.app.storage_export import DB_ARCHIVE_PATH, EXPORT_MANIFEST
 from backend.app.time import utc_now_z
 
@@ -32,6 +34,24 @@ def _campaign_session(client: TestClient) -> tuple[str, str]:
 
 def _id() -> str:
     return str(uuid.uuid4())
+
+
+def test_provider_context_guard_rejects_adventure_progress_refs():
+    forbidden_kinds = [
+        "adventure_progress_overlay",
+        "adventure_progress_event",
+        "adventure_progress_pin",
+        "adventure_progress_eligibility",
+        "adventure_dependency_jit_selection",
+    ]
+    for kind in forbidden_kinds:
+        try:
+            _assert_no_adventure_refs([{"kind": kind, "id": "private-ref"}])
+        except HTTPException as exc:
+            assert exc.status_code == 400
+            assert exc.detail["code"] == "adventure_source_not_allowed_in_provider_context"
+        else:
+            raise AssertionError(f"{kind} was accepted into provider context")
 
 
 def test_json_parser_repairs_unescaped_inner_quotes():

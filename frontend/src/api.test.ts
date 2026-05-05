@@ -406,6 +406,10 @@ describe("api client", () => {
     await api.searchAdventureSections("campaign-id", "source-id", "Бял-камък");
     await api.adventureSection("campaign-id", "section-id");
     await api.patchAdventureSection("campaign-id", "section-id", { review_status: "reviewed" });
+    await api.adventureProgress("campaign-id", "source-id");
+    await api.patchAdventureProgress("campaign-id", "section-id", { stage: "current", modified: true, expected_version: 2 });
+    await api.upsertAdventureProgressPin("campaign-id", "section-id", { pin_type: "pinned_next" });
+    await api.deleteAdventureProgressPin("campaign-id", "section-id", "pinned_next");
     await api.deleteAdventureSource("campaign-id", "source-id");
 
     expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/campaigns/campaign-id/adventure-sources", expect.any(Object));
@@ -431,8 +435,24 @@ describe("api client", () => {
       "/api/campaigns/campaign-id/adventure-sections/section-id",
       expect.objectContaining({ method: "PATCH", body: JSON.stringify({ review_status: "reviewed" }) })
     );
+    expect(fetchMock).toHaveBeenNthCalledWith(8, "/api/campaigns/campaign-id/adventure-sources/source-id/progress", expect.any(Object));
     expect(fetchMock).toHaveBeenNthCalledWith(
-      8,
+      9,
+      "/api/campaigns/campaign-id/adventure-sections/section-id/progress",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ stage: "current", modified: true, expected_version: 2 }) })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      10,
+      "/api/campaigns/campaign-id/adventure-sections/section-id/pins",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ pin_type: "pinned_next" }) })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      11,
+      "/api/campaigns/campaign-id/adventure-sections/section-id/pins/pinned_next",
+      expect.objectContaining({ method: "DELETE" })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      12,
       "/api/campaigns/campaign-id/adventure-sources/source-id",
       expect.objectContaining({ method: "DELETE" })
     );

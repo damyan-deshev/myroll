@@ -456,6 +456,92 @@ export type AdventureDependencyGenerateResponse = {
   updated_at: string;
 };
 
+export type AdventureProgressOverlay = {
+  id: string | null;
+  campaign_id: string;
+  source_id: string;
+  section_id: string;
+  stage: "unreached" | "reached" | "current" | "cleared" | "skipped" | string;
+  modified: boolean;
+  blocked: boolean;
+  progress_needs_review: boolean;
+  import_revision: number;
+  section_body_hash: string;
+  stale: boolean;
+  version: number;
+  updated_by: string | null;
+  updated_at: string | null;
+  created_at: string | null;
+};
+
+export type AdventureProgressPin = {
+  id: string;
+  campaign_id: string;
+  source_id: string;
+  section_id: string;
+  pin_type: "pinned_next" | "manually_relevant" | string;
+  reason: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdventureEligibilitySection = {
+  section_id: string;
+  source_id: string;
+  heading: string;
+  heading_path: string[];
+  order_index: number;
+  stage: string;
+  pins: string[];
+  flags: Record<string, boolean>;
+  raw_text_eligible: boolean;
+  metadata_only: boolean;
+  blocked_review_required: boolean;
+  diagnostic_only: boolean;
+  foresight_anchor_eligible: boolean;
+  stale_progress: boolean;
+  inclusion_reasons: string[];
+  exclusion_reasons: string[];
+};
+
+export type AdventureJitDependencyCard = {
+  card_id: string;
+  generation_scope_key: string;
+  review_status: string;
+  intent: string;
+  direction: string;
+  suggested_impact: string;
+  confidence: string;
+  source_anchor: Record<string, unknown>;
+  target_anchor: Record<string, unknown>;
+  explanation: string;
+  gm_question: string | null;
+  overlap_type: string;
+  overlap_section_ids: string[];
+  ranking_reasons: string[];
+};
+
+export type AdventureProgressResponse = {
+  source: AdventureSource;
+  overlays: AdventureProgressOverlay[];
+  pins: AdventureProgressPin[];
+  recent_events: Array<Record<string, unknown>>;
+  eligibility_window: {
+    local_sections: AdventureEligibilitySection[];
+    review_required_sections: AdventureEligibilitySection[];
+    metadata_only_sections: AdventureEligibilitySection[];
+    diagnostic_only_sections: AdventureEligibilitySection[];
+    stale_progress_sections: AdventureEligibilitySection[];
+    excluded_sections: AdventureEligibilitySection[];
+    foresight_dependency_cards: AdventureJitDependencyCard[];
+    overflow_counts: Record<string, number>;
+    diagnostics: Array<Record<string, unknown>>;
+  };
+  updated_at: string;
+};
+
 export type PublicSnippet = {
   id: string;
   campaign_id: string;

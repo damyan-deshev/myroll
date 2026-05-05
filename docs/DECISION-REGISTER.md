@@ -1005,3 +1005,22 @@ Consequences:
 - Stale cards are historical/cleanup objects. They may be dismissed or quarantined, but preserve/adapt/abandon/defer intent changes require regenerated or revalidated current cards.
 - Dependency Cards and `adventure.dependency.*` runs remain GM-private Adventure Foresight: not canon, not evidence, not memory-candidate support, not player-safe, not corpus recall, not provider context for existing Scribe tasks, and hidden from generic debug/history.
 - Campaign-canon comparison, divergence detection, entity linking, progress cursor integration, and prep packet use are deferred.
+
+## DR-065: Adventure Progress Is Operational State, Not Evidence
+
+Decision: LLM-6a-iv adds a deterministic GM-managed progress overlay and prep eligibility window over Adventure Foresight. Progress is operational locality, not campaign truth.
+
+Rationale:
+- Whole-module foresight is useful only when scoped to where the table actually is.
+- Progress must not become a backdoor memory/canon path. Marking an adventure section current, reached, cleared, skipped, modified, blocked, or pinned says how the GM wants to prepare, not what the party proved in play.
+- This slice can be deterministic and manual-first; automatic progress suggestions would require recap/adventure matching, canon comparison, and divergence logic that belong in later slices.
+
+Consequences:
+- Progress overlays are campaign/source/section records with stage, flags, source revision/body hash, version, stale state, and GM-private audit events.
+- Multiple `current` sections are allowed. Pins such as `pinned_next` and `manually_relevant` are separate idempotent records, not stages.
+- Eligibility is computed, not stored as truth. Responses separate `raw_text_eligible`, `metadata_only`, `blocked_review_required`, `diagnostic_only`, and `foresight_anchor_eligible`.
+- Stale progress remains visible with a stale badge, but it grants no raw adventure text eligibility.
+- Local section retrieval and foresight dependency retrieval stay separate candidate sets. 6a-iv creates no context packages, rendered prompts, provider payloads, prep packets, memory entries, planning markers, or player-safe snippets.
+- JIT Dependency Cards surface only when their anchors overlap sections with `foresight_anchor_eligible=true`, under strict caps and deterministic ranking. Surfacing a card does not mutate card status, intent, stale state, timestamps, or audit.
+- Progress overlays, pins, events, reasons, eligibility diagnostics, and JIT selections are GM-private operational data. They are excluded from public/player APIs, generic debug/history, provider context builders, canon recall, memory-candidate evidence, and player display.
+- Scribe-assisted progress suggestions, campaign-canon comparison, divergence detection, entity linking, and 6B prep packet generation are deferred.

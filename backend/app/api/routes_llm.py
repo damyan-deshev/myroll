@@ -2180,6 +2180,11 @@ def _assert_no_adventure_refs(source_refs: list[dict[str, object]]) -> None:
         or ref.get("kind") == "adventure_spine_artifact"
         or ref.get("kind") == "adventure_dependency_card"
         or ref.get("kind") == "adventure_dependency_anchor"
+        or ref.get("kind") == "adventure_progress_overlay"
+        or ref.get("kind") == "adventure_progress_event"
+        or ref.get("kind") == "adventure_progress_pin"
+        or ref.get("kind") == "adventure_progress_eligibility"
+        or ref.get("kind") == "adventure_dependency_jit_selection"
         for ref in source_refs
     ):
         raise api_error(400, "adventure_source_not_allowed_in_provider_context", "Adventure-as-written sources cannot enter provider context packages in this slice")

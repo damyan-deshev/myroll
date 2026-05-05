@@ -19,8 +19,15 @@ from sqlalchemy.exc import IntegrityError
 from backend.app.bundled_assets import BundledAssetPackError, clear_bundled_pack_cache, load_bundled_packs
 from backend.app.db.engine import get_engine
 from backend.app.db.models import (
+    AdventureDependencyCard,
+    AdventureDependencyGenerationScope,
+    AdventureProgressEvent,
+    AdventureProgressOverlay,
+    AdventureProgressPin,
     AdventureSource,
     AdventureSourceSection,
+    AdventureSpineArtifact,
+    AdventureSpineArtifactInput,
     Asset,
     CampaignMap,
     CustomFieldDefinition,
@@ -223,7 +230,7 @@ def test_health_reports_db_ok_and_z_timestamp(seeded_settings):
     body = response.json()
     assert body["status"] == "ok"
     assert body["db"] == "ok"
-    assert body["schema_version"] == "20260505_0024"
+    assert body["schema_version"] == "20260505_0025"
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
     assert body["time"].endswith("Z")
@@ -260,7 +267,7 @@ def test_meta_reports_seed_and_schema(seeded_settings):
     body = response.json()
     assert body["app"] == "myroll"
     assert body["version"] == "dev"
-    assert body["schema_version"] == "20260505_0024"
+    assert body["schema_version"] == "20260505_0025"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
@@ -288,7 +295,7 @@ def test_storage_status_reports_shortened_paths_and_artifacts(seeded_settings):
     assert body["latest_backup"]["created_at"].endswith("Z")
     assert body["latest_export"]["archive_name"].endswith(".export.tar.gz")
     assert body["latest_export"]["download_url"].startswith("/api/storage/exports/")
-    assert body["schema_version"] == "20260505_0024"
+    assert body["schema_version"] == "20260505_0025"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["private_demo_name_map_active"] is False
 
@@ -1738,6 +1745,399 @@ def test_player_display_payload_excludes_adventure_private_terms(migrated_settin
         "adventure_source_id",
     ):
         assert forbidden not in payload
+
+
+def _import_review_establish_adventure(client: TestClient, campaign_id: str) -> tuple[dict, list[dict]]:
+    markdown = (
+        "# Gate\n"
+        "The brass gate introduces the silver seal.\n\n"
+        "# Vault\n"
+        "The silver seal opens the vault later.\n\n"
+        "# Road\n"
+        "The road is optional connective tissue.\n\n"
+        "# Blocked Room\n"
+        "The room may be changed at the table.\n"
+    )
+    imported = client.post(
+        f"/api/campaigns/{campaign_id}/adventure-sources/import-upload",
+        data={"title": "Progress Fixture"},
+        files={"file": ("progress.md", markdown.encode("utf-8"), "text/markdown")},
+    )
+    assert imported.status_code == 201
+    source = imported.json()["source"]
+    sections = imported.json()["sections"]
+    for section in sections:
+        reviewed = client.patch(f"/api/campaigns/{campaign_id}/adventure-sections/{section['id']}", json={"review_status": "reviewed"})
+        assert reviewed.status_code == 200
+    established = client.patch(
+        f"/api/campaigns/{campaign_id}/adventure-sources/{source['id']}",
+        json={"lifecycle_status": "established"},
+    )
+    assert established.status_code == 200
+    return source, sections
+
+
+def test_adventure_progress_patch_pins_version_and_audit(migrated_settings):
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Adventure Progress Campaign")
+    source, sections = _import_review_establish_adventure(client, campaign["id"])
+    gate, vault = sections[0], sections[1]
+
+    player = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/progress",
+        headers={"x-myroll-role": "player"},
+    )
+    initial = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/progress")
+    patched = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/progress",
+        json={"stage": "current", "modified": True, "audit_reason": "<b>secret progress note</b>"},
+    )
+    conflict = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/progress",
+        json={"blocked": True, "expected_version": 1},
+    )
+    blocked = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/progress",
+        json={"blocked": True},
+    )
+    cleared_flags = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/progress",
+        json={"clear_flags": True, "progress_needs_review": True},
+    )
+    stage_change = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/progress",
+        json={"stage": "unreached"},
+    )
+    current_two = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{vault['id']}/progress",
+        json={"stage": "current"},
+    )
+    pin_one = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/pins",
+        json={"pin_type": "pinned_next", "reason": "<script>not public</script>"},
+    )
+    pin_two = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/pins",
+        json={"pin_type": "pinned_next", "reason": "updated reason"},
+    )
+    delete_pin = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/pins/pinned_next")
+    delete_missing_pin = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/pins/pinned_next")
+
+    assert player.status_code == 403
+    assert initial.status_code == 200
+    assert len(initial.json()["overlays"]) == len(sections)
+    assert patched.status_code == 200
+    assert patched.json()["stage"] == "current"
+    assert patched.json()["modified"] is True
+    assert patched.json()["version"] == 2
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "adventure_progress_version_conflict"
+    assert blocked.status_code == 200
+    assert blocked.json()["modified"] is True
+    assert blocked.json()["blocked"] is True
+    assert cleared_flags.json()["modified"] is False
+    assert cleared_flags.json()["blocked"] is False
+    assert cleared_flags.json()["progress_needs_review"] is True
+    assert stage_change.json()["stage"] == "unreached"
+    assert stage_change.json()["progress_needs_review"] is True
+    assert current_two.json()["stage"] == "current"
+    assert pin_one.status_code == 200
+    assert pin_two.status_code == 200
+    assert pin_one.json()["id"] == pin_two.json()["id"]
+    assert delete_pin.status_code == 204
+    assert delete_missing_pin.status_code == 204
+    snippet = client.post(
+        f"/api/campaigns/{campaign['id']}/public-snippets",
+        json={"title": "Safe table note", "body": "The town bell rings.", "format": "markdown"},
+    )
+    shown = client.post("/api/player-display/show-snippet", json={"snippet_id": snippet.json()["id"]})
+    assert shown.status_code == 200
+    public_payload = json.dumps(shown.json(), ensure_ascii=False)
+    assert "secret progress note" not in public_payload
+    assert "adventure_progress" not in public_payload
+    assert gate["id"] not in public_payload
+    with get_engine(migrated_settings).connect() as connection:
+        overlays = list(connection.execute(select(AdventureProgressOverlay).where(AdventureProgressOverlay.source_id == source["id"])))
+        pins = list(connection.execute(select(AdventureProgressPin).where(AdventureProgressPin.source_id == source["id"])))
+        events = list(connection.execute(select(AdventureProgressEvent).where(AdventureProgressEvent.source_id == source["id"])))
+    assert len(overlays) == 2
+    assert pins == []
+    assert len(events) >= 7
+
+
+def test_adventure_progress_eligibility_categories(migrated_settings):
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Adventure Eligibility Campaign")
+    source, sections = _import_review_establish_adventure(client, campaign["id"])
+    gate, vault, road, blocked_room = sections
+
+    assert client.patch(f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/progress", json={"stage": "current"}).status_code == 200
+    assert client.post(f"/api/campaigns/{campaign['id']}/adventure-sections/{vault['id']}/pins", json={"pin_type": "pinned_next"}).status_code == 200
+    assert client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{road['id']}/progress",
+        json={"stage": "reached", "modified": True},
+    ).status_code == 200
+    assert client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{blocked_room['id']}/progress",
+        json={"stage": "reached", "blocked": True},
+    ).status_code == 200
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{blocked_room['id']}/pins",
+        json={"pin_type": "manually_relevant"},
+    ).status_code == 200
+
+    progress = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/progress")
+    assert progress.status_code == 200
+    window = progress.json()["eligibility_window"]
+    local_by_id = {item["section_id"]: item for item in window["local_sections"]}
+    review_by_id = {item["section_id"]: item for item in window["review_required_sections"]}
+    metadata_by_id = {item["section_id"]: item for item in window["metadata_only_sections"]}
+
+    assert local_by_id[gate["id"]]["raw_text_eligible"] is True
+    assert local_by_id[vault["id"]]["foresight_anchor_eligible"] is True
+    assert review_by_id[road["id"]]["raw_text_eligible"] is False
+    assert review_by_id[road["id"]]["foresight_anchor_eligible"] is True
+    assert review_by_id[blocked_room["id"]]["raw_text_eligible"] is False
+    assert review_by_id[blocked_room["id"]]["blocked_review_required"] is True
+    assert review_by_id[blocked_room["id"]]["foresight_anchor_eligible"] is True
+    assert blocked_room["id"] not in metadata_by_id
+
+    stale_marked = client.patch(f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}", json={"review_status": "quarantined"})
+    assert stale_marked.status_code == 200
+    stale_progress = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/progress").json()
+    stale_rows = {item["section_id"]: item for item in stale_progress["eligibility_window"]["stale_progress_sections"]}
+    assert gate["id"] in stale_rows
+    assert "progress_stale_after_source_change" in stale_rows[gate["id"]]["exclusion_reasons"]
+
+
+def test_adventure_progress_jit_dependency_cards_are_scoped_and_non_mutating(migrated_settings):
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Adventure JIT Campaign")
+    source, sections = _import_review_establish_adventure(client, campaign["id"])
+    gate, vault, road, _blocked_room = sections
+    now = utc_now_z()
+    section_artifact_id = str(uuid.uuid4())
+    group_artifact_id = str(uuid.uuid4())
+    module_artifact_id = str(uuid.uuid4())
+
+    with get_engine(migrated_settings).begin() as connection:
+        connection.execute(
+            insert(AdventureSpineArtifact),
+            [
+                {
+                    "id": section_artifact_id,
+                    "campaign_id": campaign["id"],
+                    "source_id": source["id"],
+                    "source_section_id": gate["id"],
+                    "artifact_kind": "section_summary",
+                    "artifact_scope_key": f"section:{gate['id']}",
+                    "is_current": True,
+                    "review_status": "generated",
+                    "stale": False,
+                    "input_hash": "section-input",
+                    "provider_profile_hash": "profile",
+                    "prompt_version": "v1",
+                    "schema_version": "v1",
+                    "source_refs_json": "[]",
+                    "summary_json": "{}",
+                    "warnings_json": "[]",
+                    "created_at": now,
+                    "updated_at": now,
+                },
+                {
+                    "id": group_artifact_id,
+                    "campaign_id": campaign["id"],
+                    "source_id": source["id"],
+                    "source_section_id": None,
+                    "artifact_kind": "chapter_summary",
+                    "artifact_scope_key": "group:000:gate",
+                    "is_current": True,
+                    "review_status": "generated",
+                    "stale": False,
+                    "input_hash": "group-input",
+                    "provider_profile_hash": "profile",
+                    "prompt_version": "v1",
+                    "schema_version": "v1",
+                    "source_refs_json": "[]",
+                    "summary_json": "{}",
+                    "warnings_json": "[]",
+                    "created_at": now,
+                    "updated_at": now,
+                },
+                {
+                    "id": module_artifact_id,
+                    "campaign_id": campaign["id"],
+                    "source_id": source["id"],
+                    "source_section_id": None,
+                    "artifact_kind": "module_spine",
+                    "artifact_scope_key": "module",
+                    "is_current": True,
+                    "review_status": "generated",
+                    "stale": False,
+                    "input_hash": "module-input",
+                    "provider_profile_hash": "profile",
+                    "prompt_version": "v1",
+                    "schema_version": "v1",
+                    "source_refs_json": "[]",
+                    "summary_json": "{}",
+                    "warnings_json": "[]",
+                    "created_at": now,
+                    "updated_at": now,
+                },
+            ],
+        )
+        connection.execute(
+            insert(AdventureSpineArtifactInput),
+            {
+                "id": str(uuid.uuid4()),
+                "campaign_id": campaign["id"],
+                "source_id": source["id"],
+                "parent_artifact_id": group_artifact_id,
+                "input_artifact_id": section_artifact_id,
+                "input_scope_key": f"section:{gate['id']}",
+                "input_hash": "section-input",
+                "input_kind": "section_summary",
+                "input_review_status": "generated",
+                "input_usability_state": "usable",
+                "input_coverage_json": "{}",
+                "input_order": 0,
+                "included": True,
+                "created_at": now,
+            },
+        )
+        cards = [
+            {
+                "id": str(uuid.uuid4()),
+                "campaign_id": campaign["id"],
+                "source_id": source["id"],
+                "fingerprint": "direct",
+                "version": 1,
+                "is_current_suggestion": True,
+                "review_status": "reviewed",
+                "intent": "preserve",
+                "direction": "seeds",
+                "suggested_impact": "critical",
+                "confidence": "high",
+                "stale": False,
+                "generation_scope_key": "group:000:gate",
+                "source_anchor_json": json.dumps({"label": "Gate", "section_ids": [gate["id"]]}),
+                "target_anchor_json": json.dumps({"label": "Vault", "section_ids": [vault["id"]]}),
+                "source_refs_json": "[]",
+                "explanation": "Gate setup points at the vault.",
+                "warnings_json": "[]",
+                "created_at": now,
+                "updated_at": now,
+            },
+            {
+                "id": str(uuid.uuid4()),
+                "campaign_id": campaign["id"],
+                "source_id": source["id"],
+                "fingerprint": "group",
+                "version": 1,
+                "is_current_suggestion": True,
+                "review_status": "suggested",
+                "intent": "unknown",
+                "direction": "enables",
+                "suggested_impact": "important",
+                "confidence": "medium",
+                "stale": False,
+                "generation_scope_key": "group:000:gate",
+                "source_anchor_json": json.dumps({"label": "Gate group", "artifact_refs": [{"artifact_id": group_artifact_id, "artifact_scope_key": "group:000:gate", "artifact_kind": "chapter_summary"}]}),
+                "target_anchor_json": json.dumps({"label": "Gate group", "artifact_refs": [{"artifact_id": group_artifact_id, "artifact_scope_key": "group:000:gate", "artifact_kind": "chapter_summary"}]}),
+                "source_refs_json": "[]",
+                "explanation": "Group-level relationship stays local.",
+                "warnings_json": "[]",
+                "created_at": now,
+                "updated_at": now,
+            },
+            {
+                "id": str(uuid.uuid4()),
+                "campaign_id": campaign["id"],
+                "source_id": source["id"],
+                "fingerprint": "metadata-cleared",
+                "version": 1,
+                "is_current_suggestion": True,
+                "review_status": "reviewed",
+                "intent": "preserve",
+                "direction": "constrains",
+                "suggested_impact": "important",
+                "confidence": "high",
+                "stale": False,
+                "generation_scope_key": "group:002:road",
+                "source_anchor_json": json.dumps({"label": "Road", "section_ids": [road["id"]]}),
+                "target_anchor_json": json.dumps({"label": "Vault", "section_ids": [vault["id"]]}),
+                "source_refs_json": "[]",
+                "explanation": "Cleared metadata should not trigger JIT.",
+                "warnings_json": "[]",
+                "created_at": now,
+                "updated_at": now,
+            },
+            {
+                "id": str(uuid.uuid4()),
+                "campaign_id": campaign["id"],
+                "source_id": source["id"],
+                "fingerprint": "module",
+                "version": 1,
+                "is_current_suggestion": True,
+                "review_status": "reviewed",
+                "intent": "defer",
+                "direction": "foreshadows",
+                "suggested_impact": "optional",
+                "confidence": "medium",
+                "stale": False,
+                "generation_scope_key": "module",
+                "source_anchor_json": json.dumps({"label": "Module", "artifact_refs": [{"artifact_id": module_artifact_id, "artifact_scope_key": "module", "artifact_kind": "module_spine"}]}),
+                "target_anchor_json": json.dumps({"label": "Module", "artifact_refs": [{"artifact_id": module_artifact_id, "artifact_scope_key": "module", "artifact_kind": "module_spine"}]}),
+                "source_refs_json": "[]",
+                "explanation": "Module-only card may surface under a tiny cap.",
+                "warnings_json": "[]",
+                "created_at": now,
+                "updated_at": now,
+            },
+            {
+                "id": str(uuid.uuid4()),
+                "campaign_id": campaign["id"],
+                "source_id": source["id"],
+                "fingerprint": "dismissed",
+                "version": 1,
+                "is_current_suggestion": True,
+                "review_status": "dismissed",
+                "intent": "preserve",
+                "direction": "seeds",
+                "suggested_impact": "critical",
+                "confidence": "high",
+                "stale": False,
+                "generation_scope_key": "group:000:gate",
+                "source_anchor_json": json.dumps({"label": "Gate", "section_ids": [gate["id"]]}),
+                "target_anchor_json": json.dumps({"label": "Vault", "section_ids": [vault["id"]]}),
+                "source_refs_json": "[]",
+                "explanation": "Dismissed card must stay hidden.",
+                "warnings_json": "[]",
+                "created_at": now,
+                "updated_at": now,
+            },
+        ]
+        connection.execute(insert(AdventureDependencyCard), cards)
+
+    assert client.patch(f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/progress", json={"stage": "current"}).status_code == 200
+    assert client.patch(f"/api/campaigns/{campaign['id']}/adventure-sections/{road['id']}/progress", json={"stage": "cleared"}).status_code == 200
+
+    before_card_rows = None
+    with get_engine(migrated_settings).connect() as connection:
+        before_card_rows = list(connection.execute(select(AdventureDependencyCard.updated_at, AdventureDependencyCard.review_status, AdventureDependencyCard.intent)))
+    progress = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/progress")
+    assert progress.status_code == 200
+    surfaced = progress.json()["eligibility_window"]["foresight_dependency_cards"]
+    surfaced_explanations = [card["explanation"] for card in surfaced]
+    assert "Gate setup points at the vault." in surfaced_explanations
+    assert "Group-level relationship stays local." in surfaced_explanations
+    assert "Module-only card may surface under a tiny cap." in surfaced_explanations
+    assert "Cleared metadata should not trigger JIT." not in surfaced_explanations
+    assert "Dismissed card must stay hidden." not in surfaced_explanations
+    assert surfaced_explanations.index("Gate setup points at the vault.") < surfaced_explanations.index("Group-level relationship stays local.")
+    with get_engine(migrated_settings).connect() as connection:
+        after_card_rows = list(connection.execute(select(AdventureDependencyCard.updated_at, AdventureDependencyCard.review_status, AdventureDependencyCard.intent)))
+    assert after_card_rows == before_card_rows
 
 
 def test_public_snippet_validation_rejects_cross_campaign_note_and_show_does_not_mutate_runtime(seeded_settings):

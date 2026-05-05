@@ -24,9 +24,13 @@ from backend.app.db.models import (
     AppRuntime,
     AdventureDependencyCard,
     AdventureDependencyGenerationScope,
+    AdventureProgressEvent,
+    AdventureProgressOverlay,
+    AdventureProgressPin,
     AdventureSource,
     AdventureSourceDeletionTombstone,
     AdventureSourceSection,
+    AdventureSpineArtifactInput,
     AdventureSpineArtifact,
     Asset,
     Campaign,
@@ -132,6 +136,10 @@ MAX_MARKDOWN_IMPORT_BYTES = 2 * 1024 * 1024
 ADVENTURE_SOURCE_LIFECYCLES = {"imported", "established", "quarantined", "failed"}
 ADVENTURE_SECTION_REVIEW_STATUSES = {"unreviewed", "reviewed", "quarantined"}
 ADVENTURE_SECTION_BLOCK_TYPES = {"front_matter", "adventure_section", "appendix_reference", "back_matter", "unknown"}
+ADVENTURE_PROGRESS_STAGES = {"unreached", "reached", "current", "cleared", "skipped"}
+ADVENTURE_PROGRESS_FLAGS = ("modified", "blocked", "progress_needs_review")
+ADVENTURE_PROGRESS_PIN_TYPES = {"pinned_next", "manually_relevant"}
+ADVENTURE_JIT_REVIEWED_INTENTS = {"preserve", "adapt", "defer"}
 HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 FIELD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -1065,6 +1073,134 @@ class AdventureSectionPatch(BaseModel):
         return _trim_optional(value)
 
 
+class AdventureProgressOverlayOut(BaseModel):
+    id: str | None = None
+    campaign_id: str
+    source_id: str
+    section_id: str
+    stage: str
+    modified: bool
+    blocked: bool
+    progress_needs_review: bool
+    import_revision: int
+    section_body_hash: str
+    stale: bool
+    version: int
+    updated_by: str | None = None
+    updated_at: str | None = None
+    created_at: str | None = None
+
+
+class AdventureProgressPinOut(BaseModel):
+    id: str
+    campaign_id: str
+    source_id: str
+    section_id: str
+    pin_type: str
+    reason: str | None
+    created_by: str | None
+    updated_by: str | None
+    created_at: str
+    updated_at: str
+
+
+class AdventureProgressEventOut(BaseModel):
+    id: str
+    campaign_id: str
+    source_id: str
+    section_id: str
+    overlay_id: str | None
+    pin_id: str | None
+    action: str
+    actor: str | None
+    before: dict[str, object]
+    after: dict[str, object]
+    reason: str | None
+    created_at: str
+
+
+class AdventureEligibilitySectionOut(BaseModel):
+    section_id: str
+    source_id: str
+    heading: str
+    heading_path: list[str]
+    order_index: int
+    stage: str
+    pins: list[str]
+    flags: dict[str, bool]
+    raw_text_eligible: bool
+    metadata_only: bool
+    blocked_review_required: bool
+    diagnostic_only: bool
+    foresight_anchor_eligible: bool
+    stale_progress: bool
+    inclusion_reasons: list[str] = Field(default_factory=list)
+    exclusion_reasons: list[str] = Field(default_factory=list)
+
+
+class AdventureJitDependencyCardOut(BaseModel):
+    card_id: str
+    generation_scope_key: str
+    review_status: str
+    intent: str
+    direction: str
+    suggested_impact: str
+    confidence: str
+    source_anchor: dict[str, object]
+    target_anchor: dict[str, object]
+    explanation: str
+    gm_question: str | None
+    overlap_type: str
+    overlap_section_ids: list[str]
+    ranking_reasons: list[str]
+
+
+class AdventureProgressWindowOut(BaseModel):
+    local_sections: list[AdventureEligibilitySectionOut]
+    review_required_sections: list[AdventureEligibilitySectionOut]
+    metadata_only_sections: list[AdventureEligibilitySectionOut]
+    diagnostic_only_sections: list[AdventureEligibilitySectionOut]
+    stale_progress_sections: list[AdventureEligibilitySectionOut]
+    excluded_sections: list[AdventureEligibilitySectionOut]
+    foresight_dependency_cards: list[AdventureJitDependencyCardOut]
+    overflow_counts: dict[str, int]
+    diagnostics: list[dict[str, object]]
+
+
+class AdventureProgressOut(BaseModel):
+    source: AdventureSourceOut
+    overlays: list[AdventureProgressOverlayOut]
+    pins: list[AdventureProgressPinOut]
+    recent_events: list[AdventureProgressEventOut]
+    eligibility_window: AdventureProgressWindowOut
+    updated_at: str
+
+
+class AdventureProgressPatch(BaseModel):
+    stage: str | None = Field(default=None, max_length=40)
+    modified: bool | None = None
+    blocked: bool | None = None
+    progress_needs_review: bool | None = None
+    clear_flags: bool = False
+    expected_version: int | None = Field(default=None, ge=1)
+    audit_reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("stage", "audit_reason", mode="before")
+    @classmethod
+    def trim_values(cls, value: object) -> object:
+        return _trim_optional(value)
+
+
+class AdventureProgressPinIn(BaseModel):
+    pin_type: str = Field(max_length=40)
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("pin_type", "reason", mode="before")
+    @classmethod
+    def trim_values(cls, value: object) -> object:
+        return _trim_optional(value) if value is not None else value
+
+
 class NoteCreate(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     private_body: str = Field(default="", max_length=200_000)
@@ -1688,6 +1824,26 @@ def _json_load_list(value: str | None) -> list[str]:
     return [str(item) for item in parsed]
 
 
+def _json_load_object(value: str | None) -> dict[str, object]:
+    try:
+        parsed = json.loads(value or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _json_load_array(value: str | None) -> list[object]:
+    try:
+        parsed = json.loads(value or "[]")
+    except json.JSONDecodeError:
+        return []
+    return parsed if isinstance(parsed, list) else []
+
+
+def _json_dump_safe(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
 def _adventure_source_out(source: AdventureSource) -> AdventureSourceOut:
     return AdventureSourceOut(
         id=source.id,
@@ -1763,6 +1919,593 @@ def _adventure_section_detail_out(db: Session, section: AdventureSourceSection) 
     )
 
 
+def _validate_adventure_progress_stage(value: str) -> str:
+    if value not in ADVENTURE_PROGRESS_STAGES:
+        raise api_error(400, "invalid_adventure_progress_stage", "Adventure progress stage is invalid")
+    return value
+
+
+def _validate_adventure_progress_pin_type(value: str) -> str:
+    if value not in ADVENTURE_PROGRESS_PIN_TYPES:
+        raise api_error(400, "invalid_adventure_progress_pin_type", "Adventure progress pin type is invalid")
+    return value
+
+
+def _progress_flags(overlay: AdventureProgressOverlay | None) -> dict[str, bool]:
+    return {
+        "modified": bool(overlay.modified) if overlay is not None else False,
+        "blocked": bool(overlay.blocked) if overlay is not None else False,
+        "progress_needs_review": bool(overlay.progress_needs_review) if overlay is not None else False,
+    }
+
+
+def _progress_overlay_state(overlay: AdventureProgressOverlay | None, section: AdventureSourceSection) -> dict[str, object]:
+    return {
+        "id": overlay.id if overlay is not None else None,
+        "stage": overlay.stage if overlay is not None else "unreached",
+        "modified": bool(overlay.modified) if overlay is not None else False,
+        "blocked": bool(overlay.blocked) if overlay is not None else False,
+        "progress_needs_review": bool(overlay.progress_needs_review) if overlay is not None else False,
+        "import_revision": overlay.import_revision if overlay is not None else section.import_revision,
+        "section_body_hash": overlay.section_body_hash if overlay is not None else section.body_hash,
+        "stale": bool(overlay.stale) if overlay is not None else False,
+        "version": overlay.version if overlay is not None else 0,
+    }
+
+
+def _progress_pin_state(pin: AdventureProgressPin | None, *, section: AdventureSourceSection, pin_type: str) -> dict[str, object]:
+    return {
+        "id": pin.id if pin is not None else None,
+        "pin_type": pin_type,
+        "reason": pin.reason if pin is not None else None,
+        "section_id": section.id,
+    }
+
+
+def _progress_event_out(event: AdventureProgressEvent) -> AdventureProgressEventOut:
+    return AdventureProgressEventOut(
+        id=event.id,
+        campaign_id=event.campaign_id,
+        source_id=event.source_id,
+        section_id=event.section_id,
+        overlay_id=event.overlay_id,
+        pin_id=event.pin_id,
+        action=event.action,
+        actor=event.actor,
+        before=_json_load_object(event.before_json),
+        after=_json_load_object(event.after_json),
+        reason=event.reason,
+        created_at=event.created_at,
+    )
+
+
+def _progress_overlay_out(overlay: AdventureProgressOverlay | None, section: AdventureSourceSection) -> AdventureProgressOverlayOut:
+    state = _progress_overlay_state(overlay, section)
+    return AdventureProgressOverlayOut(
+        id=str(state.get("id")) if state.get("id") else None,
+        campaign_id=section.campaign_id,
+        source_id=section.source_id,
+        section_id=section.id,
+        stage=str(state["stage"]),
+        modified=bool(state["modified"]),
+        blocked=bool(state["blocked"]),
+        progress_needs_review=bool(state["progress_needs_review"]),
+        import_revision=int(state["import_revision"]),
+        section_body_hash=str(state["section_body_hash"]),
+        stale=bool(state["stale"]),
+        version=int(state["version"]),
+        updated_by=overlay.updated_by if overlay is not None else None,
+        updated_at=overlay.updated_at if overlay is not None else None,
+        created_at=overlay.created_at if overlay is not None else None,
+    )
+
+
+def _progress_pin_out(pin: AdventureProgressPin) -> AdventureProgressPinOut:
+    return AdventureProgressPinOut(
+        id=pin.id,
+        campaign_id=pin.campaign_id,
+        source_id=pin.source_id,
+        section_id=pin.section_id,
+        pin_type=pin.pin_type,
+        reason=pin.reason,
+        created_by=pin.created_by,
+        updated_by=pin.updated_by,
+        created_at=pin.created_at,
+        updated_at=pin.updated_at,
+    )
+
+
+def _ensure_progress_overlay(
+    db: Session,
+    *,
+    section: AdventureSourceSection,
+    actor: str | None,
+    now: str,
+) -> AdventureProgressOverlay:
+    overlay = db.scalar(
+        select(AdventureProgressOverlay).where(
+            AdventureProgressOverlay.campaign_id == section.campaign_id,
+            AdventureProgressOverlay.source_id == section.source_id,
+            AdventureProgressOverlay.section_id == section.id,
+        )
+    )
+    if overlay is not None:
+        return overlay
+    overlay = AdventureProgressOverlay(
+        id=_new_id(),
+        campaign_id=section.campaign_id,
+        source_id=section.source_id,
+        section_id=section.id,
+        stage="unreached",
+        modified=False,
+        blocked=False,
+        progress_needs_review=False,
+        import_revision=section.import_revision,
+        section_body_hash=section.body_hash,
+        stale=False,
+        version=1,
+        updated_by=actor,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(overlay)
+    db.flush()
+    return overlay
+
+
+def _record_progress_event(
+    db: Session,
+    *,
+    section: AdventureSourceSection,
+    action: str,
+    actor: str | None,
+    before: dict[str, object],
+    after: dict[str, object],
+    reason: str | None,
+    now: str,
+    overlay_id: str | None = None,
+    pin_id: str | None = None,
+) -> AdventureProgressEvent:
+    event = AdventureProgressEvent(
+        id=_new_id(),
+        campaign_id=section.campaign_id,
+        source_id=section.source_id,
+        section_id=section.id,
+        overlay_id=overlay_id,
+        pin_id=pin_id,
+        action=action,
+        actor=actor,
+        before_json=_json_dump_safe(before),
+        after_json=_json_dump_safe(after),
+        reason=reason,
+        created_at=now,
+    )
+    db.add(event)
+    return event
+
+
+def _progress_base_exclusion_reasons(
+    *,
+    source: AdventureSource,
+    section: AdventureSourceSection,
+    overlay: AdventureProgressOverlay | None,
+) -> tuple[list[str], bool]:
+    reasons: list[str] = []
+    stale_progress = False
+    if source.lifecycle_status != "established":
+        reasons.append("source_not_established")
+    if section.review_status == "unreviewed":
+        reasons.append("section_unreviewed")
+    elif section.review_status == "quarantined":
+        reasons.append("section_quarantined")
+    blocking_flags = _adventure_section_blocking_flags(section)
+    if blocking_flags:
+        reasons.extend(f"blocking_flag:{flag}" for flag in blocking_flags)
+    if overlay is not None:
+        if overlay.stale or overlay.import_revision != section.import_revision or overlay.section_body_hash != section.body_hash:
+            stale_progress = True
+            reasons.append("progress_stale_after_source_change")
+    return reasons, stale_progress
+
+
+def _section_is_clean_for_progress(
+    *,
+    source: AdventureSource,
+    section: AdventureSourceSection,
+    overlay: AdventureProgressOverlay | None,
+) -> bool:
+    reasons, stale_progress = _progress_base_exclusion_reasons(source=source, section=section, overlay=overlay)
+    return not reasons and not stale_progress and overlay is not None and not overlay.blocked
+
+
+def _eligibility_section_candidate(
+    *,
+    source: AdventureSource,
+    section: AdventureSourceSection,
+    overlay: AdventureProgressOverlay | None,
+    pins: set[str],
+) -> AdventureEligibilitySectionOut:
+    stage = overlay.stage if overlay is not None else "unreached"
+    flags = _progress_flags(overlay)
+    base_reasons, stale_progress = _progress_base_exclusion_reasons(source=source, section=section, overlay=overlay)
+    clean_state = (
+        source.lifecycle_status == "established"
+        and section.review_status == "reviewed"
+        and not _adventure_section_blocking_flags(section)
+        and not stale_progress
+    )
+    blocked = flags["blocked"]
+    raw_text_eligible = False
+    metadata_only = False
+    blocked_review_required = False
+    diagnostic_only = False
+    foresight_anchor_eligible = False
+    inclusion_reasons: list[str] = []
+    exclusion_reasons = list(base_reasons)
+
+    has_pin_next = "pinned_next" in pins
+    has_manual = "manually_relevant" in pins
+
+    if stale_progress:
+        metadata_only = True
+        diagnostic_only = True
+    if has_manual:
+        inclusion_reasons.append("manually_relevant")
+        if clean_state and not blocked:
+            raw_text_eligible = True
+            foresight_anchor_eligible = True
+        elif clean_state and blocked:
+            blocked_review_required = True
+            foresight_anchor_eligible = True
+            exclusion_reasons.append("manually_relevant_but_blocked")
+        else:
+            diagnostic_only = True
+    if has_pin_next:
+        inclusion_reasons.append("pinned_next")
+        if clean_state and not blocked:
+            raw_text_eligible = True
+            foresight_anchor_eligible = True
+        elif clean_state and blocked and not has_manual:
+            blocked_review_required = True
+            diagnostic_only = True
+            exclusion_reasons.append("pinned_next_but_blocked")
+
+    if stage == "current":
+        inclusion_reasons.append("current")
+        if clean_state and not blocked:
+            raw_text_eligible = True
+            foresight_anchor_eligible = True
+        elif clean_state and blocked and not has_manual:
+            blocked_review_required = True
+            diagnostic_only = True
+            exclusion_reasons.append("current_but_blocked")
+    elif stage == "reached":
+        inclusion_reasons.append("reached")
+        metadata_only = True
+        if clean_state and flags["modified"]:
+            blocked_review_required = True
+            foresight_anchor_eligible = True
+            exclusion_reasons.append("reached_modified_requires_review")
+        if clean_state and flags["progress_needs_review"]:
+            blocked_review_required = True
+            foresight_anchor_eligible = True
+            exclusion_reasons.append("reached_progress_needs_review")
+        if clean_state and blocked and not has_manual:
+            diagnostic_only = True
+            foresight_anchor_eligible = False
+            exclusion_reasons.append("reached_blocked")
+    elif stage in {"cleared", "skipped"}:
+        inclusion_reasons.append(stage)
+        metadata_only = True
+    elif stage == "unreached" and not pins and not stale_progress:
+        exclusion_reasons.append("outside_progress_window")
+
+    if raw_text_eligible:
+        metadata_only = False
+        diagnostic_only = False
+        blocked_review_required = False
+    if blocked_review_required:
+        raw_text_eligible = False
+        metadata_only = False
+        diagnostic_only = False
+    if not clean_state and not has_manual:
+        foresight_anchor_eligible = False
+    if stale_progress:
+        raw_text_eligible = False
+        foresight_anchor_eligible = False
+    if source.lifecycle_status != "established":
+        raw_text_eligible = False
+        foresight_anchor_eligible = False
+
+    return AdventureEligibilitySectionOut(
+        section_id=section.id,
+        source_id=section.source_id,
+        heading=section.heading,
+        heading_path=_json_load_list(section.heading_path_json),
+        order_index=section.order_index,
+        stage=stage,
+        pins=sorted(pins),
+        flags=flags,
+        raw_text_eligible=raw_text_eligible,
+        metadata_only=metadata_only,
+        blocked_review_required=blocked_review_required,
+        diagnostic_only=diagnostic_only,
+        foresight_anchor_eligible=foresight_anchor_eligible,
+        stale_progress=stale_progress,
+        inclusion_reasons=sorted(set(inclusion_reasons)),
+        exclusion_reasons=sorted(set(exclusion_reasons)),
+    )
+
+
+def _anchor_section_ids(anchor: dict[str, object]) -> set[str]:
+    raw = anchor.get("section_ids", anchor.get("sectionIds", []))
+    if isinstance(raw, str):
+        return {raw}
+    if isinstance(raw, list):
+        return {str(item) for item in raw if str(item)}
+    return set()
+
+
+def _anchor_artifact_ids(anchor: dict[str, object]) -> set[str]:
+    refs = anchor.get("artifact_refs", anchor.get("artifactRefs", []))
+    artifact_ids: set[str] = set()
+    if isinstance(refs, list):
+        for ref in refs:
+            if isinstance(ref, dict) and ref.get("artifact_id"):
+                artifact_ids.add(str(ref["artifact_id"]))
+    return artifact_ids
+
+
+def _artifact_underlying_section_ids(db: Session, artifact_id: str, *, seen: set[str] | None = None) -> set[str]:
+    visited = seen or set()
+    if artifact_id in visited:
+        return set()
+    visited.add(artifact_id)
+    artifact = db.get(AdventureSpineArtifact, artifact_id)
+    if artifact is None:
+        return set()
+    section_ids: set[str] = set()
+    if artifact.source_section_id:
+        section_ids.add(artifact.source_section_id)
+    input_ids = [
+        str(row[0])
+        for row in db.execute(
+            select(AdventureSpineArtifactInput.input_artifact_id).where(
+                AdventureSpineArtifactInput.parent_artifact_id == artifact.id,
+                AdventureSpineArtifactInput.included.is_(True),
+                AdventureSpineArtifactInput.input_artifact_id.is_not(None),
+            )
+        )
+    ]
+    for input_id in input_ids:
+        section_ids.update(_artifact_underlying_section_ids(db, input_id, seen=visited))
+    return section_ids
+
+
+def _dependency_card_jit_candidate(
+    db: Session,
+    *,
+    card: AdventureDependencyCard,
+    source_order: dict[str, int],
+    anchor_section_ids: set[str],
+) -> tuple[AdventureJitDependencyCardOut, tuple[object, ...], str] | None:
+    if card.stale or card.review_status in {"dismissed", "quarantined"}:
+        return None
+    if card.review_status == "suggested" and not card.is_current_suggestion:
+        return None
+    source_anchor = _json_load_object(card.source_anchor_json)
+    target_anchor = _json_load_object(card.target_anchor_json)
+    direct_sections = (_anchor_section_ids(source_anchor) | _anchor_section_ids(target_anchor)) & anchor_section_ids
+    artifact_sections: set[str] = set()
+    for artifact_id in _anchor_artifact_ids(source_anchor) | _anchor_artifact_ids(target_anchor):
+        artifact_sections.update(_artifact_underlying_section_ids(db, artifact_id))
+    group_sections = artifact_sections & anchor_section_ids
+    overlap_type = "none"
+    overlap_sections: set[str] = set()
+    if direct_sections:
+        overlap_type = "direct_section"
+        overlap_sections = direct_sections
+    elif group_sections:
+        overlap_type = "group"
+        overlap_sections = group_sections
+    else:
+        module_only = False
+        for anchor in (source_anchor, target_anchor):
+            for artifact_id in _anchor_artifact_ids(anchor):
+                artifact = db.get(AdventureSpineArtifact, artifact_id)
+                if artifact is not None and artifact.artifact_kind == "module_spine":
+                    module_only = True
+        if module_only and card.review_status == "reviewed" and card.intent in ADVENTURE_JIT_REVIEWED_INTENTS:
+            overlap_type = "module_only"
+        else:
+            return None
+
+    ranking_reasons: list[str] = [overlap_type]
+    if card.review_status == "reviewed" and card.intent in ADVENTURE_JIT_REVIEWED_INTENTS:
+        priority = 0
+        ranking_reasons.append("reviewed_with_intent")
+    elif card.review_status == "reviewed":
+        priority = 1
+        ranking_reasons.append("reviewed")
+    elif card.confidence == "high" and card.suggested_impact in {"critical", "important"}:
+        priority = 2
+        ranking_reasons.append("suggested_high_impact")
+    elif card.confidence == "medium":
+        priority = 3
+        ranking_reasons.append("suggested_medium")
+    else:
+        priority = 4
+        ranking_reasons.append("optional_or_foreshadowing")
+    if card.direction == "foreshadows" or card.suggested_impact == "optional":
+        ranking_reasons.append("optional_foreshadowing")
+    overlap_rank = 0 if overlap_type == "direct_section" else 1 if overlap_type == "group" else 2
+    order_rank = min((source_order.get(section_id, 1_000_000) for section_id in overlap_sections), default=1_000_000)
+    sort_key = (priority, overlap_rank, order_rank, card.created_at, card.fingerprint)
+    return (
+        AdventureJitDependencyCardOut(
+            card_id=card.id,
+            generation_scope_key=card.generation_scope_key,
+            review_status=card.review_status,
+            intent=card.intent,
+            direction=card.direction,
+            suggested_impact=card.suggested_impact,
+            confidence=card.confidence,
+            source_anchor=source_anchor,
+            target_anchor=target_anchor,
+            explanation=card.explanation,
+            gm_question=card.gm_question,
+            overlap_type=overlap_type,
+            overlap_section_ids=sorted(overlap_sections),
+            ranking_reasons=ranking_reasons,
+        ),
+        sort_key,
+        overlap_type,
+    )
+
+
+def _select_jit_dependency_cards(
+    db: Session,
+    *,
+    source: AdventureSource,
+    sections: list[AdventureSourceSection],
+    anchor_section_ids: set[str],
+) -> tuple[list[AdventureJitDependencyCardOut], dict[str, int]]:
+    if source.lifecycle_status != "established" or not anchor_section_ids:
+        return [], {"reviewed": 0, "suggested": 0, "module_only": 0}
+    source_order = {section.id: section.order_index for section in sections}
+    candidates: list[tuple[AdventureJitDependencyCardOut, tuple[object, ...], str]] = []
+    for card in db.scalars(
+        select(AdventureDependencyCard)
+        .where(AdventureDependencyCard.source_id == source.id)
+        .order_by(AdventureDependencyCard.created_at, AdventureDependencyCard.id)
+    ):
+        candidate = _dependency_card_jit_candidate(db, card=card, source_order=source_order, anchor_section_ids=anchor_section_ids)
+        if candidate is not None:
+            candidates.append(candidate)
+    candidates.sort(key=lambda item: item[1])
+    selected: list[AdventureJitDependencyCardOut] = []
+    counts = {"reviewed": 0, "suggested": 0, "optional": 0, "suggested_optional": 0, "module_only": 0}
+    overflow = {"reviewed": 0, "suggested": 0, "module_only": 0}
+    for candidate, _sort_key, overlap_type in candidates:
+        is_suggested = candidate.review_status == "suggested"
+        is_reviewed = candidate.review_status == "reviewed"
+        is_optional = candidate.direction == "foreshadows" or candidate.suggested_impact == "optional"
+        is_module_only = overlap_type == "module_only"
+        blocked = False
+        if len(selected) >= 8:
+            blocked = True
+        if is_suggested and counts["suggested"] >= 3:
+            blocked = True
+        if is_optional and counts["optional"] >= 2:
+            blocked = True
+        if is_suggested and is_optional and counts["suggested_optional"] >= 1:
+            blocked = True
+        if is_module_only and counts["module_only"] >= 1:
+            blocked = True
+        if blocked:
+            if is_module_only:
+                overflow["module_only"] += 1
+            elif is_reviewed:
+                overflow["reviewed"] += 1
+            else:
+                overflow["suggested"] += 1
+            continue
+        selected.append(candidate)
+        if is_reviewed:
+            counts["reviewed"] += 1
+        if is_suggested:
+            counts["suggested"] += 1
+        if is_optional:
+            counts["optional"] += 1
+        if is_suggested and is_optional:
+            counts["suggested_optional"] += 1
+        if is_module_only:
+            counts["module_only"] += 1
+    return selected, overflow
+
+
+def _adventure_progress_response(db: Session, *, source: AdventureSource) -> AdventureProgressOut:
+    sections = list(
+        db.scalars(
+            select(AdventureSourceSection)
+            .where(AdventureSourceSection.source_id == source.id)
+            .order_by(AdventureSourceSection.order_index, AdventureSourceSection.id)
+        )
+    )
+    overlays = {
+        overlay.section_id: overlay
+        for overlay in db.scalars(select(AdventureProgressOverlay).where(AdventureProgressOverlay.source_id == source.id))
+    }
+    pins_by_section: dict[str, set[str]] = {section.id: set() for section in sections}
+    pins = list(
+        db.scalars(
+            select(AdventureProgressPin)
+            .where(AdventureProgressPin.source_id == source.id)
+            .order_by(AdventureProgressPin.created_at, AdventureProgressPin.id)
+        )
+    )
+    for pin in pins:
+        pins_by_section.setdefault(pin.section_id, set()).add(pin.pin_type)
+    candidates = [
+        _eligibility_section_candidate(
+            source=source,
+            section=section,
+            overlay=overlays.get(section.id),
+            pins=pins_by_section.get(section.id, set()),
+        )
+        for section in sections
+    ]
+    anchor_ids = {candidate.section_id for candidate in candidates if candidate.foresight_anchor_eligible}
+    jit_cards, overflow_counts = _select_jit_dependency_cards(db, source=source, sections=sections, anchor_section_ids=anchor_ids)
+    local_sections = [candidate for candidate in candidates if candidate.raw_text_eligible]
+    review_required = [candidate for candidate in candidates if candidate.blocked_review_required]
+    metadata_only = [candidate for candidate in candidates if candidate.metadata_only and not candidate.raw_text_eligible]
+    diagnostic_only = [candidate for candidate in candidates if candidate.diagnostic_only and not candidate.raw_text_eligible]
+    stale_rows = [candidate for candidate in candidates if candidate.stale_progress]
+    excluded = [
+        candidate
+        for candidate in candidates
+        if not candidate.raw_text_eligible
+        and not candidate.metadata_only
+        and not candidate.blocked_review_required
+        and not candidate.diagnostic_only
+        and candidate.exclusion_reasons
+    ]
+    recent_events = list(
+        db.scalars(
+            select(AdventureProgressEvent)
+            .where(AdventureProgressEvent.source_id == source.id)
+            .order_by(AdventureProgressEvent.created_at.desc(), AdventureProgressEvent.id.desc())
+            .limit(50)
+        )
+    )
+    updated_at = max(
+        [source.updated_at, *(overlay.updated_at for overlay in overlays.values()), *(pin.updated_at for pin in pins), *(event.created_at for event in recent_events)],
+        default=source.updated_at,
+    )
+    return AdventureProgressOut(
+        source=_adventure_source_out(source),
+        overlays=[_progress_overlay_out(overlays.get(section.id), section) for section in sections],
+        pins=[_progress_pin_out(pin) for pin in pins],
+        recent_events=[_progress_event_out(event) for event in recent_events],
+        eligibility_window=AdventureProgressWindowOut(
+            local_sections=local_sections,
+            review_required_sections=review_required,
+            metadata_only_sections=metadata_only,
+            diagnostic_only_sections=diagnostic_only,
+            stale_progress_sections=stale_rows,
+            excluded_sections=excluded,
+            foresight_dependency_cards=jit_cards,
+            overflow_counts=overflow_counts,
+            diagnostics=[
+                {"code": "progress_overlay_operational_only", "severity": "info"},
+                {"code": "local_retrieval_and_foresight_retrieval_split", "severity": "info"},
+            ],
+        ),
+        updated_at=updated_at,
+    )
+
+
 def _upsert_adventure_section_fts(db: Session, section: AdventureSourceSection) -> None:
     db.execute(text("DELETE FROM adventure_source_sections_fts WHERE section_id = :section_id"), {"section_id": section.id})
     db.execute(
@@ -1806,23 +2549,28 @@ def _mark_adventure_spine_stale(db: Session, *, source_id: str | None = None, se
     statement = update(AdventureSpineArtifact).values(stale=True, updated_at=now)
     dependency_scope_statement = update(AdventureDependencyGenerationScope).values(stale=True, updated_at=now)
     dependency_card_statement = update(AdventureDependencyCard).values(stale=True, updated_at=now)
+    progress_statement = update(AdventureProgressOverlay).values(stale=True, updated_at=now)
     if section_id is not None:
         source_row = db.get(AdventureSourceSection, section_id)
         if source_row is None:
             statement = statement.where(AdventureSpineArtifact.source_section_id == section_id)
             dependency_scope_statement = None
             dependency_card_statement = None
+            progress_statement = progress_statement.where(AdventureProgressOverlay.section_id == section_id)
         else:
             statement = statement.where(AdventureSpineArtifact.source_id == source_row.source_id)
             dependency_scope_statement = dependency_scope_statement.where(AdventureDependencyGenerationScope.source_id == source_row.source_id)
             dependency_card_statement = dependency_card_statement.where(AdventureDependencyCard.source_id == source_row.source_id)
+            progress_statement = progress_statement.where(AdventureProgressOverlay.section_id == section_id)
     elif source_id is not None:
         statement = statement.where(AdventureSpineArtifact.source_id == source_id)
         dependency_scope_statement = dependency_scope_statement.where(AdventureDependencyGenerationScope.source_id == source_id)
         dependency_card_statement = dependency_card_statement.where(AdventureDependencyCard.source_id == source_id)
+        progress_statement = progress_statement.where(AdventureProgressOverlay.source_id == source_id)
     else:
         return
     db.execute(statement)
+    db.execute(progress_statement)
     if dependency_scope_statement is not None and dependency_card_statement is not None:
         db.execute(dependency_scope_statement)
         db.execute(dependency_card_statement)
@@ -4850,6 +5598,9 @@ def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request
         db.execute(delete(AdventureDependencyCard).where(AdventureDependencyCard.source_id == source.id))
         db.execute(delete(AdventureDependencyGenerationScope).where(AdventureDependencyGenerationScope.source_id == source.id))
         db.execute(delete(AdventureSpineArtifact).where(AdventureSpineArtifact.source_id == source.id))
+        db.execute(delete(AdventureProgressEvent).where(AdventureProgressEvent.source_id == source.id))
+        db.execute(delete(AdventureProgressPin).where(AdventureProgressPin.source_id == source.id))
+        db.execute(delete(AdventureProgressOverlay).where(AdventureProgressOverlay.source_id == source.id))
         db.delete(source)
         db.flush()
         db.add(
@@ -4976,6 +5727,164 @@ def patch_adventure_section(campaign_id: UUID, section_id: UUID, payload: Advent
             _mark_adventure_spine_stale(db, section_id=section.id)
             rebuild_campaign_corpus(db, section.campaign_id)
     return _adventure_section_summary_out(db, section)
+
+
+@router.get("/api/campaigns/{campaign_id}/adventure-sources/{source_id}/progress", response_model=AdventureProgressOut)
+def get_adventure_progress(campaign_id: UUID, source_id: UUID, request: Request, response: Response, db: DbSession) -> AdventureProgressOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    source = _require_adventure_source(db, source_id, campaign_id)
+    return _adventure_progress_response(db, source=source)
+
+
+@router.patch("/api/campaigns/{campaign_id}/adventure-sections/{section_id}/progress", response_model=AdventureProgressOverlayOut)
+def patch_adventure_progress(
+    campaign_id: UUID,
+    section_id: UUID,
+    payload: AdventureProgressPatch,
+    request: Request,
+    db: DbSession,
+) -> AdventureProgressOverlayOut:
+    actor = _require_gm_request(request)
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        section = _require_adventure_section(db, section_id, campaign_id)
+        source = _require_adventure_source(db, section.source_id, campaign_id)
+        now = utc_now_z()
+        overlay = _ensure_progress_overlay(db, section=section, actor=actor, now=now)
+        if payload.expected_version is not None and overlay.version != payload.expected_version:
+            raise api_error(409, "adventure_progress_version_conflict", "Adventure progress has changed; refresh before retrying")
+        before = _progress_overlay_state(overlay, section)
+        data = payload.model_dump(exclude_unset=True)
+        if "stage" in data and data["stage"] is not None:
+            overlay.stage = _validate_adventure_progress_stage(str(data["stage"]))
+        if payload.clear_flags:
+            overlay.modified = False
+            overlay.blocked = False
+            overlay.progress_needs_review = False
+        for flag in ADVENTURE_PROGRESS_FLAGS:
+            if flag in data and data[flag] is not None:
+                setattr(overlay, flag, bool(data[flag]))
+        overlay.import_revision = section.import_revision
+        overlay.section_body_hash = section.body_hash
+        overlay.stale = source.lifecycle_status != "established" or section.review_status == "quarantined"
+        overlay.version += 1
+        overlay.updated_by = actor
+        overlay.audit_reason = safe_audit_reason(data.get("audit_reason"))
+        overlay.updated_at = now
+        db.flush()
+        after = _progress_overlay_state(overlay, section)
+        _record_progress_event(
+            db,
+            section=section,
+            action="progress_patch",
+            actor=actor,
+            before=before,
+            after=after,
+            reason=overlay.audit_reason,
+            now=now,
+            overlay_id=overlay.id,
+        )
+    return _progress_overlay_out(overlay, section)
+
+
+@router.post("/api/campaigns/{campaign_id}/adventure-sections/{section_id}/pins", response_model=AdventureProgressPinOut)
+def upsert_adventure_progress_pin(
+    campaign_id: UUID,
+    section_id: UUID,
+    payload: AdventureProgressPinIn,
+    request: Request,
+    db: DbSession,
+) -> AdventureProgressPinOut:
+    actor = _require_gm_request(request)
+    pin_type = _validate_adventure_progress_pin_type(str(payload.pin_type))
+    reason = safe_audit_reason(payload.reason)
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        section = _require_adventure_section(db, section_id, campaign_id)
+        now = utc_now_z()
+        pin = db.scalar(
+            select(AdventureProgressPin).where(
+                AdventureProgressPin.campaign_id == section.campaign_id,
+                AdventureProgressPin.source_id == section.source_id,
+                AdventureProgressPin.section_id == section.id,
+                AdventureProgressPin.pin_type == pin_type,
+            )
+        )
+        before = _progress_pin_state(pin, section=section, pin_type=pin_type)
+        if pin is None:
+            pin = AdventureProgressPin(
+                id=_new_id(),
+                campaign_id=section.campaign_id,
+                source_id=section.source_id,
+                section_id=section.id,
+                pin_type=pin_type,
+                reason=reason,
+                created_by=actor,
+                updated_by=actor,
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(pin)
+            db.flush()
+        else:
+            pin.reason = reason
+            pin.updated_by = actor
+            pin.updated_at = now
+        after = _progress_pin_state(pin, section=section, pin_type=pin_type)
+        _record_progress_event(
+            db,
+            section=section,
+            action="pin_upsert",
+            actor=actor,
+            before=before,
+            after=after,
+            reason=reason,
+            now=now,
+            pin_id=pin.id,
+        )
+    return _progress_pin_out(pin)
+
+
+@router.delete("/api/campaigns/{campaign_id}/adventure-sections/{section_id}/pins/{pin_type}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_adventure_progress_pin(
+    campaign_id: UUID,
+    section_id: UUID,
+    pin_type: str,
+    request: Request,
+    db: DbSession,
+) -> Response:
+    actor = _require_gm_request(request)
+    normalized_pin_type = _validate_adventure_progress_pin_type(str(pin_type))
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        section = _require_adventure_section(db, section_id, campaign_id)
+        now = utc_now_z()
+        pin = db.scalar(
+            select(AdventureProgressPin).where(
+                AdventureProgressPin.campaign_id == section.campaign_id,
+                AdventureProgressPin.source_id == section.source_id,
+                AdventureProgressPin.section_id == section.id,
+                AdventureProgressPin.pin_type == normalized_pin_type,
+            )
+        )
+        if pin is not None:
+            before = _progress_pin_state(pin, section=section, pin_type=normalized_pin_type)
+            after = _progress_pin_state(None, section=section, pin_type=normalized_pin_type)
+            db.delete(pin)
+            _record_progress_event(
+                db,
+                section=section,
+                action="pin_delete",
+                actor=actor,
+                before=before,
+                after=after,
+                reason=None,
+                now=now,
+                pin_id=None,
+            )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/api/campaigns/{campaign_id}/public-snippets", response_model=PublicSnippetsOut)

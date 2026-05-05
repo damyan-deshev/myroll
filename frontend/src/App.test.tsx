@@ -1223,6 +1223,93 @@ describe("GM shell widgets", () => {
         postBodies.push(JSON.parse(String(init?.body)));
         return jsonResponse({ source_id: source.id, provider_profile_id: profile.id, provider_profile_hash: "provider-hash", provider_locality: "remote", generated: [artifact], skipped: [], failed: [], updated_at: source.updated_at });
       }
+      if (url === "/api/campaigns/c1/adventure-sources/source-id/progress") {
+        return jsonResponse({
+          source,
+          overlays: [
+            {
+              id: "overlay-id",
+              campaign_id: "c1",
+              source_id: source.id,
+              section_id: section.id,
+              stage: "current",
+              modified: false,
+              blocked: false,
+              progress_needs_review: false,
+              import_revision: 1,
+              section_body_hash: "hash",
+              stale: false,
+              version: 2,
+              updated_by: "local_gm",
+              updated_at: source.updated_at,
+              created_at: source.created_at
+            }
+          ],
+          pins: [
+            {
+              id: "pin-id",
+              campaign_id: "c1",
+              source_id: source.id,
+              section_id: section.id,
+              pin_type: "pinned_next",
+              reason: null,
+              created_by: "local_gm",
+              updated_by: "local_gm",
+              created_at: source.created_at,
+              updated_at: source.updated_at
+            }
+          ],
+          recent_events: [],
+          eligibility_window: {
+            local_sections: [
+              {
+                section_id: section.id,
+                source_id: source.id,
+                heading: section.heading,
+                heading_path: section.heading_path,
+                order_index: 0,
+                stage: "current",
+                pins: ["pinned_next"],
+                flags: { modified: false, blocked: false, progress_needs_review: false },
+                raw_text_eligible: true,
+                metadata_only: false,
+                blocked_review_required: false,
+                diagnostic_only: false,
+                foresight_anchor_eligible: true,
+                stale_progress: false,
+                inclusion_reasons: ["current"],
+                exclusion_reasons: []
+              }
+            ],
+            review_required_sections: [],
+            metadata_only_sections: [],
+            diagnostic_only_sections: [],
+            stale_progress_sections: [],
+            excluded_sections: [],
+            foresight_dependency_cards: [
+              {
+                card_id: "jit-card-id",
+                generation_scope_key: "group:000:gate",
+                review_status: "reviewed",
+                intent: "preserve",
+                direction: "seeds",
+                suggested_impact: "important",
+                confidence: "high",
+                source_anchor: { label: "Gate" },
+                target_anchor: { label: "Vault" },
+                explanation: "The gate points at the vault.",
+                gm_question: null,
+                overlap_type: "direct_section",
+                overlap_section_ids: [section.id],
+                ranking_reasons: ["direct_section"]
+              }
+            ],
+            overflow_counts: { reviewed: 0, suggested: 0, module_only: 0 },
+            diagnostics: []
+          },
+          updated_at: source.updated_at
+        });
+      }
       return jsonResponse({});
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -1246,6 +1333,9 @@ describe("GM shell widgets", () => {
     expect(await screen.findByText("Spine Harness")).toBeInTheDocument();
     expect(screen.getByText("The gate establishes a gorgon clue.")).toBeInTheDocument();
     expect(screen.getAllByText("not campaign canon").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Adventure Progress")).toBeInTheDocument();
+    expect(screen.getByText("Local eligible sections")).toBeInTheDocument();
+    expect(screen.getByText(/The gate points at the vault/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Generate eligible summaries"));
     await waitFor(() => expect(window.confirm).toHaveBeenCalledWith("This will send selected adventure section text to provider Fixture provider at provider.example. Continue?"));
     await waitFor(() => expect(postBodies).toHaveLength(1));

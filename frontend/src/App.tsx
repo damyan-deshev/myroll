@@ -52,6 +52,9 @@ import type {
   AdventureSectionSummary,
   AdventureSectionSearchResult,
   AdventureDependencyCard,
+  AdventureEligibilitySection,
+  AdventureJitDependencyCard,
+  AdventureProgressOverlay,
   AdventureSpineArtifact,
   AdventureSource,
   AssetBatchUploadResult,
@@ -3194,6 +3197,12 @@ export function AdventureWidget(props: SharedWidgetProps) {
     queryFn: () => api.adventureDependencies(props.selectedCampaignId!, selectedSource!.id, spineProvider?.id ?? null),
     enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established")
   });
+  const progressQuery = useQuery({
+    queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id],
+    queryFn: () => api.adventureProgress(props.selectedCampaignId!, selectedSource!.id),
+    enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established"),
+    gcTime: 0
+  });
 
   useEffect(() => {
     if (!selectedSource && sourcesQuery.data?.sources[0]) {
@@ -3237,6 +3246,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
         old ? { ...old, sources: old.sources.map((item) => (item.id === source.id ? source : item)), updated_at: source.updated_at } : old
       );
       void queryClient.invalidateQueries({ queryKey: ["adventure-source", props.selectedCampaignId, source.id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, source.id] });
     }
   });
   const deleteSource = useMutation({
@@ -3258,6 +3268,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-section-search", props.selectedCampaignId, section.source_id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-section", props.selectedCampaignId, section.id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, section.source_id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, section.source_id] });
     }
   });
   const generateSpine = useMutation({
@@ -3309,6 +3320,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const patchDependencyCard = useMutation({
@@ -3316,6 +3328,37 @@ export function AdventureWidget(props: SharedWidgetProps) {
       api.patchAdventureDependencyCard(props.selectedCampaignId!, payload.card.id, { review_status: payload.review_status, intent: payload.intent }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const patchProgress = useMutation({
+    mutationFn: (payload: {
+      sectionId: string;
+      patch: {
+        stage?: "unreached" | "reached" | "current" | "cleared" | "skipped";
+        modified?: boolean | null;
+        blocked?: boolean | null;
+        progress_needs_review?: boolean | null;
+        clear_flags?: boolean;
+        expected_version?: number;
+      };
+    }) => api.patchAdventureProgress(props.selectedCampaignId!, payload.sectionId, payload.patch),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const upsertProgressPin = useMutation({
+    mutationFn: (payload: { sectionId: string; pin_type: "pinned_next" | "manually_relevant" }) =>
+      api.upsertAdventureProgressPin(props.selectedCampaignId!, payload.sectionId, { pin_type: payload.pin_type }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const deleteProgressPin = useMutation({
+    mutationFn: (payload: { sectionId: string; pin_type: "pinned_next" | "manually_relevant" }) =>
+      api.deleteAdventureProgressPin(props.selectedCampaignId!, payload.sectionId, payload.pin_type),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
     }
   });
 
@@ -3333,6 +3376,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     providersQuery.error ??
     spineQuery.error ??
     dependencyQuery.error ??
+    progressQuery.error ??
     uploadSource.error ??
     patchSource.error ??
     patchSection.error ??
@@ -3341,6 +3385,9 @@ export function AdventureWidget(props: SharedWidgetProps) {
     patchSpineArtifact.error ??
     generateDependencies.error ??
     patchDependencyCard.error ??
+    patchProgress.error ??
+    upsertProgressPin.error ??
+    deleteProgressPin.error ??
     deleteSource.error;
 
   function generateSectionSummaries(sectionIds?: string[]) {
@@ -3412,6 +3459,22 @@ export function AdventureWidget(props: SharedWidgetProps) {
     return label || (sections ? `${sections} section${sections === 1 ? "" : "s"}` : "Anchor");
   }
 
+  function progressForSection(sectionId: string): AdventureProgressOverlay | null {
+    return progressQuery.data?.overlays.find((overlay) => overlay.section_id === sectionId) ?? null;
+  }
+
+  function progressPinsForSection(sectionId: string): string[] {
+    return (progressQuery.data?.pins ?? []).filter((pin) => pin.section_id === sectionId).map((pin) => pin.pin_type);
+  }
+
+  function candidateLabel(candidate: AdventureEligibilitySection): string {
+    return candidate.heading_path.length ? candidate.heading_path.join(" > ") : candidate.heading;
+  }
+
+  function jitAnchorLabel(card: AdventureJitDependencyCard, side: "source_anchor" | "target_anchor"): string {
+    return dependencyAnchorLabel(card[side]);
+  }
+
   return (
     <div className="adventure-widget">
       <div className="adventure-toolbar">
@@ -3480,6 +3543,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
                 {listItems.map((item) => {
                   const id = "section_id" in item ? item.section_id : item.id;
                   const flags = item.extraction_flags ?? [];
+                  const progress = progressForSection(id);
+                  const pins = progressPinsForSection(id);
                   return (
                     <button key={id} className={id === selectedSectionId ? "entity selected" : "entity"} onClick={() => setSelectedSectionId(id)}>
                       <span style={{ paddingLeft: `${("depth" in item ? item.depth : 1) * 8}px` }}>{item.heading}</span>
@@ -3487,6 +3552,12 @@ export function AdventureWidget(props: SharedWidgetProps) {
                       <span className="badge-row">
                         <StatusBadge label={item.review_status} tone={item.review_status === "quarantined" ? "danger" : item.review_status === "reviewed" ? "ok" : ""} />
                         <StatusBadge label={item.block_type} />
+                        {progress ? <StatusBadge label={progress.stage} tone={progress.stage === "current" ? "ok" : progress.stale ? "warn" : ""} /> : null}
+                        {progress?.modified ? <StatusBadge label="modified" tone="warn" /> : null}
+                        {progress?.blocked ? <StatusBadge label="blocked" tone="warn" /> : null}
+                        {progress?.progress_needs_review ? <StatusBadge label="progress review" tone="warn" /> : null}
+                        {progress?.stale ? <StatusBadge label="progress stale" tone="warn" /> : null}
+                        {pins.map((pin) => <StatusBadge key={pin} label={pin} tone="ok" />)}
                         {flags.slice(0, 2).map((flag) => <StatusBadge key={flag} label={flag} tone="warn" />)}
                       </span>
                       {"excerpt" in item ? <small>{item.excerpt}</small> : null}
@@ -3731,6 +3802,118 @@ export function AdventureWidget(props: SharedWidgetProps) {
                     </div>
                   );
                 })}
+              </div>
+              <div className="dependency-harness">
+                <div className="section-heading">
+                  <strong>Adventure Progress</strong>
+                  <span className="badge-row">
+                    <StatusBadge label="GM-private" tone="warn" />
+                    <StatusBadge label="operational only" tone="warn" />
+                  </span>
+                </div>
+                <p className="muted-block">Progress marks where this table is in the adventure. It is not memory, canon, or prep output.</p>
+                <div className="spine-status-grid">
+                  {(progressQuery.data?.overlays ?? []).map((overlay) => {
+                    const section = sections.find((item) => item.id === overlay.section_id);
+                    const pins = progressPinsForSection(overlay.section_id);
+                    return (
+                      <div key={overlay.section_id} className="spine-status-row">
+                        <div>
+                          <strong>{section?.heading ?? overlay.section_id.slice(0, 8)}</strong>
+                          <small>v{overlay.version}{overlay.stale ? " · progress stale after source change" : ""}</small>
+                        </div>
+                        <span className="badge-row">
+                          <StatusBadge label={overlay.stage} tone={overlay.stage === "current" ? "ok" : overlay.stale ? "warn" : ""} />
+                          {overlay.modified ? <StatusBadge label="modified" tone="warn" /> : null}
+                          {overlay.blocked ? <StatusBadge label="blocked" tone="warn" /> : null}
+                          {overlay.progress_needs_review ? <StatusBadge label="progress review" tone="warn" /> : null}
+                          {pins.map((pin) => <StatusBadge key={pin} label={pin} tone="ok" />)}
+                        </span>
+                        <div className="token-actions">
+                          {(["unreached", "reached", "current", "cleared", "skipped"] as const).map((stage) => (
+                            <button
+                              key={stage}
+                              onClick={() => patchProgress.mutate({ sectionId: overlay.section_id, patch: { stage, expected_version: overlay.version || undefined } })}
+                              disabled={patchProgress.isPending}
+                            >
+                              {stage}
+                            </button>
+                          ))}
+                          <button onClick={() => patchProgress.mutate({ sectionId: overlay.section_id, patch: { modified: !overlay.modified, expected_version: overlay.version || undefined } })} disabled={patchProgress.isPending}>
+                            {overlay.modified ? "Clear modified" : "Mark modified"}
+                          </button>
+                          <button onClick={() => patchProgress.mutate({ sectionId: overlay.section_id, patch: { blocked: !overlay.blocked, expected_version: overlay.version || undefined } })} disabled={patchProgress.isPending}>
+                            {overlay.blocked ? "Unblock" : "Block"}
+                          </button>
+                          <button onClick={() => patchProgress.mutate({ sectionId: overlay.section_id, patch: { progress_needs_review: !overlay.progress_needs_review, expected_version: overlay.version || undefined } })} disabled={patchProgress.isPending}>
+                            {overlay.progress_needs_review ? "Clear progress review" : "Needs progress review"}
+                          </button>
+                          <button onClick={() => patchProgress.mutate({ sectionId: overlay.section_id, patch: { clear_flags: true, expected_version: overlay.version || undefined } })} disabled={patchProgress.isPending}>
+                            Clear flags
+                          </button>
+                          <button onClick={() => upsertProgressPin.mutate({ sectionId: overlay.section_id, pin_type: "pinned_next" })} disabled={upsertProgressPin.isPending}>
+                            Pin next
+                          </button>
+                          <button onClick={() => upsertProgressPin.mutate({ sectionId: overlay.section_id, pin_type: "manually_relevant" })} disabled={upsertProgressPin.isPending}>
+                            Pin relevant
+                          </button>
+                          <button onClick={() => deleteProgressPin.mutate({ sectionId: overlay.section_id, pin_type: "pinned_next" })} disabled={deleteProgressPin.isPending}>
+                            Unpin next
+                          </button>
+                          <button onClick={() => deleteProgressPin.mutate({ sectionId: overlay.section_id, pin_type: "manually_relevant" })} disabled={deleteProgressPin.isPending}>
+                            Unpin relevant
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="spine-status-grid">
+                  <div className="spine-summary-card">
+                    <strong>Local eligible sections</strong>
+                    {(progressQuery.data?.eligibility_window.local_sections ?? []).map((candidate) => (
+                      <p key={candidate.section_id}>{candidateLabel(candidate)} · {candidate.inclusion_reasons.join(", ")}</p>
+                    ))}
+                    {(progressQuery.data?.eligibility_window.local_sections.length ?? 0) === 0 ? <small>No clean local sections are prep-eligible yet.</small> : null}
+                  </div>
+                  <div className="spine-summary-card">
+                    <strong>Review-required sections</strong>
+                    {(progressQuery.data?.eligibility_window.review_required_sections ?? []).map((candidate) => (
+                      <p key={candidate.section_id}>{candidateLabel(candidate)} · {candidate.exclusion_reasons.join(", ")}</p>
+                    ))}
+                  </div>
+                  <div className="spine-summary-card">
+                    <strong>Metadata-only sections</strong>
+                    {(progressQuery.data?.eligibility_window.metadata_only_sections ?? []).slice(0, 8).map((candidate) => (
+                      <p key={candidate.section_id}>{candidateLabel(candidate)} · {candidate.stage}</p>
+                    ))}
+                  </div>
+                  <div className="spine-summary-card">
+                    <strong>Stale progress</strong>
+                    {(progressQuery.data?.eligibility_window.stale_progress_sections ?? []).map((candidate) => (
+                      <p key={candidate.section_id}>{candidateLabel(candidate)} · progress_stale_after_source_change</p>
+                    ))}
+                  </div>
+                </div>
+                <div className="spine-summary-card">
+                  <div className="section-heading">
+                    <strong>JIT Dependency Cards</strong>
+                    <span className="badge-row">
+                      <StatusBadge label={`${progressQuery.data?.eligibility_window.foresight_dependency_cards.length ?? 0} surfaced`} tone="ok" />
+                      <StatusBadge label={`overflow reviewed ${progressQuery.data?.eligibility_window.overflow_counts.reviewed ?? 0}`} />
+                      <StatusBadge label={`overflow suggested ${progressQuery.data?.eligibility_window.overflow_counts.suggested ?? 0}`} />
+                      <StatusBadge label={`overflow module ${progressQuery.data?.eligibility_window.overflow_counts.module_only ?? 0}`} />
+                    </span>
+                  </div>
+                  {(progressQuery.data?.eligibility_window.foresight_dependency_cards ?? []).map((card) => (
+                    <div key={card.card_id} className="warning-card">
+                      <AlertTriangle size={15} />
+                      <span>
+                        {card.direction}: {jitAnchorLabel(card, "source_anchor")} → {jitAnchorLabel(card, "target_anchor")} · {card.overlap_type} · {card.explanation}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           ) : null}

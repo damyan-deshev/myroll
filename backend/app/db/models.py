@@ -685,6 +685,102 @@ class AdventureSourceDeletionTombstone(Base):
     created_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class AdventureProgressOverlay(Base):
+    __tablename__ = "adventure_progress_overlays"
+    __table_args__ = (
+        CheckConstraint(
+            "stage in ('unreached', 'reached', 'current', 'cleared', 'skipped')",
+            name="ck_adventure_progress_overlays_stage",
+        ),
+        CheckConstraint("version >= 1", name="ck_adventure_progress_overlays_version"),
+        UniqueConstraint("campaign_id", "source_id", "section_id", name="uq_adventure_progress_overlay_section"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    section_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_source_sections.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    stage: Mapped[str] = mapped_column(default="unreached", nullable=False, index=True)
+    modified: Mapped[bool] = mapped_column(default=False, nullable=False)
+    blocked: Mapped[bool] = mapped_column(default=False, nullable=False)
+    progress_needs_review: Mapped[bool] = mapped_column(default=False, nullable=False)
+    import_revision: Mapped[int] = mapped_column(nullable=False)
+    section_body_hash: Mapped[str] = mapped_column(nullable=False)
+    stale: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
+    version: Mapped[int] = mapped_column(default=1, nullable=False)
+    updated_by: Mapped[str | None] = mapped_column()
+    audit_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class AdventureProgressPin(Base):
+    __tablename__ = "adventure_progress_pins"
+    __table_args__ = (
+        CheckConstraint(
+            "pin_type in ('pinned_next', 'manually_relevant')",
+            name="ck_adventure_progress_pins_type",
+        ),
+        UniqueConstraint("campaign_id", "source_id", "section_id", "pin_type", name="uq_adventure_progress_pin_section_type"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    section_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_source_sections.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    pin_type: Mapped[str] = mapped_column(nullable=False, index=True)
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str | None] = mapped_column()
+    updated_by: Mapped[str | None] = mapped_column()
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class AdventureProgressEvent(Base):
+    __tablename__ = "adventure_progress_events"
+    __table_args__ = (
+        CheckConstraint(
+            "action in ('progress_patch', 'pin_upsert', 'pin_delete')",
+            name="ck_adventure_progress_events_action",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    section_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_source_sections.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    overlay_id: Mapped[str | None] = mapped_column(
+        ForeignKey("adventure_progress_overlays.id", ondelete="SET NULL"), index=True
+    )
+    pin_id: Mapped[str | None] = mapped_column(
+        ForeignKey("adventure_progress_pins.id", ondelete="SET NULL"), index=True
+    )
+    action: Mapped[str] = mapped_column(nullable=False)
+    actor: Mapped[str | None] = mapped_column()
+    before_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    after_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(nullable=False, index=True)
+
+
 class AdventureSpineArtifact(Base):
     __tablename__ = "adventure_spine_artifacts"
     __table_args__ = (

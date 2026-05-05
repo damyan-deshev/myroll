@@ -8,6 +8,7 @@ import type {
   AdventureDependenciesResponse,
   AdventureDependencyCard,
   AdventureDependencyGenerateResponse,
+  AdventureProgressResponse,
   AdventureSpineArtifact,
   AdventureSpineGenerateResponse,
   AdventureSpineResponse,
@@ -298,6 +299,36 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload)
     }),
+  adventureProgress: (campaignId: string, sourceId: string) =>
+    request<AdventureProgressResponse>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}/progress`),
+  patchAdventureProgress: (
+    campaignId: string,
+    sectionId: string,
+    payload: {
+      stage?: "unreached" | "reached" | "current" | "cleared" | "skipped";
+      modified?: boolean | null;
+      blocked?: boolean | null;
+      progress_needs_review?: boolean | null;
+      clear_flags?: boolean;
+      expected_version?: number;
+      audit_reason?: string | null;
+    }
+  ) =>
+    request<AdventureProgressResponse["overlays"][number]>(`/api/campaigns/${campaignId}/adventure-sections/${sectionId}/progress`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
+  upsertAdventureProgressPin: (
+    campaignId: string,
+    sectionId: string,
+    payload: { pin_type: "pinned_next" | "manually_relevant"; reason?: string | null }
+  ) =>
+    request<AdventureProgressResponse["pins"][number]>(`/api/campaigns/${campaignId}/adventure-sections/${sectionId}/pins`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  deleteAdventureProgressPin: (campaignId: string, sectionId: string, pinType: "pinned_next" | "manually_relevant") =>
+    request<void>(`/api/campaigns/${campaignId}/adventure-sections/${sectionId}/pins/${pinType}`, { method: "DELETE" }),
   publicSnippets: (campaignId: string) => request<PublicSnippetsResponse>(`/api/campaigns/${campaignId}/public-snippets`),
   createPublicSnippet: (
     campaignId: string,
