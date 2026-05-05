@@ -17,6 +17,8 @@ from sqlalchemy.exc import IntegrityError
 from backend.app.bundled_assets import BundledAssetPackError, clear_bundled_pack_cache, load_bundled_packs
 from backend.app.db.engine import get_engine
 from backend.app.db.models import (
+    AdventureSource,
+    AdventureSourceSection,
     Asset,
     CampaignMap,
     CustomFieldDefinition,
@@ -31,6 +33,7 @@ from backend.app.db.models import (
     SceneMap,
     SceneMapFogMask,
     SceneMapToken,
+    ScribeCorpusCard,
     WorkspaceWidget,
 )
 from backend.app.db.seed import DEMO_CAMPAIGN_ID, DEMO_SCENE_ID, DEMO_SEED_VERSION
@@ -218,7 +221,7 @@ def test_health_reports_db_ok_and_z_timestamp(seeded_settings):
     body = response.json()
     assert body["status"] == "ok"
     assert body["db"] == "ok"
-    assert body["schema_version"] == "20260504_0019"
+    assert body["schema_version"] == "20260505_0020"
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
     assert body["time"].endswith("Z")
@@ -255,7 +258,7 @@ def test_meta_reports_seed_and_schema(seeded_settings):
     body = response.json()
     assert body["app"] == "myroll"
     assert body["version"] == "dev"
-    assert body["schema_version"] == "20260504_0019"
+    assert body["schema_version"] == "20260505_0020"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
@@ -283,7 +286,7 @@ def test_storage_status_reports_shortened_paths_and_artifacts(seeded_settings):
     assert body["latest_backup"]["created_at"].endswith("Z")
     assert body["latest_export"]["archive_name"].endswith(".export.tar.gz")
     assert body["latest_export"]["download_url"].startswith("/api/storage/exports/")
-    assert body["schema_version"] == "20260504_0019"
+    assert body["schema_version"] == "20260505_0020"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["private_demo_name_map_active"] is False
 
@@ -1489,6 +1492,132 @@ def test_markdown_upload_import_copies_content_and_path_import_is_not_public(see
     assert upload_response.json()["tags"] == ["upload", "note"]
     assert bad_extension.status_code == 400
     assert bad_extension.json()["error"]["code"] == "unsupported_markdown_extension"
+
+
+def test_adventure_import_is_gm_private_browse_only_until_review_and_establish(migrated_settings):
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Adventure Import Campaign")
+    markdown = (
+        "# Глава първа\n"
+        "Бял-камък O'Varos hyphen-name clue stays GM-private.\n\n"
+        "## Unsafe Preview\n"
+        "<script>alert('x')</script>\n"
+        "![spy](https://tracker.example/pixel.png)\n"
+        '<img src="https://tracker.example/html-pixel.png">\n'
+    )
+
+    player_list = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources",
+        headers={"x-myroll-role": "player"},
+    )
+    imported = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/import-upload",
+        data={"title": "Lantern Vale"},
+        files={"file": ("witchlight<script>.md", markdown.encode("utf-8"), "text/markdown")},
+    )
+
+    assert player_list.status_code == 403
+    assert imported.status_code == 201
+    detail = imported.json()
+    assert detail["source"]["title"] == "Lantern Vale"
+    assert "Бял-камък" not in json.dumps(detail, ensure_ascii=False)
+    assert all("body" not in section and "excerpt" not in section for section in detail["sections"])
+
+    clean_section = next(section for section in detail["sections"] if section["heading"] == "Глава първа")
+    unsafe_section = next(section for section in detail["sections"] if section["heading"] == "Unsafe Preview")
+    body_response = client.get(f"/api/campaigns/{campaign['id']}/adventure-sections/{unsafe_section['id']}")
+    assert body_response.status_code == 200
+    assert body_response.headers["cache-control"] == "no-store"
+    assert "<script" not in body_response.json()["preview_body"]
+    assert "https://tracker.example" not in body_response.json()["preview_body"]
+
+    search = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{detail['source']['id']}/sections/search",
+        params={"q": "Бял-камък"},
+    )
+    assert search.status_code == 200
+    assert search.headers["cache-control"] == "no-store"
+    assert search.json()["results"][0]["section_id"] == clean_section["id"]
+    assert "card_id" not in json.dumps(search.json(), ensure_ascii=False)
+
+    other_campaign = _create_campaign(client, "Other Adventure Campaign")
+    cross_section = client.get(f"/api/campaigns/{other_campaign['id']}/adventure-sections/{unsafe_section['id']}")
+    cross_source = client.get(f"/api/campaigns/{other_campaign['id']}/adventure-sources/{detail['source']['id']}")
+    assert cross_section.status_code == 404
+    assert cross_source.status_code == 404
+
+    reviewed = client.patch(f"/api/campaigns/{campaign['id']}/adventure-sections/{clean_section['id']}", json={"review_status": "reviewed"})
+    assert reviewed.status_code == 200
+    assert reviewed.json()["review_status"] == "reviewed"
+    established = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{detail['source']['id']}",
+        json={"lifecycle_status": "established"},
+    )
+    assert established.status_code == 200
+    assert established.json()["lifecycle_status"] == "established"
+
+    with get_engine(migrated_settings).connect() as connection:
+        cards = list(
+            connection.execute(
+                select(ScribeCorpusCard.source_id).where(ScribeCorpusCard.lane == "adventure_source")
+            ).scalars()
+        )
+        unsafe_flags = connection.execute(
+            select(AdventureSourceSection.extraction_flags_json).where(AdventureSourceSection.id == unsafe_section["id"])
+        ).scalar_one()
+    assert len(cards) == 1
+    assert cards[0] == clean_section["id"]
+    assert "dirty_html" in json.loads(unsafe_flags)
+
+    canon = client.post(
+        f"/api/campaigns/{campaign['id']}/scribe/recall",
+        json={"query": "Бял-камък", "mode": "canon"},
+    )
+    debug = client.post(
+        f"/api/campaigns/{campaign['id']}/scribe/recall",
+        json={"query": "Бял-камък", "mode": "debug_history", "trace_visibility": "gm_private"},
+    )
+    adventure_mode = client.post(
+        f"/api/campaigns/{campaign['id']}/scribe/recall",
+        json={"query": "Бял-камък", "mode": "adventure"},
+    )
+    assert canon.status_code == 200
+    assert canon.json()["hits"] == []
+    assert debug.status_code == 200
+    assert debug.json()["hits"] == []
+    assert "adventure_source" not in json.dumps(debug.json().get("summary", {}), ensure_ascii=False)
+    assert adventure_mode.status_code == 400
+    assert adventure_mode.json()["error"]["code"] == "adventure_recall_workspace_only"
+
+    deleted = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{detail['source']['id']}")
+    assert deleted.status_code == 204
+    with get_engine(migrated_settings).connect() as connection:
+        assert connection.execute(select(AdventureSource)).first() is None
+        assert connection.execute(select(AdventureSourceSection)).first() is None
+        assert connection.execute(select(ScribeCorpusCard).where(ScribeCorpusCard.lane == "adventure_source")).first() is None
+
+
+def test_adventure_blocking_sections_cannot_be_compiled_by_review(migrated_settings):
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Flat Adventure Campaign")
+    huge_text = "No headings here.\n" + "\n".join(["FlatRootSecret " * 20 for _ in range(180)])
+    imported = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/import-upload",
+        data={"title": "Flat Source"},
+        files={"file": ("flat.txt", huge_text.encode("utf-8"), "text/plain")},
+    )
+    assert imported.status_code == 201
+    section = imported.json()["sections"][0]
+    assert "no_headings" in section["blocking_flags"]
+    reviewed = client.patch(f"/api/campaigns/{campaign['id']}/adventure-sections/{section['id']}", json={"review_status": "reviewed"})
+    assert reviewed.status_code == 200
+    established = client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{imported.json()['source']['id']}",
+        json={"lifecycle_status": "established"},
+    )
+    assert established.status_code == 200
+    with get_engine(migrated_settings).connect() as connection:
+        assert connection.execute(select(ScribeCorpusCard).where(ScribeCorpusCard.lane == "adventure_source")).first() is None
 
 
 def test_public_snippet_validation_rejects_cross_campaign_note_and_show_does_not_mutate_runtime(seeded_settings):

@@ -215,6 +215,86 @@ export type NotesResponse = {
   updated_at: string;
 };
 
+export type AdventureSourceLifecycle = "imported" | "established" | "quarantined" | "failed";
+export type AdventureSectionReviewStatus = "unreviewed" | "reviewed" | "quarantined";
+export type AdventureSectionBlockType = "front_matter" | "adventure_section" | "appendix_reference" | "back_matter" | "unknown";
+
+export type AdventureSource = {
+  id: string;
+  campaign_id: string;
+  title: string;
+  original_filename: string | null;
+  lifecycle_status: AdventureSourceLifecycle;
+  import_revision: number;
+  decoded_char_count: number;
+  section_count: number;
+  extraction_flags: string[];
+  license_name: string | null;
+  license_url: string | null;
+  attribution_text: string | null;
+  established_at: string | null;
+  quarantined_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdventureSourcesResponse = {
+  sources: AdventureSource[];
+  updated_at: string;
+};
+
+export type AdventureSectionSummary = {
+  id: string;
+  campaign_id: string;
+  source_id: string;
+  parent_section_id: string | null;
+  import_revision: number;
+  order_index: number;
+  depth: number;
+  heading: string;
+  heading_path: string[];
+  body_hash: string;
+  start_line: number | null;
+  end_line: number | null;
+  block_type: AdventureSectionBlockType;
+  review_status: AdventureSectionReviewStatus;
+  extraction_flags: string[];
+  corpus_eligible: boolean;
+  blocking_flags: string[];
+  reviewed_at: string | null;
+  quarantined_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdventureSourceDetail = {
+  source: AdventureSource;
+  sections: AdventureSectionSummary[];
+  updated_at: string;
+};
+
+export type AdventureSectionDetail = AdventureSectionSummary & {
+  body: string;
+  preview_body: string;
+};
+
+export type AdventureSectionSearchResult = {
+  section_id: string;
+  source_id: string;
+  heading: string;
+  heading_path: string[];
+  review_status: AdventureSectionReviewStatus;
+  block_type: AdventureSectionBlockType;
+  extraction_flags: string[];
+  excerpt: string;
+};
+
+export type AdventureSectionSearchResponse = {
+  source: AdventureSource;
+  results: AdventureSectionSearchResult[];
+  updated_at: string;
+};
+
 export type PublicSnippet = {
   id: string;
   campaign_id: string;

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   App,
   applyWidgetPatch,
+  AdventureWidget,
   AssetLibraryWidget,
   BackendStatusWidget,
   CombatTrackerWidget,
@@ -1036,6 +1037,86 @@ describe("GM shell widgets", () => {
         expect.objectContaining({ method: "POST", body: JSON.stringify({ snippet_id: createdSnippet.id }) })
       )
     );
+  });
+
+  it("renders Adventure source import and sanitized section preview", async () => {
+    const source = {
+      id: "source-id",
+      campaign_id: "c1",
+      title: "Lantern Vale",
+      original_filename: "lantern.md",
+      lifecycle_status: "imported",
+      import_revision: 1,
+      decoded_char_count: 200,
+      section_count: 1,
+      extraction_flags: [],
+      license_name: null,
+      license_url: null,
+      attribution_text: null,
+      established_at: null,
+      quarantined_at: null,
+      created_at: "2026-05-05T00:00:00Z",
+      updated_at: "2026-05-05T00:00:00Z"
+    };
+    const section = {
+      id: "section-id",
+      campaign_id: "c1",
+      source_id: source.id,
+      parent_section_id: null,
+      import_revision: 1,
+      order_index: 0,
+      depth: 1,
+      heading: "The Gate",
+      heading_path: ["The Gate"],
+      body_hash: "hash",
+      start_line: 1,
+      end_line: 4,
+      block_type: "adventure_section",
+      review_status: "unreviewed",
+      extraction_flags: ["dirty_html"],
+      corpus_eligible: false,
+      blocking_flags: ["dirty_html"],
+      reviewed_at: null,
+      quarantined_at: null,
+      created_at: source.created_at,
+      updated_at: source.updated_at
+    };
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/campaigns/c1/adventure-sources") return jsonResponse({ sources: [source], updated_at: source.updated_at });
+      if (url === "/api/campaigns/c1/adventure-sources/source-id") return jsonResponse({ source, sections: [section], updated_at: source.updated_at });
+      if (url === "/api/campaigns/c1/adventure-sections/section-id") {
+        return jsonResponse({
+          ...section,
+          body: "<script>alert(1)</script> ![x](https://tracker.example/x.png)",
+          preview_body: "alert(1) [image disabled]"
+        });
+      }
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithClient(
+      <AdventureWidget
+        campaigns={[]}
+        sessions={[]}
+        scenes={[]}
+        selectedCampaign={null}
+        selectedCampaignId="c1"
+        selectedSessionId={null}
+        selectedSceneId={null}
+        setSelectedCampaignId={() => undefined}
+        setSelectedSessionId={() => undefined}
+        setSelectedSceneId={() => undefined}
+      />
+    );
+
+    expect(await screen.findByText("Lantern Vale")).toBeInTheDocument();
+    expect((await screen.findAllByText("The Gate")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Browse-only in this slice. Review does not make this section corpus-searchable.")).toBeInTheDocument();
+    expect(screen.getByText("alert(1) [image disabled]")).toBeInTheDocument();
+    expect(screen.queryByText("<script>alert(1)</script>")).toBeNull();
+    expect(screen.queryByText("https://tracker.example/x.png")).toBeNull();
   });
 
   it("manages party entities, fields, roster, and publishes party projection", async () => {

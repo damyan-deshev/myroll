@@ -17,6 +17,7 @@ import {
   EyeOff,
   ExternalLink,
   FileText,
+  BookOpen,
   Image as ImageIcon,
   LayoutDashboard,
   Map,
@@ -47,6 +48,10 @@ import { PlayerDisplayApp } from "./player-display/PlayerDisplayApp";
 import { SafeMarkdownRenderer } from "./SafeMarkdownRenderer";
 import type {
   Asset,
+  AdventureSectionBlockType,
+  AdventureSectionSummary,
+  AdventureSectionSearchResult,
+  AdventureSource,
   AssetBatchUploadResult,
   AssetKind,
   AssetVisibility,
@@ -136,6 +141,7 @@ export function App() {
   if (path === "/gm/floating") return <FloatingGmShell />;
   if (path === "/gm/map") return <GmMapSurface />;
   if (path === "/gm/library") return <GmLibrarySurface />;
+  if (path === "/gm/adventure") return <GmAdventureSurface />;
   if (path === "/gm/actors") return <GmActorsSurface />;
   if (path === "/gm/combat") return <GmCombatSurface />;
   if (path === "/gm/scene") return <GmSceneSurface />;
@@ -246,6 +252,7 @@ function GmTopbar({
     { href: "/gm", label: "Overview", icon: <LayoutDashboard size={15} /> },
     { href: "/gm/map", label: "Map", icon: <Map size={15} /> },
     { href: "/gm/library", label: "Library", icon: <FileText size={15} /> },
+    { href: "/gm/adventure", label: "Adventure", icon: <BookOpen size={15} /> },
     { href: "/gm/actors", label: "Actors", icon: <Users size={15} /> },
     { href: "/gm/combat", label: "Combat", icon: <Swords size={15} /> },
     { href: "/gm/scene", label: "Scene", icon: <Eye size={15} /> },
@@ -343,6 +350,10 @@ function GmOverviewSurface() {
                 <FileText size={18} />
                 <span>Open Library</span>
               </a>
+              <a href="/gm/adventure">
+                <BookOpen size={18} />
+                <span>Open Adventure</span>
+              </a>
               <a href="/gm/actors">
                 <Users size={18} />
                 <span>Open Actors</span>
@@ -416,6 +427,20 @@ function GmLibrarySurface() {
         </WorkbenchPanel>
         <WorkbenchPanel kind="notes" title="Notes / Public Snippets">
           <NotesWidget {...shared} />
+        </WorkbenchPanel>
+      </main>
+    </div>
+  );
+}
+
+function GmAdventureSurface() {
+  const { shared, runtimeQuery } = useGmWorkspaceState();
+  return (
+    <div className="gm-shell gm-workbench-shell">
+      <GmTopbar title="Adventure Source" runtimeQuery={runtimeQuery} />
+      <main className="single-surface">
+        <WorkbenchPanel kind="adventure" title="Adventure Source">
+          <AdventureWidget {...shared} />
         </WorkbenchPanel>
       </main>
     </div>
@@ -3096,6 +3121,229 @@ function formatPartyValue(value: unknown): string {
     return JSON.stringify(value);
   }
   return String(value);
+}
+
+function StatusBadge({ label, tone = "" }: { label: string; tone?: "danger" | "warn" | "ok" | "" }) {
+  return <span className={`mini-badge ${tone}`}>{label}</span>;
+}
+
+export function AdventureWidget(props: SharedWidgetProps) {
+  const queryClient = useQueryClient();
+  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importTitle, setImportTitle] = useState("");
+  const [sourceTitle, setSourceTitle] = useState("");
+  const [searchText, setSearchText] = useState("");
+
+  const sourcesQuery = useQuery({
+    queryKey: ["adventure-sources", props.selectedCampaignId],
+    queryFn: () => api.adventureSources(props.selectedCampaignId!),
+    enabled: Boolean(props.selectedCampaignId)
+  });
+  const selectedSource = useMemo(
+    () => sourcesQuery.data?.sources.find((source) => source.id === selectedSourceId) ?? sourcesQuery.data?.sources[0] ?? null,
+    [selectedSourceId, sourcesQuery.data]
+  );
+  const sourceQuery = useQuery({
+    queryKey: ["adventure-source", props.selectedCampaignId, selectedSource?.id],
+    queryFn: () => api.adventureSource(props.selectedCampaignId!, selectedSource!.id),
+    enabled: Boolean(props.selectedCampaignId && selectedSource?.id)
+  });
+  const searchQuery = useQuery({
+    queryKey: ["adventure-section-search", props.selectedCampaignId, selectedSource?.id, searchText],
+    queryFn: () => api.searchAdventureSections(props.selectedCampaignId!, selectedSource!.id, searchText),
+    enabled: Boolean(props.selectedCampaignId && selectedSource?.id && searchText.trim()),
+    gcTime: 0
+  });
+  const sectionQuery = useQuery({
+    queryKey: ["adventure-section", props.selectedCampaignId, selectedSectionId],
+    queryFn: () => api.adventureSection(props.selectedCampaignId!, selectedSectionId!),
+    enabled: Boolean(props.selectedCampaignId && selectedSectionId),
+    gcTime: 0
+  });
+
+  useEffect(() => {
+    if (!selectedSource && sourcesQuery.data?.sources[0]) {
+      setSelectedSourceId(sourcesQuery.data.sources[0].id);
+    }
+  }, [selectedSource, sourcesQuery.data]);
+
+  useEffect(() => {
+    setSourceTitle(selectedSource?.title ?? "");
+    setSelectedSectionId(null);
+    setSearchText("");
+  }, [selectedSource?.id]);
+
+  useEffect(() => {
+    const sections = sourceQuery.data?.sections ?? [];
+    if (selectedSectionId && sections.some((section) => section.id === selectedSectionId)) return;
+    setSelectedSectionId(sections[0]?.id ?? null);
+  }, [selectedSectionId, sourceQuery.data]);
+
+  const uploadSource = useMutation({
+    mutationFn: () => api.importAdventureSourceUpload(props.selectedCampaignId!, { file: importFile!, title: importTitle }),
+    onSuccess: (detail) => {
+      setImportFile(null);
+      setImportTitle("");
+      setSelectedSourceId(detail.source.id);
+      queryClient.setQueryData(["adventure-source", props.selectedCampaignId, detail.source.id], detail);
+      void queryClient.invalidateQueries({ queryKey: ["adventure-sources", props.selectedCampaignId] });
+    }
+  });
+  const patchSource = useMutation({
+    mutationFn: (payload: { title?: string; lifecycle_status?: "imported" | "established" | "quarantined" }) =>
+      api.patchAdventureSource(props.selectedCampaignId!, selectedSource!.id, payload),
+    onSuccess: (source) => {
+      queryClient.setQueryData(["adventure-sources", props.selectedCampaignId], (old: { sources: AdventureSource[]; updated_at: string } | undefined) =>
+        old ? { ...old, sources: old.sources.map((item) => (item.id === source.id ? source : item)), updated_at: source.updated_at } : old
+      );
+      void queryClient.invalidateQueries({ queryKey: ["adventure-source", props.selectedCampaignId, source.id] });
+    }
+  });
+  const deleteSource = useMutation({
+    mutationFn: () => api.deleteAdventureSource(props.selectedCampaignId!, selectedSource!.id),
+    onSuccess: () => {
+      const deletedId = selectedSource?.id;
+      setSelectedSourceId(null);
+      setSelectedSectionId(null);
+      queryClient.removeQueries({ queryKey: ["adventure-source", props.selectedCampaignId, deletedId] });
+      queryClient.removeQueries({ queryKey: ["adventure-section"] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-sources", props.selectedCampaignId] });
+    }
+  });
+  const patchSection = useMutation({
+    mutationFn: (payload: { review_status?: "unreviewed" | "reviewed" | "quarantined"; block_type?: AdventureSectionBlockType }) =>
+      api.patchAdventureSection(props.selectedCampaignId!, selectedSectionId!, payload),
+    onSuccess: (section) => {
+      void queryClient.invalidateQueries({ queryKey: ["adventure-source", props.selectedCampaignId, section.source_id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-section-search", props.selectedCampaignId, section.source_id] });
+      void queryClient.invalidateQueries({ queryKey: ["adventure-section", props.selectedCampaignId, section.id] });
+    }
+  });
+
+  if (!props.selectedCampaignId) return <EmptyText text="Select a campaign to import adventure-as-written material." />;
+
+  const sections = sourceQuery.data?.sections ?? [];
+  const searchResults = searchQuery.data?.results ?? [];
+  const showingSearch = Boolean(searchText.trim());
+  const listItems: Array<AdventureSectionSummary | AdventureSectionSearchResult> = showingSearch ? searchResults : sections;
+  const error = sourcesQuery.error ?? sourceQuery.error ?? searchQuery.error ?? sectionQuery.error ?? uploadSource.error ?? patchSource.error ?? patchSection.error ?? deleteSource.error;
+
+  return (
+    <div className="adventure-widget">
+      <div className="adventure-toolbar">
+        <div className="inline-form">
+          <input aria-label="Adventure title" value={importTitle} onChange={(event) => setImportTitle(event.target.value)} placeholder="Adventure title" />
+          <input aria-label="Adventure markdown file" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={(event) => setImportFile(event.target.files?.[0] ?? null)} />
+          <button onClick={() => uploadSource.mutate()} disabled={!importFile || uploadSource.isPending}>
+            <Upload size={14} /> Import
+          </button>
+        </div>
+        {error ? <ErrorLine error={error} /> : null}
+      </div>
+
+      <div className="adventure-grid">
+        <aside className="adventure-rail">
+          <div className="section-heading">
+            <strong>Sources</strong>
+            <span className="muted">{sourcesQuery.data?.sources.length ?? 0}</span>
+          </div>
+          {(sourcesQuery.data?.sources.length ?? 0) === 0 ? <EmptyText text="Import a markdown adventure source to begin." /> : null}
+          <div className="entity-list">
+            {(sourcesQuery.data?.sources ?? []).map((source) => (
+              <button key={source.id} className={source.id === selectedSource?.id ? "entity selected" : "entity"} onClick={() => setSelectedSourceId(source.id)}>
+                <span>{source.title}</span>
+                <small>{new Date(source.created_at).toLocaleString()} · {source.id.slice(0, 8)}</small>
+                <StatusBadge label={source.lifecycle_status} tone={source.lifecycle_status === "established" ? "ok" : source.lifecycle_status === "quarantined" ? "danger" : ""} />
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        <section className="adventure-sections">
+          {selectedSource ? (
+            <>
+              <div className="adventure-source-editor">
+                <label>
+                  <span>Source title</span>
+                  <input value={sourceTitle} onChange={(event) => setSourceTitle(event.target.value)} />
+                </label>
+                <div className="token-actions">
+                  <button onClick={() => patchSource.mutate({ title: sourceTitle })} disabled={!sourceTitle.trim() || patchSource.isPending}>Rename</button>
+                  <button onClick={() => patchSource.mutate({ lifecycle_status: "established" })} disabled={patchSource.isPending}>
+                    Establish
+                  </button>
+                  <button onClick={() => patchSource.mutate({ lifecycle_status: "quarantined" })} disabled={patchSource.isPending}>
+                    Quarantine
+                  </button>
+                  <button
+                    className="danger-button"
+                    onClick={() => {
+                      if (window.confirm(`Delete adventure source "${selectedSource.title}" imported ${new Date(selectedSource.created_at).toLocaleString()}? This purges stored text.`)) {
+                        deleteSource.mutate();
+                      }
+                    }}
+                    disabled={deleteSource.isPending}
+                  >
+                    <Trash2 size={14} /> Delete
+                  </button>
+                </div>
+              </div>
+              <label>
+                <span>Search this source</span>
+                <input value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Names, places, clues..." />
+              </label>
+              <div className="adventure-section-list">
+                {listItems.map((item) => {
+                  const id = "section_id" in item ? item.section_id : item.id;
+                  const flags = item.extraction_flags ?? [];
+                  return (
+                    <button key={id} className={id === selectedSectionId ? "entity selected" : "entity"} onClick={() => setSelectedSectionId(id)}>
+                      <span style={{ paddingLeft: `${("depth" in item ? item.depth : 1) * 8}px` }}>{item.heading}</span>
+                      <small>{item.heading_path.join(" > ")}</small>
+                      <span className="badge-row">
+                        <StatusBadge label={item.review_status} tone={item.review_status === "quarantined" ? "danger" : item.review_status === "reviewed" ? "ok" : ""} />
+                        <StatusBadge label={item.block_type} />
+                        {flags.slice(0, 2).map((flag) => <StatusBadge key={flag} label={flag} tone="warn" />)}
+                      </span>
+                      {"excerpt" in item ? <small>{item.excerpt}</small> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <EmptyText text="No adventure source selected." />
+          )}
+        </section>
+
+        <section className="adventure-preview">
+          {sectionQuery.data ? (
+            <>
+              <div className="section-heading">
+                <strong>{sectionQuery.data.heading}</strong>
+                <StatusBadge label={sectionQuery.data.corpus_eligible ? "corpus-searchable" : "browse-only"} tone={sectionQuery.data.corpus_eligible ? "ok" : "warn"} />
+              </div>
+              {sectionQuery.data.blocking_flags.length > 0 ? (
+                <div className="warning-card">
+                  <AlertTriangle size={15} />
+                  <span>Browse-only in this slice. Review does not make this section corpus-searchable.</span>
+                </div>
+              ) : null}
+              <div className="token-actions">
+                <button onClick={() => patchSection.mutate({ review_status: "reviewed" })} disabled={patchSection.isPending}>Mark reviewed</button>
+                <button onClick={() => patchSection.mutate({ review_status: "quarantined" })} disabled={patchSection.isPending}>Quarantine section</button>
+              </div>
+              <SafeMarkdownRenderer body={sectionQuery.data.preview_body} />
+            </>
+          ) : (
+            <EmptyText text="Select a section to inspect sanitized markdown." />
+          )}
+        </section>
+      </div>
+    </div>
+  );
 }
 
 export function PartyTrackerWidget(props: SharedWidgetProps) {

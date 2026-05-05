@@ -1,5 +1,14 @@
 import type {
   ApiErrorEnvelope,
+  AdventureSectionBlockType,
+  AdventureSectionDetail,
+  AdventureSectionReviewStatus,
+  AdventureSectionSearchResponse,
+  AdventureSectionSummary,
+  AdventureSource,
+  AdventureSourceDetail,
+  AdventureSourceLifecycle,
+  AdventureSourcesResponse,
   Asset,
   AssetBatchUploadResponse,
   AssetKind,
@@ -168,6 +177,50 @@ export const api = {
     if (payload.asset_id) body.append("asset_id", payload.asset_id);
     return request<Note>(`/api/campaigns/${campaignId}/notes/import-upload`, { method: "POST", body });
   },
+  adventureSources: (campaignId: string) => request<AdventureSourcesResponse>(`/api/campaigns/${campaignId}/adventure-sources`),
+  importAdventureSourceUpload: (
+    campaignId: string,
+    payload: { file: File; title?: string; license_name?: string; license_url?: string; attribution_text?: string }
+  ) => {
+    const body = new FormData();
+    body.append("file", payload.file);
+    if (payload.title) body.append("title", payload.title);
+    if (payload.license_name) body.append("license_name", payload.license_name);
+    if (payload.license_url) body.append("license_url", payload.license_url);
+    if (payload.attribution_text) body.append("attribution_text", payload.attribution_text);
+    return request<AdventureSourceDetail>(`/api/campaigns/${campaignId}/adventure-sources/import-upload`, { method: "POST", body });
+  },
+  adventureSource: (campaignId: string, sourceId: string) =>
+    request<AdventureSourceDetail>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}`),
+  patchAdventureSource: (
+    campaignId: string,
+    sourceId: string,
+    payload: Partial<Pick<AdventureSource, "title" | "license_name" | "license_url" | "attribution_text">> & {
+      lifecycle_status?: AdventureSourceLifecycle;
+      audit_reason?: string | null;
+    }
+  ) =>
+    request<AdventureSource>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
+  deleteAdventureSource: (campaignId: string, sourceId: string) =>
+    request<void>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}`, { method: "DELETE" }),
+  searchAdventureSections: (campaignId: string, sourceId: string, query: string) =>
+    request<AdventureSectionSearchResponse>(
+      `/api/campaigns/${campaignId}/adventure-sources/${sourceId}/sections/search?q=${encodeURIComponent(query)}`
+    ),
+  adventureSection: (campaignId: string, sectionId: string) =>
+    request<AdventureSectionDetail>(`/api/campaigns/${campaignId}/adventure-sections/${sectionId}`),
+  patchAdventureSection: (
+    campaignId: string,
+    sectionId: string,
+    payload: { review_status?: AdventureSectionReviewStatus; block_type?: AdventureSectionBlockType; audit_reason?: string | null }
+  ) =>
+    request<AdventureSectionSummary>(`/api/campaigns/${campaignId}/adventure-sections/${sectionId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
   publicSnippets: (campaignId: string) => request<PublicSnippetsResponse>(`/api/campaigns/${campaignId}/public-snippets`),
   createPublicSnippet: (
     campaignId: string,

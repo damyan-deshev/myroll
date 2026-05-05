@@ -901,8 +901,14 @@ def _source_classes(source_refs: list[dict[str, object]]) -> list[str]:
     return sorted(classes)
 
 
+def _assert_no_adventure_refs(source_refs: list[dict[str, object]]) -> None:
+    if any(ref.get("lane") == "adventure_source" or ref.get("claimRole") == "adventure_as_written" for ref in source_refs):
+        raise api_error(400, "adventure_source_not_allowed_in_provider_context", "Adventure-as-written sources cannot enter provider context packages in this slice")
+
+
 def _context_out(package: LlmContextPackage) -> ContextPackageOut:
     source_refs = _json_load(package.source_refs_json, [])
+    _assert_no_adventure_refs(source_refs)
     return ContextPackageOut(
         id=package.id,
         campaign_id=package.campaign_id,
@@ -2247,6 +2253,7 @@ def _create_context_package(db: Session, *, campaign_id: str, payload: ContextPr
         excluded_source_refs=excluded_keys,
     )
     source_refs = list(bundle["source_refs"])  # type: ignore[arg-type]
+    _assert_no_adventure_refs(source_refs)
     warnings.extend(list(bundle.get("warnings", [])))  # type: ignore[arg-type]
     context_options["corpusBundle"] = bundle["corpusBundle"]
     if payload.task_kind == "session.player_safe_recap" and not any(not ref.get("isSyntheticScopeRef") for ref in source_refs):
@@ -2317,6 +2324,7 @@ def _assert_context_fresh(db: Session, package: LlmContextPackage) -> None:
         excluded_source_refs=excluded_keys,
     )
     refs = list(bundle["source_refs"])  # type: ignore[arg-type]
+    _assert_no_adventure_refs(refs)
     rebuilt_context_options = {
         "includeUnshownPublicSnippets": bool(context_options.get("includeUnshownPublicSnippets")),
         "excludedSourceRefs": sorted(excluded_keys),
@@ -4470,6 +4478,8 @@ def create_alias(campaign_id: UUID, payload: EntityAliasIn, db: DbSession) -> En
 @router.post("/api/campaigns/{campaign_id}/scribe/recall", response_model=RecallOut)
 def recall(campaign_id: UUID, payload: RecallIn, db: DbSession) -> RecallOut:
     campaign_id_str = str(campaign_id)
+    if payload.mode == "adventure":
+        raise api_error(400, "adventure_recall_workspace_only", "Adventure-as-written search is available only through the GM Adventure workspace")
     if db.in_transaction():
         db.rollback()
     try:

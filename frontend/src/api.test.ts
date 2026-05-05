@@ -372,6 +372,72 @@ describe("api client", () => {
     );
   });
 
+  it("calls adventure source endpoints", async () => {
+    const fetchMock = vi.fn(() =>
+      mockResponse({
+        source: {
+          id: "source-id",
+          campaign_id: "campaign-id",
+          title: "Lantern Vale",
+          original_filename: "lantern.md",
+          lifecycle_status: "imported",
+          import_revision: 1,
+          decoded_char_count: 120,
+          section_count: 1,
+          extraction_flags: [],
+          license_name: null,
+          license_url: null,
+          attribution_text: null,
+          established_at: null,
+          quarantined_at: null,
+          created_at: "2026-05-05T00:00:00Z",
+          updated_at: "2026-05-05T00:00:00Z"
+        },
+        sections: [],
+        updated_at: "2026-05-05T00:00:00Z"
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api.adventureSources("campaign-id");
+    await api.importAdventureSourceUpload("campaign-id", { file: new File(["# Hook"], "hook.md", { type: "text/markdown" }), title: "Hook" });
+    await api.adventureSource("campaign-id", "source-id");
+    await api.patchAdventureSource("campaign-id", "source-id", { lifecycle_status: "established" });
+    await api.searchAdventureSections("campaign-id", "source-id", "Бял-камък");
+    await api.adventureSection("campaign-id", "section-id");
+    await api.patchAdventureSection("campaign-id", "section-id", { review_status: "reviewed" });
+    await api.deleteAdventureSource("campaign-id", "source-id");
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/campaigns/campaign-id/adventure-sources", expect.any(Object));
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/campaigns/campaign-id/adventure-sources/import-upload",
+      expect.objectContaining({ method: "POST", body: expect.any(FormData), headers: undefined })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/campaigns/campaign-id/adventure-sources/source-id", expect.any(Object));
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      4,
+      "/api/campaigns/campaign-id/adventure-sources/source-id",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ lifecycle_status: "established" }) })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      5,
+      "/api/campaigns/campaign-id/adventure-sources/source-id/sections/search?q=%D0%91%D1%8F%D0%BB-%D0%BA%D0%B0%D0%BC%D1%8A%D0%BA",
+      expect.any(Object)
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(6, "/api/campaigns/campaign-id/adventure-sections/section-id", expect.any(Object));
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      7,
+      "/api/campaigns/campaign-id/adventure-sections/section-id",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ review_status: "reviewed" }) })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      8,
+      "/api/campaigns/campaign-id/adventure-sources/source-id",
+      expect.objectContaining({ method: "DELETE" })
+    );
+  });
+
   it("calls scene context endpoints", async () => {
     const fetchMock = vi.fn(() =>
       mockResponse({

@@ -591,6 +591,100 @@ class PublicSnippet(Base):
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class AdventureSource(Base):
+    __tablename__ = "adventure_sources"
+    __table_args__ = (
+        CheckConstraint(
+            "lifecycle_status in ('imported', 'established', 'quarantined', 'failed')",
+            name="ck_adventure_sources_lifecycle_status",
+        ),
+        CheckConstraint("import_revision >= 1", name="ck_adventure_sources_import_revision"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(nullable=False)
+    original_filename: Mapped[str | None] = mapped_column()
+    lifecycle_status: Mapped[str] = mapped_column(default="imported", nullable=False, index=True)
+    import_revision: Mapped[int] = mapped_column(default=1, nullable=False)
+    source_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    decoded_char_count: Mapped[int] = mapped_column(default=0, nullable=False)
+    section_count: Mapped[int] = mapped_column(default=0, nullable=False)
+    extraction_flags_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    license_name: Mapped[str | None] = mapped_column()
+    license_url: Mapped[str | None] = mapped_column()
+    attribution_text: Mapped[str | None] = mapped_column(Text)
+    established_at: Mapped[str | None] = mapped_column()
+    established_by: Mapped[str | None] = mapped_column()
+    quarantined_at: Mapped[str | None] = mapped_column()
+    quarantined_by: Mapped[str | None] = mapped_column()
+    audit_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class AdventureSourceSection(Base):
+    __tablename__ = "adventure_source_sections"
+    __table_args__ = (
+        CheckConstraint(
+            "review_status in ('unreviewed', 'reviewed', 'quarantined')",
+            name="ck_adventure_source_sections_review_status",
+        ),
+        CheckConstraint(
+            "block_type in ('front_matter', 'adventure_section', 'appendix_reference', 'back_matter', 'unknown')",
+            name="ck_adventure_source_sections_block_type",
+        ),
+        CheckConstraint("import_revision >= 1", name="ck_adventure_source_sections_import_revision"),
+        CheckConstraint("order_index >= 0", name="ck_adventure_source_sections_order_index"),
+        CheckConstraint("depth >= 0 AND depth <= 6", name="ck_adventure_source_sections_depth"),
+        UniqueConstraint("source_id", "import_revision", "section_key", name="uq_adventure_source_sections_key"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_section_id: Mapped[str | None] = mapped_column(index=True)
+    import_revision: Mapped[int] = mapped_column(default=1, nullable=False)
+    section_key: Mapped[str] = mapped_column(nullable=False)
+    order_index: Mapped[int] = mapped_column(nullable=False, index=True)
+    depth: Mapped[int] = mapped_column(nullable=False)
+    heading: Mapped[str] = mapped_column(nullable=False)
+    heading_path_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    body: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    body_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    start_line: Mapped[int | None] = mapped_column()
+    end_line: Mapped[int | None] = mapped_column()
+    block_type: Mapped[str] = mapped_column(default="adventure_section", nullable=False)
+    review_status: Mapped[str] = mapped_column(default="unreviewed", nullable=False, index=True)
+    extraction_flags_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    reviewed_at: Mapped[str | None] = mapped_column()
+    reviewed_by: Mapped[str | None] = mapped_column()
+    quarantined_at: Mapped[str | None] = mapped_column()
+    quarantined_by: Mapped[str | None] = mapped_column()
+    audit_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class AdventureSourceDeletionTombstone(Base):
+    __tablename__ = "adventure_source_deletion_tombstones"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    deletion_correlation_id: Mapped[str] = mapped_column(nullable=False)
+    deleted_by: Mapped[str | None] = mapped_column()
+    deleted_at: Mapped[str] = mapped_column(nullable=False)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+
+
 class SessionOrderCounter(Base):
     __tablename__ = "session_order_counters"
 
@@ -872,7 +966,7 @@ class ScribeCorpusCard(Base):
             name="ck_scribe_corpus_cards_card_variant",
         ),
         CheckConstraint(
-            "lane in ('canon', 'reviewed', 'played_evidence', 'gm_note', 'planning', 'public', 'debug_history')",
+            "lane in ('canon', 'reviewed', 'played_evidence', 'gm_note', 'planning', 'public', 'debug_history', 'adventure_source')",
             name="ck_scribe_corpus_cards_lane",
         ),
         CheckConstraint(
@@ -884,7 +978,7 @@ class ScribeCorpusCard(Base):
             name="ck_scribe_corpus_cards_review_status",
         ),
         CheckConstraint(
-            "claim_role in ('canon_claim', 'reviewed_summary', 'source_evidence', 'planning_intent', 'public_artifact', 'entity_shell', 'debug_metadata')",
+            "claim_role in ('canon_claim', 'reviewed_summary', 'source_evidence', 'planning_intent', 'public_artifact', 'entity_shell', 'debug_metadata', 'adventure_as_written')",
             name="ck_scribe_corpus_cards_claim_role",
         ),
         UniqueConstraint(

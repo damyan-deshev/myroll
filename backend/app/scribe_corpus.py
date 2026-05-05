@@ -13,6 +13,8 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from backend.app.db.models import (
+    AdventureSource,
+    AdventureSourceSection,
     Campaign,
     CampaignMemoryEntry,
     Session as CampaignSession,
@@ -30,10 +32,11 @@ from backend.app.db.models import (
     SessionTranscriptEvent,
     Note,
 )
+from backend.app.adventure_import import MAX_ADVENTURE_CORPUS_BODY_CHARS, section_has_blocking_flags
 from backend.app.time import utc_now_z
 
 
-RECALL_MODES = {"canon", "canon_plus_reviewed", "played_evidence", "planning", "public_safe", "debug_history"}
+RECALL_MODES = {"canon", "canon_plus_reviewed", "played_evidence", "planning", "public_safe", "debug_history", "adventure"}
 TRACE_VISIBILITIES = {"safe", "gm_private", "none"}
 DEFAULT_LIMIT = 8
 MAX_LIMIT = 25
@@ -406,6 +409,53 @@ def compile_campaign_cards(db: Session, campaign_id: str) -> list[CorpusCardDraf
             )
         )
 
+    adventure_sections = list(
+        db.scalars(
+            select(AdventureSourceSection)
+            .join(AdventureSource, AdventureSource.id == AdventureSourceSection.source_id)
+            .where(
+                AdventureSourceSection.campaign_id == campaign_id,
+                AdventureSource.lifecycle_status == "established",
+                AdventureSourceSection.review_status == "reviewed",
+            )
+            .order_by(AdventureSourceSection.source_id, AdventureSourceSection.order_index)
+        )
+    )
+    for section in adventure_sections:
+        if len(section.body) > MAX_ADVENTURE_CORPUS_BODY_CHARS or section_has_blocking_flags(section.extraction_flags_json):
+            continue
+        heading_path = _json_load(section.heading_path_json, [])
+        source = db.get(AdventureSource, section.source_id)
+        if source is None or source.lifecycle_status != "established":
+            continue
+        title = " > ".join(str(item) for item in heading_path) if isinstance(heading_path, list) and heading_path else section.heading
+        searchable = f"{source.title}\n{title}\n{section.body}"
+        cards.append(
+            CorpusCardDraft(
+                source_kind="adventure_source_section",
+                source_id=section.id,
+                source_revision=f"{section.import_revision}:{section.updated_at}",
+                card_variant="default",
+                lane="adventure_source",
+                visibility="gm_private",
+                review_status="reviewed",
+                source_status="established_reviewed",
+                claim_role="adventure_as_written",
+                title=title,
+                excerpt=_clip(section.body),
+                searchable_text=searchable,
+                provenance={
+                    "evidenceRefKind": "adventure_source_section",
+                    "evidenceRefId": section.id,
+                    "adventureSourceId": section.source_id,
+                    "importRevision": section.import_revision,
+                    "headingPath": heading_path if isinstance(heading_path, list) else [],
+                    "adventureAsWritten": True,
+                    "notCampaignTruth": True,
+                },
+            )
+        )
+
     return cards
 
 
@@ -535,9 +585,13 @@ def _load_alias_expansions(db: Session, campaign_id: str, query: str) -> tuple[l
 
 def _eligible_cards(cards: list[ScribeCorpusCard], mode: str) -> list[ScribeCorpusCard]:
     if mode == "debug_history":
-        return cards
+        return [card for card in cards if card.lane != "adventure_source"]
     eligible: list[ScribeCorpusCard] = []
     for card in cards:
+        if card.lane == "adventure_source":
+            if mode == "adventure" and card.claim_role == "adventure_as_written" and card.source_status == "established_reviewed":
+                eligible.append(card)
+            continue
         if mode == "canon":
             if card.lane == "canon":
                 eligible.append(card)
@@ -573,6 +627,8 @@ def _source_authority(card: ScribeCorpusCard, mode: str) -> int:
         return 50
     if card.claim_role == "planning_intent":
         return 30
+    if card.claim_role == "adventure_as_written":
+        return 35
     return 5
 
 
@@ -692,6 +748,12 @@ def _policy(mode: str) -> dict[str, object]:
         return {"includedLanes": ["canon", "reviewed", "planning:active"], "excludedLanes": ["debug_history"]}
     if mode == "public_safe":
         return {"includedVisibility": ["public_safe", "player_display"], "excludedVisibility": ["gm_private"]}
+    if mode == "adventure":
+        return {
+            "includedLanes": ["adventure_source"],
+            "excludedLanes": ["canon", "reviewed", "played_evidence", "gm_note", "planning", "public", "debug_history"],
+            "description": "GM-private adventure-as-written search only. Not campaign truth.",
+        }
     return {"includedLanes": ["all"], "trace": "gm_private_debug_history"}
 
 
@@ -963,6 +1025,8 @@ def _excluded_counts(cards: list[ScribeCorpusCard], included_refs: list[dict[str
     included_card_ids = {str(ref.get("cardId")) for ref in included_refs if ref.get("cardId")}
     counts: dict[str, int] = {}
     for card in cards:
+        if card.lane == "adventure_source":
+            continue
         if card.id in included_card_ids:
             continue
         key = card.visibility if public_safe else card.lane
@@ -1126,9 +1190,13 @@ def recall_campaign_corpus(
     limit = min(max(int(limit or DEFAULT_LIMIT), 1), MAX_LIMIT)
     cards = list(db.scalars(select(ScribeCorpusCard).where(ScribeCorpusCard.campaign_id == campaign_id)))
     eligible_cards = _eligible_cards(cards, mode)
+    if mode == "adventure":
+        eligible_cards = _adventure_available_cards(db, eligible_cards)
     excluded_counts: dict[str, int] = {}
     eligible_ids = {card.id for card in eligible_cards}
     for card in cards:
+        if mode != "adventure" and card.lane == "adventure_source":
+            continue
         if card.id not in eligible_ids:
             key = card.lane if mode != "public_safe" else card.visibility
             excluded_counts[key] = excluded_counts.get(key, 0) + 1
@@ -1232,3 +1300,24 @@ def recall_campaign_corpus(
             for hit in returned_hits
         ],
     }
+
+
+def _adventure_available_cards(db: Session, cards: list[ScribeCorpusCard]) -> list[ScribeCorpusCard]:
+    if not cards:
+        return []
+    section_ids = [card.source_id for card in cards if card.source_kind == "adventure_source_section"]
+    if not section_ids:
+        return []
+    available = {
+        section_id
+        for (section_id,) in db.execute(
+            select(AdventureSourceSection.id)
+            .join(AdventureSource, AdventureSource.id == AdventureSourceSection.source_id)
+            .where(
+                AdventureSourceSection.id.in_(section_ids),
+                AdventureSource.lifecycle_status == "established",
+                AdventureSourceSection.review_status == "reviewed",
+            )
+        )
+    }
+    return [card for card in cards if card.source_id in available]

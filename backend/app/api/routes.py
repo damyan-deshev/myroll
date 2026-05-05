@@ -9,10 +9,10 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from backend.app.api.errors import api_error
@@ -22,6 +22,9 @@ from backend.app.db.engine import assert_database_ok, session_for_settings
 from backend.app.db.meta import get_app_meta, get_schema_version
 from backend.app.db.models import (
     AppRuntime,
+    AdventureSource,
+    AdventureSourceDeletionTombstone,
+    AdventureSourceSection,
     Asset,
     Campaign,
     CampaignMap,
@@ -45,7 +48,25 @@ from backend.app.db.models import (
     SceneMapFogMask,
     SceneMapToken,
     ScenePublicSnippetLink,
+    ScribeCorpusCard,
     WorkspaceWidget,
+)
+from backend.app.adventure_import import (
+    BLOCKING_EXTRACTION_FLAGS,
+    MAX_ADVENTURE_CORPUS_BODY_CHARS,
+    MAX_ADVENTURE_EXCERPT_CHARS,
+    MAX_ADVENTURE_PREVIEW_CHARS,
+    MAX_ADVENTURE_UPLOAD_BYTES,
+    AdventureImportError,
+    decode_adventure_bytes,
+    hash_text,
+    parse_adventure_markdown,
+    safe_audit_reason,
+    safe_display_text,
+    sanitize_adventure_markdown_for_preview,
+    sanitize_adventure_query,
+    section_has_blocking_flags,
+    validate_adventure_suffix,
 )
 from backend.app.db.models import Session as CampaignSession
 from backend.app.db.seed import DEMO_SEED_VERSION, PLAYER_DISPLAY_ID, RUNTIME_ID, SEED_META_KEY
@@ -79,6 +100,7 @@ from backend.app.storage_export import (
     latest_file,
     profile_hint,
 )
+from backend.app.scribe_corpus import rebuild_campaign_corpus
 from backend.app.time import to_utc_z, utc_now, utc_now_z
 from backend.app.workspace_defaults import DEFAULT_WIDGET_IDS, DEFAULT_WORKSPACE_WIDGETS
 
@@ -104,6 +126,9 @@ NOTE_SOURCE_KINDS = {"internal", "imported_markdown"}
 SNIPPET_FORMATS = {"markdown"}
 MARKDOWN_IMPORT_SUFFIXES = {".md", ".markdown", ".txt"}
 MAX_MARKDOWN_IMPORT_BYTES = 2 * 1024 * 1024
+ADVENTURE_SOURCE_LIFECYCLES = {"imported", "established", "quarantined", "failed"}
+ADVENTURE_SECTION_REVIEW_STATUSES = {"unreviewed", "reviewed", "quarantined"}
+ADVENTURE_SECTION_BLOCK_TYPES = {"front_matter", "adventure_section", "appendix_reference", "back_matter", "unknown"}
 HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 FIELD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -947,6 +972,96 @@ class NotesOut(BaseModel):
     updated_at: str
 
 
+class AdventureSourceOut(BaseModel):
+    id: str
+    campaign_id: str
+    title: str
+    original_filename: str | None
+    lifecycle_status: str
+    import_revision: int
+    decoded_char_count: int
+    section_count: int
+    extraction_flags: list[str]
+    license_name: str | None
+    license_url: str | None
+    attribution_text: str | None
+    established_at: str | None
+    quarantined_at: str | None
+    created_at: str
+    updated_at: str
+
+
+class AdventureSourcesOut(BaseModel):
+    sources: list[AdventureSourceOut]
+    updated_at: str
+
+
+class AdventureSectionSummaryOut(BaseModel):
+    id: str
+    campaign_id: str
+    source_id: str
+    parent_section_id: str | None
+    import_revision: int
+    order_index: int
+    depth: int
+    heading: str
+    heading_path: list[str]
+    body_hash: str
+    start_line: int | None
+    end_line: int | None
+    block_type: str
+    review_status: str
+    extraction_flags: list[str]
+    corpus_eligible: bool
+    blocking_flags: list[str]
+    reviewed_at: str | None
+    quarantined_at: str | None
+    created_at: str
+    updated_at: str
+
+
+class AdventureSourceDetailOut(BaseModel):
+    source: AdventureSourceOut
+    sections: list[AdventureSectionSummaryOut]
+    updated_at: str
+
+
+class AdventureSectionDetailOut(AdventureSectionSummaryOut):
+    body: str
+    preview_body: str
+
+
+class AdventureSectionSearchOut(BaseModel):
+    source: AdventureSourceOut
+    results: list[dict[str, object]]
+    updated_at: str
+
+
+class AdventureSourcePatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    lifecycle_status: str | None = Field(default=None, max_length=40)
+    license_name: str | None = Field(default=None, max_length=160)
+    license_url: str | None = Field(default=None, max_length=500)
+    attribution_text: str | None = Field(default=None, max_length=4000)
+    audit_reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("title", "lifecycle_status", "license_name", "license_url", "attribution_text", "audit_reason", mode="before")
+    @classmethod
+    def trim_values(cls, value: object) -> object:
+        return _trim_optional(value)
+
+
+class AdventureSectionPatch(BaseModel):
+    review_status: str | None = Field(default=None, max_length=40)
+    block_type: str | None = Field(default=None, max_length=40)
+    audit_reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("review_status", "block_type", "audit_reason", mode="before")
+    @classmethod
+    def trim_values(cls, value: object) -> object:
+        return _trim_optional(value)
+
+
 class NoteCreate(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     private_body: str = Field(default="", max_length=200_000)
@@ -1194,6 +1309,38 @@ def _require_note(db: Session, note_id: UUID | str) -> Note:
     if note is None:
         raise api_error(404, "note_not_found", "Note not found")
     return note
+
+
+def _request_actor(request: Request | None) -> str:
+    if request is None:
+        return "local_gm"
+    actor = request.headers.get("x-myroll-actor") or request.headers.get("x-myroll-user") or "local_gm"
+    return safe_display_text(actor, fallback="local_gm", limit=80)
+
+
+def _require_gm_request(request: Request) -> str:
+    role = (request.headers.get("x-myroll-role") or request.headers.get("x-myroll-actor-role") or "gm").strip().lower()
+    if role in {"player", "observer", "viewer"}:
+        raise api_error(403, "gm_role_required", "Adventure sources are GM-private")
+    return _request_actor(request)
+
+
+def _require_adventure_source(db: Session, source_id: UUID | str, campaign_id: UUID | str | None = None) -> AdventureSource:
+    source = db.get(AdventureSource, str(source_id))
+    if source is None:
+        raise api_error(404, "adventure_source_not_found", "Adventure source not found")
+    if campaign_id is not None and source.campaign_id != str(campaign_id):
+        raise api_error(404, "adventure_source_not_found", "Adventure source not found")
+    return source
+
+
+def _require_adventure_section(db: Session, section_id: UUID | str, campaign_id: UUID | str | None = None) -> AdventureSourceSection:
+    section = db.get(AdventureSourceSection, str(section_id))
+    if section is None:
+        raise api_error(404, "adventure_section_not_found", "Adventure section not found")
+    if campaign_id is not None and section.campaign_id != str(campaign_id):
+        raise api_error(404, "adventure_section_not_found", "Adventure section not found")
+    return section
 
 
 def _require_public_snippet(db: Session, snippet_id: UUID | str) -> PublicSnippet:
@@ -1501,6 +1648,129 @@ def _note_summary_out(note: Note) -> NoteSummaryOut:
         created_at=note.created_at,
         updated_at=note.updated_at,
     )
+
+
+def _json_load_list(value: str | None) -> list[str]:
+    try:
+        parsed = json.loads(value or "[]")
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(parsed, list):
+        return []
+    return [str(item) for item in parsed]
+
+
+def _adventure_source_out(source: AdventureSource) -> AdventureSourceOut:
+    return AdventureSourceOut(
+        id=source.id,
+        campaign_id=source.campaign_id,
+        title=source.title,
+        original_filename=source.original_filename,
+        lifecycle_status=source.lifecycle_status,
+        import_revision=source.import_revision,
+        decoded_char_count=source.decoded_char_count,
+        section_count=source.section_count,
+        extraction_flags=_json_load_list(source.extraction_flags_json),
+        license_name=source.license_name,
+        license_url=source.license_url,
+        attribution_text=source.attribution_text,
+        established_at=source.established_at,
+        quarantined_at=source.quarantined_at,
+        created_at=source.created_at,
+        updated_at=source.updated_at,
+    )
+
+
+def _adventure_section_flags(section: AdventureSourceSection) -> list[str]:
+    return _json_load_list(section.extraction_flags_json)
+
+
+def _adventure_section_blocking_flags(section: AdventureSourceSection) -> list[str]:
+    return sorted(set(_adventure_section_flags(section)) & BLOCKING_EXTRACTION_FLAGS)
+
+
+def _adventure_section_corpus_eligible(db: Session, section: AdventureSourceSection) -> bool:
+    source = db.get(AdventureSource, section.source_id)
+    return bool(
+        source is not None
+        and source.lifecycle_status == "established"
+        and section.review_status == "reviewed"
+        and not section_has_blocking_flags(section.extraction_flags_json)
+        and len(section.body) <= MAX_ADVENTURE_CORPUS_BODY_CHARS
+    )
+
+
+def _adventure_section_summary_out(db: Session, section: AdventureSourceSection) -> AdventureSectionSummaryOut:
+    return AdventureSectionSummaryOut(
+        id=section.id,
+        campaign_id=section.campaign_id,
+        source_id=section.source_id,
+        parent_section_id=section.parent_section_id,
+        import_revision=section.import_revision,
+        order_index=section.order_index,
+        depth=section.depth,
+        heading=section.heading,
+        heading_path=_json_load_list(section.heading_path_json),
+        body_hash=section.body_hash,
+        start_line=section.start_line,
+        end_line=section.end_line,
+        block_type=section.block_type,
+        review_status=section.review_status,
+        extraction_flags=_adventure_section_flags(section),
+        corpus_eligible=_adventure_section_corpus_eligible(db, section),
+        blocking_flags=_adventure_section_blocking_flags(section),
+        reviewed_at=section.reviewed_at,
+        quarantined_at=section.quarantined_at,
+        created_at=section.created_at,
+        updated_at=section.updated_at,
+    )
+
+
+def _adventure_section_detail_out(db: Session, section: AdventureSourceSection) -> AdventureSectionDetailOut:
+    summary = _adventure_section_summary_out(db, section).model_dump()
+    return AdventureSectionDetailOut(
+        **summary,
+        body=section.body,
+        preview_body=sanitize_adventure_markdown_for_preview(section.body),
+    )
+
+
+def _upsert_adventure_section_fts(db: Session, section: AdventureSourceSection) -> None:
+    db.execute(text("DELETE FROM adventure_source_sections_fts WHERE section_id = :section_id"), {"section_id": section.id})
+    db.execute(
+        text(
+            """
+            INSERT INTO adventure_source_sections_fts(section_id, campaign_id, source_id, title, body)
+            VALUES (:section_id, :campaign_id, :source_id, :title, :body)
+            """
+        ),
+        {
+            "section_id": section.id,
+            "campaign_id": section.campaign_id,
+            "source_id": section.source_id,
+            "title": section.heading,
+            "body": section.body,
+        },
+    )
+
+
+def _delete_adventure_source_fts(db: Session, source_id: str) -> None:
+    db.execute(text("DELETE FROM adventure_source_sections_fts WHERE source_id = :source_id"), {"source_id": source_id})
+
+
+def _delete_adventure_source_cards(db: Session, source_id: str) -> None:
+    card_ids = [
+        row[0]
+        for row in db.execute(
+            select(ScribeCorpusCard.id).where(
+                ScribeCorpusCard.source_kind == "adventure_source_section",
+                ScribeCorpusCard.provenance_json.like(f"%{source_id}%"),
+            )
+        )
+    ]
+    if card_ids:
+        db.execute(text("DELETE FROM scribe_corpus_cards_fts WHERE card_id IN :card_ids").bindparams(bindparam("card_ids", expanding=True)), {"card_ids": card_ids})
+        db.execute(delete(ScribeCorpusCard).where(ScribeCorpusCard.id.in_(card_ids)))
 
 
 def _note_out(note: Note) -> NoteOut:
@@ -4274,6 +4544,328 @@ def import_note_upload(
             source_label=source_label,
         )
     return _note_out(note)
+
+
+def _validate_adventure_lifecycle(value: str) -> str:
+    if value not in ADVENTURE_SOURCE_LIFECYCLES:
+        raise api_error(400, "invalid_adventure_source_lifecycle", "Adventure source lifecycle is invalid")
+    return value
+
+
+def _validate_adventure_section_review_status(value: str) -> str:
+    if value not in ADVENTURE_SECTION_REVIEW_STATUSES:
+        raise api_error(400, "invalid_adventure_section_review_status", "Adventure section review status is invalid")
+    return value
+
+
+def _validate_adventure_block_type(value: str) -> str:
+    if value not in ADVENTURE_SECTION_BLOCK_TYPES:
+        raise api_error(400, "invalid_adventure_section_block_type", "Adventure section block type is invalid")
+    return value
+
+
+@router.get("/api/campaigns/{campaign_id}/adventure-sources", response_model=AdventureSourcesOut)
+def list_adventure_sources(campaign_id: UUID, request: Request, db: DbSession) -> AdventureSourcesOut:
+    _require_gm_request(request)
+    _require_campaign(db, campaign_id)
+    sources = list(
+        db.scalars(
+            select(AdventureSource)
+            .where(AdventureSource.campaign_id == str(campaign_id))
+            .order_by(AdventureSource.created_at.desc(), AdventureSource.id)
+        )
+    )
+    return AdventureSourcesOut(
+        sources=[_adventure_source_out(source) for source in sources],
+        updated_at=max((source.updated_at for source in sources), default=utc_now_z()),
+    )
+
+
+@router.post(
+    "/api/campaigns/{campaign_id}/adventure-sources/import-upload",
+    response_model=AdventureSourceDetailOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def import_adventure_source_upload(
+    campaign_id: UUID,
+    request: Request,
+    db: DbSession,
+    file: UploadFile = File(...),
+    title: str | None = Form(None),
+    license_name: str | None = Form(None),
+    license_url: str | None = Form(None),
+    attribution_text: str | None = Form(None),
+) -> AdventureSourceDetailOut:
+    actor = _require_gm_request(request)
+    filename = file.filename or "adventure.md"
+    try:
+        validate_adventure_suffix(filename)
+        content = file.file.read(MAX_ADVENTURE_UPLOAD_BYTES + 1)
+        body = decode_adventure_bytes(content)
+        source_id = _new_id()
+        parsed = parse_adventure_markdown(body, source_id=source_id, import_revision=1)
+    except AdventureImportError as exc:
+        raise api_error(400 if exc.code != "adventure_upload_too_large" else 413, exc.code, exc.message) from exc
+
+    now = utc_now_z()
+    source_title = safe_display_text(title, fallback=Path(filename).stem, limit=160)
+    sections: list[AdventureSourceSection] = []
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        source = AdventureSource(
+            id=source_id,
+            campaign_id=str(campaign_id),
+            title=source_title,
+            original_filename=safe_display_text(filename, fallback="adventure.md", limit=240),
+            lifecycle_status="imported",
+            import_revision=1,
+            source_hash=parsed.source_hash,
+            decoded_char_count=parsed.decoded_char_count,
+            section_count=len(parsed.sections),
+            extraction_flags_json=json.dumps(parsed.extraction_flags, ensure_ascii=False),
+            license_name=safe_display_text(license_name, fallback="", limit=160) if license_name else None,
+            license_url=safe_display_text(license_url, fallback="", limit=500) if license_url else None,
+            attribution_text=safe_display_text(attribution_text, fallback="", limit=4000) if attribution_text else None,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(source)
+        db.flush()
+        id_by_order: dict[int, str] = {}
+        for parsed_section in parsed.sections:
+            section_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"myroll:adventure-section:{source_id}:{parsed_section.section_key}"))
+            id_by_order[parsed_section.order_index] = section_id
+            section = AdventureSourceSection(
+                id=section_id,
+                campaign_id=str(campaign_id),
+                source_id=source.id,
+                parent_section_id=id_by_order.get(parsed_section.parent_index) if parsed_section.parent_index is not None else None,
+                import_revision=1,
+                section_key=parsed_section.section_key,
+                order_index=parsed_section.order_index,
+                depth=parsed_section.depth,
+                heading=parsed_section.heading,
+                heading_path_json=json.dumps(parsed_section.heading_path, ensure_ascii=False),
+                body=parsed_section.body,
+                body_hash=parsed_section.body_hash,
+                start_line=parsed_section.start_line,
+                end_line=parsed_section.end_line,
+                block_type=parsed_section.block_type,
+                review_status="unreviewed",
+                extraction_flags_json=json.dumps(parsed_section.extraction_flags, ensure_ascii=False),
+                created_at=now,
+                updated_at=now,
+            )
+            db.add(section)
+            sections.append(section)
+        db.flush()
+        for section in sections:
+            _upsert_adventure_section_fts(db, section)
+    return AdventureSourceDetailOut(
+        source=_adventure_source_out(source),
+        sections=[_adventure_section_summary_out(db, section) for section in sections],
+        updated_at=source.updated_at,
+    )
+
+
+@router.get("/api/campaigns/{campaign_id}/adventure-sources/{source_id}", response_model=AdventureSourceDetailOut)
+def get_adventure_source(campaign_id: UUID, source_id: UUID, request: Request, db: DbSession) -> AdventureSourceDetailOut:
+    _require_gm_request(request)
+    _require_campaign(db, campaign_id)
+    source = _require_adventure_source(db, source_id, campaign_id)
+    sections = list(
+        db.scalars(
+            select(AdventureSourceSection)
+            .where(AdventureSourceSection.source_id == source.id)
+            .order_by(AdventureSourceSection.order_index, AdventureSourceSection.id)
+        )
+    )
+    return AdventureSourceDetailOut(
+        source=_adventure_source_out(source),
+        sections=[_adventure_section_summary_out(db, section) for section in sections],
+        updated_at=max([source.updated_at, *(section.updated_at for section in sections)], default=source.updated_at),
+    )
+
+
+@router.patch("/api/campaigns/{campaign_id}/adventure-sources/{source_id}", response_model=AdventureSourceOut)
+def patch_adventure_source(campaign_id: UUID, source_id: UUID, payload: AdventureSourcePatch, request: Request, db: DbSession) -> AdventureSourceOut:
+    actor = _require_gm_request(request)
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        source = _require_adventure_source(db, source_id, campaign_id)
+        data = payload.model_dump(exclude_unset=True)
+        now = utc_now_z()
+        if "title" in data and data["title"] is not None:
+            source.title = safe_display_text(str(data["title"]), fallback=source.title, limit=160)
+        if "license_name" in data:
+            source.license_name = safe_display_text(data.get("license_name"), fallback="", limit=160) if data.get("license_name") else None
+        if "license_url" in data:
+            source.license_url = safe_display_text(data.get("license_url"), fallback="", limit=500) if data.get("license_url") else None
+        if "attribution_text" in data:
+            source.attribution_text = safe_display_text(data.get("attribution_text"), fallback="", limit=4000) if data.get("attribution_text") else None
+        lifecycle_changed = False
+        if "lifecycle_status" in data and data["lifecycle_status"] is not None:
+            lifecycle_status = _validate_adventure_lifecycle(str(data["lifecycle_status"]))
+            if source.lifecycle_status == "failed" and lifecycle_status == "established":
+                raise api_error(400, "invalid_adventure_lifecycle_transition", "Failed adventure sources cannot be established")
+            if lifecycle_status == "established":
+                reviewed_count = db.scalar(
+                    select(func.count()).select_from(AdventureSourceSection).where(
+                        AdventureSourceSection.source_id == source.id,
+                        AdventureSourceSection.review_status == "reviewed",
+                    )
+                )
+                if not reviewed_count:
+                    raise api_error(400, "no_reviewed_adventure_sections", "Establishing an adventure source requires at least one reviewed section")
+                source.established_at = now
+                source.established_by = actor
+            elif lifecycle_status == "quarantined":
+                source.quarantined_at = now
+                source.quarantined_by = actor
+            source.lifecycle_status = lifecycle_status
+            source.audit_reason = safe_audit_reason(data.get("audit_reason"))
+            lifecycle_changed = True
+        source.updated_at = now
+        if lifecycle_changed:
+            db.flush()
+            rebuild_campaign_corpus(db, source.campaign_id)
+    return _adventure_source_out(source)
+
+
+@router.delete("/api/campaigns/{campaign_id}/adventure-sources/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request, db: DbSession) -> Response:
+    actor = _require_gm_request(request)
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        source = _require_adventure_source(db, source_id, campaign_id)
+        campaign_id = source.campaign_id
+        now = utc_now_z()
+        _delete_adventure_source_fts(db, source.id)
+        db.delete(source)
+        db.flush()
+        db.add(
+            AdventureSourceDeletionTombstone(
+                id=_new_id(),
+                campaign_id=campaign_id,
+                deletion_correlation_id=_new_id(),
+                deleted_by=actor,
+                deleted_at=now,
+                created_at=now,
+            )
+        )
+        rebuild_campaign_corpus(db, campaign_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _adventure_search_terms(query: str) -> list[str]:
+    return re.findall(r"[\w'’.-]+", query, flags=re.UNICODE)[:12]
+
+
+def _adventure_fts_query(terms: list[str]) -> str:
+    return " OR ".join(f'"{term.replace(chr(34), chr(34) + chr(34))}"' for term in terms if term.strip())
+
+
+def _adventure_excerpt(body: str, terms: list[str]) -> str:
+    lowered = body.casefold()
+    offsets = [lowered.find(term.casefold()) for term in terms if term and lowered.find(term.casefold()) >= 0]
+    start = max(min(offsets) - 120, 0) if offsets else 0
+    excerpt = body[start : start + MAX_ADVENTURE_EXCERPT_CHARS].strip()
+    return sanitize_adventure_markdown_for_preview(excerpt)
+
+
+@router.get("/api/campaigns/{campaign_id}/adventure-sources/{source_id}/sections/search", response_model=AdventureSectionSearchOut)
+def search_adventure_source_sections(
+    campaign_id: UUID,
+    source_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    q: str = "",
+    limit: int = 20,
+) -> AdventureSectionSearchOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    source = _require_adventure_source(db, source_id, campaign_id)
+    query = sanitize_adventure_query(q)
+    terms = _adventure_search_terms(query)
+    limit = max(1, min(int(limit or 20), 50))
+    results: list[dict[str, object]] = []
+    if terms:
+        fts_query = _adventure_fts_query(terms)
+        rows = db.execute(
+            text(
+                """
+                SELECT s.*
+                FROM adventure_source_sections_fts
+                JOIN adventure_source_sections AS s ON s.id = adventure_source_sections_fts.section_id
+                JOIN adventure_sources AS a ON a.id = s.source_id
+                WHERE adventure_source_sections_fts MATCH :fts_query
+                  AND s.campaign_id = :campaign_id
+                  AND s.source_id = :source_id
+                  AND a.lifecycle_status != 'failed'
+                ORDER BY s.order_index
+                LIMIT :limit
+                """
+            ),
+            {"fts_query": fts_query, "campaign_id": source.campaign_id, "source_id": source.id, "limit": limit},
+        ).mappings()
+        for row in rows:
+            section = db.get(AdventureSourceSection, str(row["id"]))
+            if section is None:
+                continue
+            results.append(
+                {
+                    "section_id": section.id,
+                    "source_id": section.source_id,
+                    "heading": section.heading,
+                    "heading_path": _json_load_list(section.heading_path_json),
+                    "review_status": section.review_status,
+                    "block_type": section.block_type,
+                    "extraction_flags": _adventure_section_flags(section),
+                    "excerpt": _adventure_excerpt(section.body, terms),
+                }
+            )
+    return AdventureSectionSearchOut(source=_adventure_source_out(source), results=results, updated_at=utc_now_z())
+
+
+@router.get("/api/campaigns/{campaign_id}/adventure-sections/{section_id}", response_model=AdventureSectionDetailOut)
+def get_adventure_section(campaign_id: UUID, section_id: UUID, request: Request, response: Response, db: DbSession) -> AdventureSectionDetailOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    section = _require_adventure_section(db, section_id, campaign_id)
+    return _adventure_section_detail_out(db, section)
+
+
+@router.patch("/api/campaigns/{campaign_id}/adventure-sections/{section_id}", response_model=AdventureSectionSummaryOut)
+def patch_adventure_section(campaign_id: UUID, section_id: UUID, payload: AdventureSectionPatch, request: Request, db: DbSession) -> AdventureSectionSummaryOut:
+    actor = _require_gm_request(request)
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        section = _require_adventure_section(db, section_id, campaign_id)
+        data = payload.model_dump(exclude_unset=True)
+        now = utc_now_z()
+        if "block_type" in data and data["block_type"] is not None:
+            section.block_type = _validate_adventure_block_type(str(data["block_type"]))
+        review_changed = False
+        if "review_status" in data and data["review_status"] is not None:
+            review_status = _validate_adventure_section_review_status(str(data["review_status"]))
+            section.review_status = review_status
+            section.audit_reason = safe_audit_reason(data.get("audit_reason"))
+            if review_status == "reviewed":
+                section.reviewed_at = now
+                section.reviewed_by = actor
+            elif review_status == "quarantined":
+                section.quarantined_at = now
+                section.quarantined_by = actor
+            review_changed = True
+        section.updated_at = now
+        _upsert_adventure_section_fts(db, section)
+        if review_changed:
+            db.flush()
+            rebuild_campaign_corpus(db, section.campaign_id)
+    return _adventure_section_summary_out(db, section)
 
 
 @router.get("/api/campaigns/{campaign_id}/public-snippets", response_model=PublicSnippetsOut)
