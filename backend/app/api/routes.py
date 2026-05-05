@@ -1146,8 +1146,10 @@ class PublicSnippetPatch(BaseModel):
     title: str | None = Field(default=None, max_length=160)
     body: str | None = Field(default=None, min_length=1, max_length=8000)
     format: str | None = None
+    warning_content_hash: str | None = Field(default=None, max_length=128)
+    warning_ack_content_hash: str | None = Field(default=None, max_length=128)
 
-    @field_validator("title", "body", "format", mode="before")
+    @field_validator("title", "body", "format", "warning_content_hash", "warning_ack_content_hash", mode="before")
     @classmethod
     def trim_fields(cls, value: object) -> object:
         return _trim_optional(value)
@@ -1578,18 +1580,38 @@ def _validate_public_snippet_provenance(
             raise api_error(400, "source_llm_run_campaign_mismatch", "Source run does not belong to campaign")
         if not run.task_kind.startswith("session.player_safe_recap") or run.status != "succeeded":
             raise api_error(400, "source_llm_run_invalid", "Source run is not a successful player-safe recap run")
-        warnings, content_hash = scan_public_safety_text(
+        safety_warnings = _validate_public_snippet_text_safety(
+            db,
+            campaign_id=campaign_id,
             title=payload.title,
-            body_markdown=payload.body,
-            private_terms=private_reference_terms(db, campaign_id),
+            body=payload.body,
+            warning_content_hash=payload.warning_content_hash,
+            warning_ack_content_hash=payload.warning_ack_content_hash,
         )
-        if payload.warning_content_hash != content_hash:
-            raise api_error(409, "public_safety_scan_stale", "Public-safety warning scan must match the submitted text")
-        if warning_ack_required(warnings) and payload.warning_ack_content_hash != content_hash:
-            raise api_error(409, "public_safety_ack_required", "Public-safety warnings must be acknowledged for this exact text")
-        return creation_source, source_run_id, payload.source_draft_hash, warnings_for_storage(warnings)
+        return creation_source, source_run_id, payload.source_draft_hash, safety_warnings
 
     return "manual", None, None, []
+
+
+def _validate_public_snippet_text_safety(
+    db: Session,
+    *,
+    campaign_id: str,
+    title: str | None,
+    body: str,
+    warning_content_hash: str | None,
+    warning_ack_content_hash: str | None,
+) -> list[dict[str, str]]:
+    warnings, content_hash = scan_public_safety_text(
+        title=title,
+        body_markdown=body,
+        private_terms=private_reference_terms(db, campaign_id),
+    )
+    if warning_content_hash != content_hash:
+        raise api_error(409, "public_safety_scan_stale", "Public-safety warning scan must match the submitted text")
+    if warning_ack_required(warnings) and warning_ack_content_hash != content_hash:
+        raise api_error(409, "public_safety_ack_required", "Public-safety warnings must be acknowledged for this exact text")
+    return warnings_for_storage(warnings)
 
 
 def _note_source_if_missing(db: Session, campaign_id: str, *, kind: str, name: str, now: str) -> NoteSource:
@@ -4978,6 +5000,19 @@ def patch_public_snippet(snippet_id: UUID, payload: PublicSnippetPatch, db: DbSe
     with db.begin():
         snippet = _require_public_snippet(db, snippet_id)
         data = payload.model_dump(exclude_unset=True)
+        text_changed = "title" in data or ("body" in data and data["body"] is not None)
+        next_title = data["title"] if "title" in data else snippet.title
+        next_body = str(data["body"]) if "body" in data and data["body"] is not None else snippet.body
+        if text_changed and snippet.creation_source == "llm_scribe":
+            safety_warnings = _validate_public_snippet_text_safety(
+                db,
+                campaign_id=snippet.campaign_id,
+                title=next_title,
+                body=next_body,
+                warning_content_hash=data.get("warning_content_hash"),
+                warning_ack_content_hash=data.get("warning_ack_content_hash"),
+            )
+            snippet.safety_warnings_json = json.dumps(safety_warnings, ensure_ascii=False, sort_keys=True)
         if "title" in data:
             snippet.title = data["title"] if data["title"] is None else str(data["title"])
         if "body" in data and data["body"] is not None:

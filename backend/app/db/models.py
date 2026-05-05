@@ -767,6 +767,8 @@ class AdventureSpineGenerationConfirmation(Base):
     )
     provider_profile_hash: Mapped[str] = mapped_column(nullable=False)
     provider_locality: Mapped[str] = mapped_column(nullable=False)
+    selected_section_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    input_hashes_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     confirmed_by: Mapped[str | None] = mapped_column()
     confirmed_at: Mapped[str] = mapped_column(nullable=False)
     created_at: Mapped[str] = mapped_column(nullable=False)

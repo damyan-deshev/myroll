@@ -1247,7 +1247,7 @@ describe("GM shell widgets", () => {
     expect(screen.getByText("The gate establishes a gorgon clue.")).toBeInTheDocument();
     expect(screen.getByText("not campaign canon")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Generate eligible summaries"));
-    await waitFor(() => expect(window.confirm).toHaveBeenCalledWith("This will send selected adventure section text to provider Fixture provider. Continue?"));
+    await waitFor(() => expect(window.confirm).toHaveBeenCalledWith("This will send selected adventure section text to provider Fixture provider at provider.example. Continue?"));
     await waitFor(() => expect(postBodies).toHaveLength(1));
     expect(postBodies[0]).toMatchObject({ provider_profile_id: "provider-id", confirm_provider_send: true });
   });

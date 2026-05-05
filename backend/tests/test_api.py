@@ -223,7 +223,7 @@ def test_health_reports_db_ok_and_z_timestamp(seeded_settings):
     body = response.json()
     assert body["status"] == "ok"
     assert body["db"] == "ok"
-    assert body["schema_version"] == "20260505_0021"
+    assert body["schema_version"] == "20260505_0022"
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
     assert body["time"].endswith("Z")
@@ -260,7 +260,7 @@ def test_meta_reports_seed_and_schema(seeded_settings):
     body = response.json()
     assert body["app"] == "myroll"
     assert body["version"] == "dev"
-    assert body["schema_version"] == "20260505_0021"
+    assert body["schema_version"] == "20260505_0022"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
@@ -288,7 +288,7 @@ def test_storage_status_reports_shortened_paths_and_artifacts(seeded_settings):
     assert body["latest_backup"]["created_at"].endswith("Z")
     assert body["latest_export"]["archive_name"].endswith(".export.tar.gz")
     assert body["latest_export"]["download_url"].startswith("/api/storage/exports/")
-    assert body["schema_version"] == "20260505_0021"
+    assert body["schema_version"] == "20260505_0022"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["private_demo_name_map_active"] is False
 
@@ -1597,6 +1597,20 @@ def test_adventure_import_is_gm_private_browse_only_until_review_and_establish(m
         assert connection.execute(select(AdventureSource)).first() is None
         assert connection.execute(select(AdventureSourceSection)).first() is None
         assert connection.execute(select(ScribeCorpusCard).where(ScribeCorpusCard.lane == "adventure_source")).first() is None
+
+
+def test_adventure_import_rejects_oversized_content_length_before_multipart(migrated_settings):
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Adventure Upload Guard Campaign")
+
+    response = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/import-upload",
+        headers={"content-length": str(20 * 1024 * 1024)},
+        content=b"x",
+    )
+
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "adventure_upload_too_large"
 
 
 def test_adventure_blocking_sections_cannot_be_compiled_by_review(migrated_settings):

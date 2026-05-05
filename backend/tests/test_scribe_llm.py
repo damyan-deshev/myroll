@@ -3,8 +3,11 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import subprocess
+import sys
 import tarfile
 import uuid
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -803,6 +806,19 @@ def test_adventure_spine_section_summary_generation_is_confirmed_and_advisory(mi
     assert unconfirmed.status_code == 409
     assert unconfirmed.json()["error"]["code"] == "adventure_spine_provider_confirmation_required"
 
+    preseed = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
+        json={"provider_profile_id": provider_id, "section_ids": [str(uuid.uuid4())], "confirm_provider_send": True},
+    )
+    assert preseed.status_code == 400
+    assert preseed.json()["error"]["code"] == "no_adventure_spine_sections_selected"
+    still_unconfirmed = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine",
+        params={"provider_profile_id": provider_id},
+    )
+    assert still_unconfirmed.status_code == 200
+    assert still_unconfirmed.json()["confirmation_required"] is True
+
     generated = client.post(
         f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/spine/section-summaries",
         json={"provider_profile_id": provider_id, "section_ids": [section_id], "confirm_provider_send": True},
@@ -813,6 +829,12 @@ def test_adventure_spine_section_summary_generation_is_confirmed_and_advisory(mi
     assert artifact["artifact_kind"] == "section_summary"
     assert artifact["summary"]["summary"] == "The Golden Gate establishes the gorgon seal."
     assert artifact["summary"]["items"][0]["source_refs"] == [{"section_id": section_id}]
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        confirmation = connection.execute(
+            "SELECT selected_section_ids_json, input_hashes_json FROM adventure_spine_generation_confirmations"
+        ).fetchone()
+    assert json.loads(confirmation[0]) == [section_id]
+    assert len(json.loads(confirmation[1])) == 1
 
     generic_run = client.get(f"/api/llm/runs/{artifact['llm_run_id']}")
     assert generic_run.status_code == 404
@@ -920,6 +942,41 @@ def test_adventure_spine_invalid_output_and_delete_redacts_runs(migrated_setting
     assert after[1:] == (None, None, None, None, None)
     assert source["id"] not in json.dumps(metadata)
     assert "Secret Gorgon Seal" not in json.dumps(after, ensure_ascii=False)
+
+
+def test_provider_locality_uses_url_host_not_vendor():
+    from backend.app.api import routes_llm
+
+    now = utc_now_z()
+    remote_ollama = LlmProviderProfile(
+        id="remote-ollama",
+        label="Remote Ollama",
+        vendor="ollama",
+        base_url="https://llm.example.test/v1",
+        model_id="fixture",
+        key_source_type="none",
+        key_source_ref=None,
+        conformance_level="level_2_json_validated",
+        capabilities_json="{}",
+        created_at=now,
+        updated_at=now,
+    )
+    loopback_custom = LlmProviderProfile(
+        id="loopback-custom",
+        label="Loopback Custom",
+        vendor="custom",
+        base_url="http://127.0.0.1:9999/v1",
+        model_id="fixture",
+        key_source_type="none",
+        key_source_ref=None,
+        conformance_level="level_2_json_validated",
+        capabilities_json="{}",
+        created_at=now,
+        updated_at=now,
+    )
+
+    assert routes_llm._provider_locality(remote_ollama) == "remote"
+    assert routes_llm._provider_locality(loopback_custom) == "local"
 
 
 def test_adventure_sources_do_not_drift_into_scribe_context_or_public_safety(migrated_settings):
@@ -2597,6 +2654,24 @@ def test_player_safe_run_warning_gate_snippet_creation_and_player_serializer(mig
     assert created_body["safety_warnings"]
     assert "matched_text" not in created_body["safety_warnings"][0]
     assert client.get("/api/player-display").json() == player_before
+
+    patched_risky = "The party repaired the moon gate. Unknown to the party, the hidden door is still sealed."
+    patch_without_scan = client.patch(
+        f"/api/public-snippets/{created_body['id']}",
+        json={"body": patched_risky},
+    )
+    assert patch_without_scan.status_code == 409
+    assert patch_without_scan.json()["error"]["code"] == "public_safety_scan_stale"
+    patch_scan = client.post(
+        f"/api/campaigns/{campaign_id}/scribe/public-safety-warnings",
+        json={"title": created_body["title"], "body_markdown": patched_risky},
+    ).json()
+    patch_without_ack = client.patch(
+        f"/api/public-snippets/{created_body['id']}",
+        json={"body": patched_risky, "warning_content_hash": patch_scan["content_hash"]},
+    )
+    assert patch_without_ack.status_code == 409
+    assert patch_without_ack.json()["error"]["code"] == "public_safety_ack_required"
 
     export = client.post("/api/storage/export")
     assert export.status_code == 200

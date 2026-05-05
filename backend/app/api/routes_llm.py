@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -82,7 +83,6 @@ ADVENTURE_SPINE_PROMPT_VERSION = "adventure_spine_section_v1"
 ADVENTURE_SPINE_SCHEMA_VERSION = "adventure_spine_section_schema_v1"
 ADVENTURE_SPINE_ARTIFACT_KINDS = {"section_summary", "chapter_summary", "module_spine"}
 ADVENTURE_SPINE_REVIEW_STATUSES = {"generated", "reviewed", "quarantined"}
-LOCAL_PROVIDER_VENDORS = {"ollama", "lmstudio", "kobold"}
 CLAIM_STRENGTHS = {"directly_evidenced", "strong_inference", "weak_inference", "gm_review_required"}
 MEMORY_ACCEPT_STRENGTHS = {"directly_evidenced", "strong_inference"}
 SCOPE_KINDS = {"campaign", "session", "scene"}
@@ -897,8 +897,13 @@ def _provider_out(profile: LlmProviderProfile) -> LlmProviderProfileOut:
 def _provider_locality(profile: LlmProviderProfile) -> str:
     parsed = urlparse(profile.base_url)
     host = (parsed.hostname or "").casefold()
-    if profile.vendor in LOCAL_PROVIDER_VENDORS or host in {"localhost", "127.0.0.1", "::1"}:
+    if host in {"localhost", "127.0.0.1", "::1"}:
         return "local"
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return "local"
+    except ValueError:
+        pass
     return "remote"
 
 
@@ -3859,19 +3864,21 @@ def _ensure_spine_confirmation(
     profile: LlmProviderProfile,
     actor: str,
     confirmed: bool,
+    provider_profile_hash: str,
+    provider_locality: str,
+    selected_section_ids: list[str],
+    input_hashes: list[str],
 ) -> tuple[str, str]:
-    profile_hash = _provider_profile_hash(profile)
-    locality = _provider_locality(profile)
     existing = db.scalar(
         select(AdventureSpineGenerationConfirmation).where(
             AdventureSpineGenerationConfirmation.campaign_id == campaign_id,
             AdventureSpineGenerationConfirmation.source_id == source_id,
-            AdventureSpineGenerationConfirmation.provider_profile_hash == profile_hash,
-            AdventureSpineGenerationConfirmation.provider_locality == locality,
+            AdventureSpineGenerationConfirmation.provider_profile_hash == provider_profile_hash,
+            AdventureSpineGenerationConfirmation.provider_locality == provider_locality,
         )
     )
     if existing is not None:
-        return profile_hash, locality
+        return provider_profile_hash, provider_locality
     if not confirmed:
         raise api_error(
             409,
@@ -3881,8 +3888,8 @@ def _ensure_spine_confirmation(
                 {
                     "campaign_id": campaign_id,
                     "adventure_source_id": source_id,
-                    "provider_profile_hash": profile_hash,
-                    "provider_locality": locality,
+                    "provider_profile_hash": provider_profile_hash,
+                    "provider_locality": provider_locality,
                     "provider_label": profile.label,
                     "model_id": profile.model_id,
                 }
@@ -3895,15 +3902,17 @@ def _ensure_spine_confirmation(
             campaign_id=campaign_id,
             source_id=source_id,
             provider_profile_id=profile.id,
-            provider_profile_hash=profile_hash,
-            provider_locality=locality,
+            provider_profile_hash=provider_profile_hash,
+            provider_locality=provider_locality,
+            selected_section_ids_json=_json_dump(selected_section_ids),
+            input_hashes_json=_json_dump(input_hashes),
             confirmed_by=actor,
             confirmed_at=now,
             created_at=now,
         )
     )
     db.flush()
-    return profile_hash, locality
+    return provider_profile_hash, provider_locality
 
 
 @router.get("/api/campaigns/{campaign_id}/adventure-sources/{source_id}/spine", response_model=AdventureSpineOut)
@@ -3970,18 +3979,14 @@ def generate_adventure_spine_section_summaries(
         profile = _require_provider(db, payload.provider_profile_id)
         if profile.conformance_level not in STRUCTURED_CONFORMANCE:
             raise api_error(412, "provider_conformance_too_low", "Provider must pass structured JSON testing before Adventure Spine generation")
-        profile_hash, locality = _ensure_spine_confirmation(
-            db,
-            campaign_id=source.campaign_id,
-            source_id=source.id,
-            profile=profile,
-            actor=actor,
-            confirmed=payload.confirm_provider_send,
-        )
+        profile_hash = _provider_profile_hash(profile)
+        locality = _provider_locality(profile)
         selected_ids = {str(item) for item in payload.section_ids}
         section_data: list[dict[str, object]] = []
         skipped: list[dict[str, object]] = []
+        seen_ids: set[str] = set()
         for section in _spine_sections_for_source(db, source.id):
+            seen_ids.add(section.id)
             if selected_ids and section.id not in selected_ids:
                 continue
             eligible, reason = _eligible_spine_section(source, section)
@@ -3996,6 +4001,27 @@ def generate_adventure_spine_section_summaries(
                     "source_ref": _adventure_section_source_ref(source, section),
                 }
             )
+        for missing_id in sorted(selected_ids - seen_ids):
+            skipped.append({"section_id": missing_id, "reason": "section_not_found"})
+        if not section_data:
+            raise api_error(
+                400,
+                "no_adventure_spine_sections_selected",
+                "No eligible adventure sections were selected for Spine generation",
+                details=skipped,
+            )
+        profile_hash, locality = _ensure_spine_confirmation(
+            db,
+            campaign_id=source.campaign_id,
+            source_id=source.id,
+            profile=profile,
+            actor=actor,
+            confirmed=payload.confirm_provider_send,
+            provider_profile_hash=profile_hash,
+            provider_locality=locality,
+            selected_section_ids=[str(item["id"]) for item in section_data],
+            input_hashes=[str(item["input_hash"]) for item in section_data],
+        )
     generated: list[AdventureSpineArtifactOut] = []
     failed: list[dict[str, object]] = []
     for item in section_data:

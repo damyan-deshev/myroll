@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend.app.adventure_import import MAX_ADVENTURE_UPLOAD_BYTES
 from backend.app.api.errors import install_error_handlers
 from backend.app.api.routes import router
 from backend.app.api.routes_llm import router as llm_router
@@ -18,6 +19,13 @@ CROSS_SITE_REJECTION = {
     "error": {
         "code": "cross_site_request_rejected",
         "message": "Cross-site unsafe requests are not allowed",
+    }
+}
+ADVENTURE_MULTIPART_UPLOAD_BYTES = MAX_ADVENTURE_UPLOAD_BYTES + 64 * 1024
+ADVENTURE_UPLOAD_TOO_LARGE = {
+    "error": {
+        "code": "adventure_upload_too_large",
+        "message": "Adventure import file is too large",
     }
 }
 
@@ -53,6 +61,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def reject_cross_site_unsafe_requests(request, call_next):  # noqa: ANN001
+        if (
+            request.method.upper() == "POST"
+            and request.url.path.startswith("/api/campaigns/")
+            and request.url.path.endswith("/adventure-sources/import-upload")
+        ):
+            try:
+                content_length = int(request.headers.get("content-length") or "0")
+            except ValueError:
+                content_length = 0
+            if content_length > ADVENTURE_MULTIPART_UPLOAD_BYTES:
+                return JSONResponse(status_code=413, content=ADVENTURE_UPLOAD_TOO_LARGE)
         if request.method.upper() in UNSAFE_METHODS:
             origin = request.headers.get("origin")
             fetch_site = request.headers.get("sec-fetch-site")

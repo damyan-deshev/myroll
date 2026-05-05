@@ -2884,7 +2884,21 @@ export function NotesWidget(props: SharedWidgetProps) {
     onSuccess: refreshSnippets
   });
   const saveSnippet = useMutation({
-    mutationFn: () => api.patchPublicSnippet(selectedSnippetId!, { title: snippetTitle || null, body: snippetBody, format: "markdown" }),
+    mutationFn: async () => {
+      const payload = { title: snippetTitle || null, body: snippetBody, format: "markdown" as const };
+      if (selectedSnippet?.creation_source !== "llm_scribe") {
+        return api.patchPublicSnippet(selectedSnippetId!, payload);
+      }
+      const scan = await api.scanPublicSafetyWarnings(props.selectedCampaignId!, { title: payload.title, body_markdown: payload.body });
+      if (scan.ack_required && !window.confirm("Public-safety warnings were found for this LLM-sourced snippet. Save anyway?")) {
+        throw new Error("Public snippet save cancelled");
+      }
+      return api.patchPublicSnippet(selectedSnippetId!, {
+        ...payload,
+        warning_content_hash: scan.content_hash,
+        warning_ack_content_hash: scan.content_hash
+      });
+    },
     onSuccess: refreshSnippets
   });
   const publishSnippet = useMutation({
@@ -3284,10 +3298,16 @@ export function AdventureWidget(props: SharedWidgetProps) {
     let confirmed = false;
     if (spineQuery.data?.confirmation_required) {
       const locality = spineQuery.data.provider_locality ?? "remote";
+      let destination = spineProvider.base_url;
+      try {
+        destination = new URL(spineProvider.base_url).host;
+      } catch {
+        destination = spineProvider.base_url;
+      }
       const message =
         locality === "remote"
-          ? `This will send selected adventure section text to provider ${spineProvider.label}. Continue?`
-          : `This will send selected adventure section text to local provider ${spineProvider.label}. Continue?`;
+          ? `This will send selected adventure section text to provider ${spineProvider.label} at ${destination}. Continue?`
+          : `This will send selected adventure section text to local provider ${spineProvider.label} at ${destination}. Continue?`;
       if (!window.confirm(message)) return;
       confirmed = true;
     }

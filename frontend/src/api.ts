@@ -265,7 +265,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload)
     }),
-  patchPublicSnippet: (snippetId: string, payload: Partial<Pick<PublicSnippet, "title" | "body" | "format">>) =>
+  patchPublicSnippet: (
+    snippetId: string,
+    payload: Partial<Pick<PublicSnippet, "title" | "body" | "format">> & {
+      warning_content_hash?: string | null;
+      warning_ack_content_hash?: string | null;
+    }
+  ) =>
     request<PublicSnippet>(`/api/public-snippets/${snippetId}`, {
       method: "PATCH",
       body: JSON.stringify(payload)
