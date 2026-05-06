@@ -69,6 +69,8 @@ import type {
   SessionPrepDraftGenerateResponse,
   SessionPrepDraftLatest,
   SessionPrepDraftPacket,
+  SavedSessionPrepBlock,
+  SavedSessionPrepBlocksResponse,
   PublicSnippet,
   PublicSnippetsResponse,
   PublicSafetyWarningScanResult,
@@ -449,6 +451,26 @@ export const api = {
     request<SessionPrepDraftBlock>(`/api/campaigns/${campaignId}/session-prep-draft-blocks/${blockId}`, {
       method: "PATCH",
       body: JSON.stringify(payload)
+    }),
+  saveSessionPrepDraftBlocks: (
+    campaignId: string,
+    draftId: string,
+    payload: { blocks: Array<{ block_id: string; edit_version: number; content_hash: string }> }
+  ) =>
+    request<SavedSessionPrepBlocksResponse>(`/api/campaigns/${campaignId}/session-prep-drafts/${draftId}/saved-session-prep-blocks`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  savedSessionPrepBlocks: (campaignId: string, sourceId: string, includeArchived = false) =>
+    request<SavedSessionPrepBlocksResponse>(
+      `/api/campaigns/${campaignId}/adventure-sources/${sourceId}/saved-session-prep-blocks${includeArchived ? "?include_archived=true" : ""}`
+    ),
+  savedSessionPrepBlock: (campaignId: string, savedBlockId: string) =>
+    request<SavedSessionPrepBlock>(`/api/campaigns/${campaignId}/saved-session-prep-blocks/${savedBlockId}`),
+  archiveSavedSessionPrepBlock: (campaignId: string, savedBlockId: string) =>
+    request<SavedSessionPrepBlock>(`/api/campaigns/${campaignId}/saved-session-prep-blocks/${savedBlockId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "archived" })
     }),
   publicSnippets: (campaignId: string) => request<PublicSnippetsResponse>(`/api/campaigns/${campaignId}/public-snippets`),
   createPublicSnippet: (

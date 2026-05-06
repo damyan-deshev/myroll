@@ -54,6 +54,7 @@ def test_provider_context_guard_rejects_adventure_progress_refs():
         "prep_merged_context_diagnostic",
         "session_prep_draft_packet",
         "session_prep_draft_block",
+        "saved_session_prep_block",
     ]
     for kind in forbidden_kinds:
         try:
@@ -2078,7 +2079,7 @@ def test_session_prep_draft_uses_exact_merged_packet_and_preserves_authority(mig
                         "blockType": "session_overview",
                         "stance": "prep_overview",
                         "title": "Mixed authority overview",
-                        "bodyMarkdown": "Use accepted truth as truth, but keep planning as intent.",
+                        "bodyMarkdown": "## Overview\nUse [Varos](https://5e.tools/varos) accepted truth as truth, but keep planning as intent.",
                         "mergedPacketItemIds": [merged_item_ids["memory"], merged_item_ids["planning"]],
                         "usedAuthorityLabels": ["campaign_truth"],
                     },
@@ -2230,6 +2231,8 @@ def test_session_prep_draft_uses_exact_merged_packet_and_preserves_authority(mig
     assert session_draft.status_code == 200, session_draft.json()
     blocks = session_draft.json()["blocks"]
     assert blocks[0]["block_type"] == "session_overview"
+    assert "## Overview" in blocks[0]["current_body_markdown"]
+    assert "[Varos](https://5e.tools/varos)" in blocks[0]["current_body_markdown"]
     assert blocks[0]["used_authority_labels"] == ["campaign_truth", "planning_intent"]
     assert "mixed_authority_lanes_preserve_labels" in json.dumps(blocks[0]["warnings"])
     assert any(note["authority_label"] == "planning_intent" for note in blocks[0]["authority_notes"])
@@ -2240,14 +2243,82 @@ def test_session_prep_draft_uses_exact_merged_packet_and_preserves_authority(mig
     assert client.get(f"/api/llm/runs/{run_id}").status_code == 404
 
     block_id = blocks[0]["id"]
+    saved_session = client.post(
+        f"/api/campaigns/{campaign['id']}/session-prep-drafts/{session_draft_id}/saved-session-prep-blocks",
+        json={"blocks": [{"block_id": block_id, "edit_version": blocks[0]["edit_version"], "content_hash": blocks[0]["current_content_hash"]}]},
+    )
+    assert saved_session.status_code == 200, saved_session.json()
+    saved_session_block = saved_session.json()["saved_session_prep_blocks"][0]
+    assert saved_session_block["saved_session_prep_type"] == "session_overview_note"
+    assert saved_session_block["status"] == "active"
+    assert saved_session_block["used_authority_labels"] == ["campaign_truth", "planning_intent"]
+    assert saved_session_block["lineage"]["lineage_changed_after_save"] is False
+    assert saved_session_block["lineage"]["lineage_redacted_or_invalid"] is False
+    assert saved_session_block["lineage"]["usable_as_saved_prep"] is True
+
+    idempotent_session_save = client.post(
+        f"/api/campaigns/{campaign['id']}/session-prep-drafts/{session_draft_id}/saved-session-prep-blocks",
+        json={"blocks": [{"block_id": block_id, "edit_version": blocks[0]["edit_version"], "content_hash": blocks[0]["current_content_hash"]}]},
+    )
+    assert idempotent_session_save.status_code == 200, idempotent_session_save.json()
+    assert idempotent_session_save.json()["saved_session_prep_blocks"][0]["id"] == saved_session_block["id"]
+
     edited = client.patch(
         f"/api/campaigns/{campaign['id']}/session-prep-draft-blocks/{block_id}",
-        json={"title": "Edited overview", "body_markdown": "Edited [bad](javascript:alert(1)) <img src=x> body."},
+        json={"title": "Edited overview", "body_markdown": "## Edited\n[stat block](https://5e.tools/stat)\nEdited [bad](javascript:alert(1)) <img src=x> body."},
     )
     assert edited.status_code == 200
     assert edited.json()["edit_version"] == 2
+    assert "## Edited" in edited.json()["current_body_markdown"]
+    assert "[stat block](https://5e.tools/stat)" in edited.json()["current_body_markdown"]
     assert "javascript:" not in edited.json()["current_body_markdown"]
     assert "<img" not in edited.json()["current_body_markdown"]
+
+    changed_saved = client.get(f"/api/campaigns/{campaign['id']}/saved-session-prep-blocks/{saved_session_block['id']}")
+    assert changed_saved.status_code == 200, changed_saved.json()
+    assert changed_saved.json()["lineage"]["lineage_changed_after_save"] is True
+    assert changed_saved.json()["lineage"]["lineage_redacted_or_invalid"] is False
+    assert changed_saved.json()["lineage"]["usable_as_saved_prep"] is True
+    assert changed_saved.json()["saved_title"] == "Mixed authority overview"
+
+    archived_session_saved = client.patch(
+        f"/api/campaigns/{campaign['id']}/saved-session-prep-blocks/{saved_session_block['id']}",
+        json={"status": "archived"},
+    )
+    assert archived_session_saved.status_code == 200, archived_session_saved.json()
+    assert archived_session_saved.json()["status"] == "archived"
+
+    archived_same_version = client.post(
+        f"/api/campaigns/{campaign['id']}/session-prep-drafts/{session_draft_id}/saved-session-prep-blocks",
+        json={"blocks": [{"block_id": block_id, "edit_version": blocks[0]["edit_version"], "content_hash": blocks[0]["current_content_hash"]}]},
+    )
+    assert archived_same_version.status_code == 409
+    assert archived_same_version.json()["error"]["code"] == "saved_session_prep_version_archived_no_restore"
+    assert "This exact saved version was archived" in archived_same_version.json()["error"]["message"]
+
+    saved_newer_version = client.post(
+        f"/api/campaigns/{campaign['id']}/session-prep-drafts/{session_draft_id}/saved-session-prep-blocks",
+        json={"blocks": [{"block_id": block_id, "edit_version": edited.json()["edit_version"], "content_hash": edited.json()["current_content_hash"]}]},
+    )
+    assert saved_newer_version.status_code == 200, saved_newer_version.json()
+    saved_newer_block = saved_newer_version.json()["saved_session_prep_blocks"][0]
+    assert saved_newer_block["id"] != saved_session_block["id"]
+    assert saved_newer_block["draft_block_edit_version"] == 2
+    assert saved_newer_block["saved_title"] == "Edited overview"
+    assert saved_newer_block["lineage"]["usable_as_saved_prep"] is True
+
+    active_saved_session = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/saved-session-prep-blocks")
+    assert active_saved_session.status_code == 200, active_saved_session.json()
+    assert [item["id"] for item in active_saved_session.json()["saved_session_prep_blocks"]] == [saved_newer_block["id"]]
+    all_saved_session = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/saved-session-prep-blocks?include_archived=true")
+    assert all_saved_session.status_code == 200, all_saved_session.json()
+    assert {item["id"] for item in all_saved_session.json()["saved_session_prep_blocks"]} == {saved_session_block["id"], saved_newer_block["id"]}
+
+    player_saved = client.get(
+        f"/api/campaigns/{campaign['id']}/saved-session-prep-blocks/{saved_newer_block['id']}",
+        headers={"x-myroll-role": "player"},
+    )
+    assert player_saved.status_code == 403
 
     mode["kind"] = "bad"
     failed = client.post(
@@ -2279,6 +2350,7 @@ def test_session_prep_draft_uses_exact_merged_packet_and_preserves_authority(mig
     deleted = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}")
     assert deleted.status_code == 204
     with sqlite3.connect(migrated_settings.db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM saved_session_prep_blocks").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM session_prep_draft_packets").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM session_prep_draft_blocks").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM session_prep_draft_generation_runs").fetchone()[0] == 0
@@ -2779,6 +2851,52 @@ def test_public_markdown_sanitizer_strips_all_links_and_unsafe_schemes():
     assert "java%73cript" not in lowered
     assert "java&#x73;cript" not in lowered
     assert "map.png" not in lowered
+
+
+def test_gm_private_markdown_sanitizer_preserves_structure_and_safe_links():
+    from backend.app.markdown_safety import sanitize_gm_private_markdown
+
+    cleaned = sanitize_gm_private_markdown(
+        "## Combat\n"
+        "[5e.tools stat block](https://5e.tools/bestiary.html#goblin)\n"
+        "[mail](mailto:gm@example.test)\n"
+        "[bad](javascript:alert(1))\n"
+        "[encoded](java%73cript:alert(1))\n"
+        "![map](https://example.test/map.png)\n"
+        "<script>alert(1)</script><img src=x>\n"
+        "## Loot"
+    )
+
+    assert "## Combat" in cleaned
+    assert "## Loot" in cleaned
+    assert "[5e.tools stat block](https://5e.tools/bestiary.html#goblin)" in cleaned
+    assert "[mail](mailto:gm@example.test)" in cleaned
+    assert "bad" in cleaned
+    assert "encoded" in cleaned
+    assert "map" in cleaned
+    lowered = cleaned.casefold()
+    assert "javascript:" not in lowered
+    assert "java%73cript" not in lowered
+    assert "script" not in lowered
+    assert "<img" not in lowered
+    assert "map.png" not in lowered
+
+
+def test_chat_request_uses_generation_params_temperature():
+    from backend.app.api.routes_llm import _chat_request
+
+    profile = type("Profile", (), {"model_id": "fixture-model"})()
+    payload = _chat_request(
+        profile,
+        [{"role": "user", "content": "Return JSON."}],
+        response_format=True,
+        generation_params={"temperature": 0.7, "maxBlocks": 12},
+    )
+
+    assert payload["temperature"] == 0.7
+    assert payload["model"] == "fixture-model"
+    assert payload["response_format"] == {"type": "json_object"}
+    assert "maxBlocks" not in payload
 
 
 def test_adventure_preview_sanitizer_allowlists_safe_link_schemes():

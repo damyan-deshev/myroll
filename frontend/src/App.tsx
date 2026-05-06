@@ -89,6 +89,7 @@ import type {
   SessionPrepDraftBlock,
   SessionPrepDraftPacket,
   SavedPrepBlock,
+  SavedSessionPrepBlock,
   PlanningMarker,
   PartyLayout,
   PartyTrackerConfig,
@@ -3171,6 +3172,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const [selectedMergedPacketId, setSelectedMergedPacketId] = useState<string | null>(null);
   const [selectedSessionPrepDraftId, setSelectedSessionPrepDraftId] = useState<string | null>(null);
   const [sessionPrepBlockEdits, setSessionPrepBlockEdits] = useState<Record<string, { title: string; body_markdown: string }>>({});
+  const [selectedSessionPrepBlockIds, setSelectedSessionPrepBlockIds] = useState<Record<string, boolean>>({});
+  const [showArchivedSavedSessionPrep, setShowArchivedSavedSessionPrep] = useState(false);
   const [mergeScopeKind, setMergeScopeKind] = useState<"campaign" | "session" | "scene">("campaign");
   const [mergeIncludeRecaps, setMergeIncludeRecaps] = useState(false);
   const [mergeIncludeTranscript, setMergeIncludeTranscript] = useState(false);
@@ -3325,6 +3328,13 @@ export function AdventureWidget(props: SharedWidgetProps) {
     retry: false,
     gcTime: 0
   });
+  const savedSessionPrepBlocksQuery = useQuery({
+    queryKey: ["saved-session-prep-blocks", props.selectedCampaignId, selectedSource?.id, showArchivedSavedSessionPrep],
+    queryFn: () => api.savedSessionPrepBlocks(props.selectedCampaignId!, selectedSource!.id, showArchivedSavedSessionPrep),
+    enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established"),
+    retry: false,
+    gcTime: 0
+  });
 
   useEffect(() => {
     if (!selectedSource && sourcesQuery.data?.sources[0]) {
@@ -3342,6 +3352,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     setSelectedMergedPacketId(null);
     setSelectedSessionPrepDraftId(null);
     setSessionPrepBlockEdits({});
+    setSelectedSessionPrepBlockIds({});
     setSelectedMergeSavedPrepIds({});
     setSelectedMergeMemoryIds({});
     setSelectedMergeRecapIds({});
@@ -3678,6 +3689,28 @@ export function AdventureWidget(props: SharedWidgetProps) {
       });
       void queryClient.invalidateQueries({ queryKey: ["session-prep-draft-detail", props.selectedCampaignId, block.draft_id] });
       void queryClient.invalidateQueries({ queryKey: ["session-prep-draft-latest", props.selectedCampaignId, activeMergedPacketId] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-session-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const saveSessionPrepDraftBlocks = useMutation({
+    mutationFn: (blocks: SessionPrepDraftBlock[]) =>
+      api.saveSessionPrepDraftBlocks(props.selectedCampaignId!, selectedSessionPrepDraftId!, {
+        blocks: blocks.map((block) => ({
+          block_id: block.id,
+          edit_version: block.edit_version,
+          content_hash: block.current_content_hash
+        }))
+      }),
+    onSuccess: () => {
+      setSelectedSessionPrepBlockIds({});
+      void queryClient.invalidateQueries({ queryKey: ["saved-session-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["session-prep-draft-detail", props.selectedCampaignId, selectedSessionPrepDraftId] });
+    }
+  });
+  const archiveSavedSessionPrepBlock = useMutation({
+    mutationFn: (savedBlock: SavedSessionPrepBlock) => api.archiveSavedSessionPrepBlock(props.selectedCampaignId!, savedBlock.id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["saved-session-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
     }
   });
 
@@ -3722,8 +3755,11 @@ export function AdventureWidget(props: SharedWidgetProps) {
     generateSessionPrepDraft.error ??
     discardSessionPrepDraft.error ??
     patchSessionPrepDraftBlock.error ??
+    saveSessionPrepDraftBlocks.error ??
+    archiveSavedSessionPrepBlock.error ??
     sessionPrepLatestQuery.error ??
     sessionPrepDraftDetailQuery.error ??
+    savedSessionPrepBlocksQuery.error ??
     mergedPacketDetailQuery.error ??
     mergeMemoryQuery.error ??
     mergeRecapsQuery.error ??
@@ -3814,6 +3850,14 @@ export function AdventureWidget(props: SharedWidgetProps) {
     const blocks = draft.blocks.filter((block) => selectedDraftBlockIds[block.id] && block.status !== "dismissed");
     if (!blocks.length) return;
     savePrepDraftBlocks.mutate(blocks);
+  }
+
+  function saveSelectedSessionPrepBlocks() {
+    const draft = sessionPrepDraftDetailQuery.data;
+    if (!draft || !draft.usable_for_future_save) return;
+    const blocks = draft.blocks.filter((block) => selectedSessionPrepBlockIds[block.id] && block.status !== "dismissed" && !block.redacted);
+    if (!blocks.length) return;
+    saveSessionPrepDraftBlocks.mutate(blocks);
   }
 
   function selectedIds(state: Record<string, boolean>): string[] {
@@ -3938,6 +3982,10 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const mergeCanBuild = Boolean(selectedSource && mergeScopeValid && selectedMergedSavedPrepCount);
   const latestSessionPrepDraft = sessionPrepLatestQuery.data;
   const sessionPrepDraftDetail: SessionPrepDraftPacket | undefined = sessionPrepDraftDetailQuery.data;
+  const selectedSessionSaveBlocks = (sessionPrepDraftDetail?.blocks ?? []).filter(
+    (block) => selectedSessionPrepBlockIds[block.id] && block.status !== "dismissed" && !block.redacted
+  );
+  const savedSessionPrepBlocks = savedSessionPrepBlocksQuery.data?.saved_session_prep_blocks ?? [];
 
   return (
     <div className="adventure-widget">
@@ -4846,6 +4894,14 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                            Discard session draft
 	                          </button>
 	                        ) : null}
+	                        {sessionPrepDraftDetail ? (
+	                          <button
+	                            onClick={() => saveSelectedSessionPrepBlocks()}
+	                            disabled={!sessionPrepDraftDetail.usable_for_future_save || !selectedSessionSaveBlocks.length || saveSessionPrepDraftBlocks.isPending}
+	                          >
+	                            Save selected as private session prep
+	                          </button>
+	                        ) : null}
 	                      </div>
 	                      {latestSessionPrepDraft?.latest_safe_error_message ? (
 	                        <div className="warning-card">
@@ -4866,6 +4922,12 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                      {(latestSessionPrepDraft?.packet_stale_reasons ?? []).length ? <small>Packet provenance warnings: {latestSessionPrepDraft?.packet_stale_reasons.join(", ")}</small> : null}
 	                      {sessionPrepDraftDetail ? (
 	                        <div className="spine-status-grid">
+	                          {!sessionPrepDraftDetail.usable_for_future_save ? (
+	                            <div className="warning-card">
+	                              <AlertTriangle size={15} />
+	                              <span>This draft cannot be saved as session prep until stale, discarded, or redacted lineage is refreshed.</span>
+	                            </div>
+	                          ) : null}
 	                          {sessionPrepDraftDetail.blocks.map((block) => {
 	                            const edit = sessionPrepBlockEdits[block.id] ?? { title: block.current_title, body_markdown: block.current_body_markdown };
 	                            const dismissed = block.status === "dismissed";
@@ -4880,6 +4942,15 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                                    {block.redacted ? <StatusBadge label="redacted" tone="warn" /> : null}
 	                                  </span>
 	                                </div>
+	                                <label className="checkbox-row">
+	                                  <input
+	                                    type="checkbox"
+	                                    checked={Boolean(selectedSessionPrepBlockIds[block.id])}
+	                                    onChange={(event) => setSelectedSessionPrepBlockIds((old) => ({ ...old, [block.id]: event.target.checked }))}
+	                                    disabled={dismissed || block.redacted || !sessionPrepDraftDetail.usable_for_future_save}
+	                                  />
+	                                  <span>Save this exact draft block version</span>
+	                                </label>
 	                                <small>Authorities: {block.used_authority_labels.join(", ") || "none"}</small>
 	                                <small>Citations: {block.merged_packet_item_ids.join(", ")}</small>
 	                                {block.authority_notes.length ? (
@@ -4925,6 +4996,61 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                      ) : (
 	                        <small>No session prep draft generated for this merged packet.</small>
 	                      )}
+	                      <div className="spine-summary-card">
+	                        <div className="section-heading">
+	                          <strong>Saved Session Prep</strong>
+	                          <span className="badge-row">
+	                            <StatusBadge label="GM-private" tone="warn" />
+	                            <StatusBadge label="not canon" tone="warn" />
+	                            <StatusBadge label="not evidence" tone="warn" />
+	                          </span>
+	                        </div>
+	                        <p className="muted-block">Saved session prep is operational prep only. It is not a Note, memory, campaign truth, player-safe text, or provider context.</p>
+	                        <label className="checkbox-row">
+	                          <input type="checkbox" checked={showArchivedSavedSessionPrep} onChange={(event) => setShowArchivedSavedSessionPrep(event.target.checked)} />
+	                          <span>Show archived saved session prep</span>
+	                        </label>
+	                        {savedSessionPrepBlocks.length ? (
+	                          <div className="spine-status-grid">
+	                            {savedSessionPrepBlocks.map((saved) => (
+	                              <div key={saved.id} className="spine-summary-card">
+	                                <div className="section-heading">
+	                                  <strong>{saved.saved_session_prep_type.replace(/_/g, " ")}</strong>
+	                                  <span className="badge-row">
+	                                    <StatusBadge label={saved.status} tone={saved.status === "archived" ? "warn" : "ok"} />
+	                                    <StatusBadge label={`v${saved.draft_block_edit_version}`} />
+	                                    {saved.lineage.lineage_changed_after_save ? <StatusBadge label="lineage changed" tone="warn" /> : null}
+	                                    {saved.lineage.lineage_redacted_or_invalid ? <StatusBadge label="lineage invalid" tone="warn" /> : null}
+	                                    {saved.lineage.usable_as_saved_prep ? <StatusBadge label="usable snapshot" tone="ok" /> : <StatusBadge label="not active usable" tone="warn" />}
+	                                  </span>
+	                                </div>
+	                                <small>GM-private / operational prep / not campaign canon / not evidence / not player-safe</small>
+	                                <small>Authorities: {saved.used_authority_labels.join(", ") || "none"}</small>
+	                                <small>Citations: {saved.merged_packet_item_ids.join(", ")}</small>
+	                                {saved.authority_notes.length ? (
+	                                  <small>{saved.authority_notes.map((note) => `${packetScalar(note.authority_label)}: ${packetScalar(note.note)}`).join(" · ")}</small>
+	                                ) : null}
+	                                {saved.lineage.warnings.length ? <small>Lineage: {saved.lineage.warnings.join(", ")}</small> : null}
+	                                {(saved.warnings ?? []).length ? (
+	                                  <small>Warnings: {saved.warnings.map((warning) => packetScalar(warning.code)).filter(Boolean).join(", ")}</small>
+	                                ) : null}
+	                                <strong>{saved.saved_title}</strong>
+	                                <SafeMarkdownRenderer body={saved.saved_body_markdown} />
+	                                <div className="token-actions">
+	                                  <button
+	                                    onClick={() => archiveSavedSessionPrepBlock.mutate(saved)}
+	                                    disabled={saved.status === "archived" || archiveSavedSessionPrepBlock.isPending}
+	                                  >
+	                                    Archive saved snapshot
+	                                  </button>
+	                                </div>
+	                              </div>
+	                            ))}
+	                          </div>
+	                        ) : (
+	                          <small>No saved session prep snapshots for this source.</small>
+	                        )}
+	                      </div>
 	                    </div>
 	                  </div>
 	                </div>

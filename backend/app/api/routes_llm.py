@@ -49,6 +49,7 @@ from backend.app.db.models import (
     ProposalSet,
     PublicSnippet,
     SavedPrepBlock,
+    SavedSessionPrepBlock,
     Scene,
     ScribeSearchIndex,
     SessionRecap,
@@ -60,11 +61,11 @@ from backend.app.db.models import (
     PrepMergedContextPacket,
 )
 from backend.app.db.models import Session as CampaignSession
+from backend.app.markdown_safety import sanitize_gm_private_markdown
 from backend.app.public_safety import (
     SENSITIVITY_REASONS,
     private_reference_terms,
     public_content_hash,
-    sanitize_public_markdown,
     scan_public_safety_text,
     warning_ack_required,
 )
@@ -196,6 +197,19 @@ SESSION_PREP_DRAFT_BLOCK_STANCES = {
     "dependency_warning": "review_warning",
     "conflict_or_review_warning": "review_warning",
     "gm_question": "gm_question",
+}
+SAVED_SESSION_PREP_TYPE_BY_DRAFT_TYPE = {
+    "session_overview": "session_overview_note",
+    "strong_start": "strong_start_note",
+    "scene_prep": "scene_prep_note",
+    "npc_or_faction_focus": "npc_or_faction_note",
+    "canon_reminder": "canon_reminder_note",
+    "recap_reminder": "recap_reminder_note",
+    "adventure_expectation": "adventure_expectation_note",
+    "planning_option": "planning_option_note",
+    "dependency_warning": "dependency_warning_note",
+    "conflict_or_review_warning": "conflict_review_note",
+    "gm_question": "gm_question_note",
 }
 SESSION_PREP_DRAFT_BLOCK_CAPS = {
     "total": 12,
@@ -1106,6 +1120,85 @@ class SessionPrepDraftBlockPatch(BaseModel):
     @classmethod
     def trim_values(cls, value: object) -> object:
         return _trim_optional(value)
+
+
+class SavedSessionPrepBlockSelectionIn(BaseModel):
+    block_id: UUID
+    edit_version: int = Field(ge=1)
+    content_hash: str = Field(min_length=32, max_length=128)
+
+    @field_validator("content_hash", mode="before")
+    @classmethod
+    def trim_hash(cls, value: object) -> object:
+        return _trim_required(value)
+
+
+class SavedSessionPrepBlocksCreateIn(BaseModel):
+    blocks: list[SavedSessionPrepBlockSelectionIn] = Field(min_length=1, max_length=20)
+
+
+class SavedSessionPrepBlockLineageOut(BaseModel):
+    source_state: str
+    merged_packet_state: str
+    draft_status: str
+    draft_block_status: str
+    draft_block_current_edit_version: int | None = None
+    draft_block_current_content_hash: str | None = None
+    source_established: bool
+    lineage_changed_after_save: bool
+    lineage_redacted_or_invalid: bool
+    usable_as_saved_prep: bool
+    warnings: list[str]
+
+
+class SavedSessionPrepBlockOut(BaseModel):
+    id: str
+    campaign_id: str
+    source_id: str
+    session_id: str | None
+    scene_id: str | None
+    merged_packet_id: str
+    merged_packet_hash: str
+    draft_id: str
+    generation_run_id: str | None
+    draft_block_id: str
+    draft_block_edit_version: int
+    draft_block_content_hash: str
+    saved_title: str
+    saved_body_markdown: str
+    saved_session_prep_type: str
+    original_block_type: str
+    original_stance: str
+    merged_packet_item_ids: list[str]
+    used_authority_labels: list[str]
+    authority_notes: list[dict[str, object]]
+    source_refs: list[dict[str, object]]
+    warnings: list[dict[str, object]]
+    derived_flags: dict[str, object]
+    status: str
+    redacted: bool
+    redaction_reasons: list[str]
+    lineage: SavedSessionPrepBlockLineageOut
+    saved_by: str | None = None
+    saved_at: str
+    archived_by: str | None = None
+    archived_at: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class SavedSessionPrepBlocksOut(BaseModel):
+    saved_session_prep_blocks: list[SavedSessionPrepBlockOut]
+    updated_at: str
+
+
+class SavedSessionPrepBlockPatch(BaseModel):
+    status: str = Field(max_length=40)
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def trim_status(cls, value: object) -> object:
+        return _trim_required(value)
 
 
 class SavedPrepBlockSelectionIn(BaseModel):
@@ -2658,6 +2751,7 @@ def _assert_no_adventure_refs(source_refs: list[dict[str, object]]) -> None:
         or ref.get("kind") == "prep_merged_context_diagnostic"
         or ref.get("kind") == "session_prep_draft_packet"
         or ref.get("kind") == "session_prep_draft_block"
+        or ref.get("kind") == "saved_session_prep_block"
         for ref in source_refs
     ):
         raise api_error(400, "adventure_source_not_allowed_in_provider_context", "Adventure-as-written sources cannot enter provider context packages in this slice")
@@ -2955,12 +3049,22 @@ def _models_url(profile: LlmProviderProfile) -> str:
     return f"{base}/models"
 
 
-def _chat_request(profile: LlmProviderProfile, messages: list[dict[str, str]], *, response_format: bool = False) -> dict[str, object]:
+def _chat_request(
+    profile: LlmProviderProfile,
+    messages: list[dict[str, str]],
+    *,
+    response_format: bool = False,
+    generation_params: dict[str, object] | None = None,
+) -> dict[str, object]:
+    params = dict(generation_params or {})
     payload: dict[str, object] = {
         "model": profile.model_id,
         "messages": messages,
-        "temperature": 0.2,
+        "temperature": float(params.get("temperature", 0.2)),
     }
+    for key in ("top_p", "max_tokens", "max_completion_tokens"):
+        if key in params:
+            payload[key] = params[key]
     if response_format:
         payload["response_format"] = {"type": "json_object"}
     return payload
@@ -7970,8 +8074,8 @@ def _record_prep_draft_success(
     db.add(draft)
     db.flush()
     for block in blocks:
-        title = sanitize_public_markdown(str(block["title"]))
-        body = sanitize_public_markdown(str(block["body_markdown"]))
+        title = sanitize_gm_private_markdown(str(block["title"]))
+        body = sanitize_gm_private_markdown(str(block["body_markdown"]))
         db.add(
             PrepDraftBlock(
                 id=_new_id(),
@@ -8121,6 +8225,7 @@ def generate_prep_draft_blocks(
                 {"role": "user", "content": prompt},
             ],
             response_format=profile.conformance_level == "level_2_json_validated",
+            generation_params=generation_params,
         )
         started = time.perf_counter()
         llm_run = _create_run(
@@ -8351,10 +8456,10 @@ def patch_prep_draft_block(
         now = utc_now_z()
         changed = False
         if "title" in data and data["title"] is not None:
-            block.current_title = sanitize_public_markdown(str(data["title"]))
+            block.current_title = sanitize_gm_private_markdown(str(data["title"]))
             changed = True
         if "body_markdown" in data and data["body_markdown"] is not None:
-            block.current_body_markdown = sanitize_public_markdown(str(data["body_markdown"]))
+            block.current_body_markdown = sanitize_gm_private_markdown(str(data["body_markdown"]))
             changed = True
         if changed:
             block.edit_version += 1
@@ -8653,6 +8758,305 @@ def _session_prep_packet_out(db: Session, draft: SessionPrepDraftPacket, *, incl
         created_at=draft.created_at,
         updated_at=draft.updated_at,
     )
+
+
+def _merged_packet_item_ids(packet: PrepMergedContextPacket) -> set[str]:
+    payload = _prep_json_load_object(packet.packet_json)
+    buckets = payload.get("buckets") if isinstance(payload.get("buckets"), dict) else {}
+    ids: set[str] = set()
+    for raw_items in buckets.values():
+        if not isinstance(raw_items, list):
+            continue
+        for item in raw_items:
+            if isinstance(item, dict) and item.get("merged_packet_item_id"):
+                ids.add(str(item["merged_packet_item_id"]))
+    return ids
+
+
+def _session_prep_source_refs_redacted(source_refs: list[dict[str, object]]) -> bool:
+    for ref in source_refs:
+        if bool(ref.get("redacted")) or str(ref.get("status") or "").lower() in {"redacted", "deleted", "missing"}:
+            return True
+        if any(str(value).lower() in {"redacted", "deleted", "missing"} for value in ref.values() if isinstance(value, str)):
+            return True
+    return False
+
+
+def _ensure_saved_session_prep_refs(block: SessionPrepDraftBlock, packet: PrepMergedContextPacket) -> tuple[list[str], list[str], list[dict[str, object]], list[dict[str, object]], list[dict[str, object]]]:
+    merged_item_ids = [str(item) for item in _json_load(block.merged_packet_item_ids_json, []) if str(item)]
+    authority_labels = [str(item) for item in _json_load(block.used_authority_labels_json, []) if str(item)]
+    authority_notes = [item for item in _json_load(block.authority_notes_json, []) if isinstance(item, dict)]
+    source_refs = [item for item in _json_load(block.source_refs_json, []) if isinstance(item, dict)]
+    warnings = [item for item in _json_load(block.warnings_json, []) if isinstance(item, dict)]
+    if not merged_item_ids or not source_refs:
+        raise api_error(409, "saved_session_prep_invalid_provenance", "Saved session prep requires intact draft block provenance")
+    available_ids = _merged_packet_item_ids(packet)
+    if any(item_id not in available_ids for item_id in merged_item_ids):
+        raise api_error(409, "saved_session_prep_invalid_citation", "Saved session prep requires current merged packet item citations")
+    if _session_prep_source_refs_redacted(source_refs):
+        raise api_error(409, "saved_session_prep_redacted_provenance", "Saved session prep cannot use redacted or missing provenance")
+    return merged_item_ids, authority_labels, authority_notes, source_refs, warnings
+
+
+def _saved_session_prep_lineage(db: Session, saved: SavedSessionPrepBlock) -> SavedSessionPrepBlockLineageOut:
+    warnings: list[str] = []
+    invalid = False
+    changed = False
+
+    source = db.get(AdventureSource, saved.source_id)
+    source_state = source.lifecycle_status if source is not None else "deleted"
+    source_established = bool(source and source.lifecycle_status == "established")
+    if not source_established:
+        invalid = True
+        warnings.append("source_not_established")
+
+    packet = db.get(PrepMergedContextPacket, saved.merged_packet_id)
+    if packet is None:
+        merged_packet_state = "deleted"
+        invalid = True
+        warnings.append("prep_merged_context_packet_deleted")
+    else:
+        derived = _prep_merged_packet_derived_state(db, packet)
+        if packet.status == "discarded":
+            merged_packet_state = "discarded"
+            invalid = True
+            warnings.append("prep_merged_context_packet_discarded")
+        elif bool(packet.redacted):
+            merged_packet_state = "redacted"
+            invalid = True
+            warnings.append("prep_merged_context_packet_redacted")
+        elif bool(derived.get("stale")):
+            merged_packet_state = "stale"
+            invalid = True
+            warnings.extend(str(item) for item in derived.get("stale_reasons", []))
+        else:
+            merged_packet_state = packet.status
+
+    draft = db.get(SessionPrepDraftPacket, saved.draft_id)
+    draft_status = draft.status if draft is not None else "deleted"
+    if draft is None:
+        invalid = True
+        warnings.append("session_prep_draft_deleted")
+    elif draft.status == "discarded":
+        changed = True
+        warnings.append("session_prep_draft_discarded_after_save")
+    elif bool(draft.redacted):
+        invalid = True
+        warnings.append("session_prep_draft_redacted")
+
+    block = db.get(SessionPrepDraftBlock, saved.draft_block_id)
+    block_status = block.status if block is not None else "deleted"
+    current_edit_version: int | None = None
+    current_hash: str | None = None
+    if block is None:
+        invalid = True
+        warnings.append("session_prep_draft_block_deleted")
+    else:
+        current_edit_version = block.edit_version
+        current_hash = _session_prep_block_content_hash(block)
+        if block.status == "dismissed":
+            changed = True
+            warnings.append("session_prep_draft_block_dismissed_after_save")
+        if bool(block.redacted):
+            invalid = True
+            warnings.append("session_prep_draft_block_redacted")
+        if block.edit_version != saved.draft_block_edit_version or current_hash != saved.draft_block_content_hash:
+            changed = True
+            warnings.append("session_prep_draft_block_changed_after_save")
+
+    source_refs = [item for item in _json_load(saved.source_refs_json, []) if isinstance(item, dict)]
+    if not source_refs or _session_prep_source_refs_redacted(source_refs):
+        invalid = True
+        warnings.append("saved_session_prep_redacted_or_missing_provenance")
+    if bool(saved.redacted):
+        invalid = True
+        warnings.append("saved_session_prep_redacted")
+    if saved.status == "archived":
+        warnings.append("saved_session_prep_archived")
+
+    deduped = list(dict.fromkeys(warnings))
+    return SavedSessionPrepBlockLineageOut(
+        source_state=source_state,
+        merged_packet_state=merged_packet_state,
+        draft_status=draft_status,
+        draft_block_status=block_status,
+        draft_block_current_edit_version=current_edit_version,
+        draft_block_current_content_hash=current_hash,
+        source_established=source_established,
+        lineage_changed_after_save=changed,
+        lineage_redacted_or_invalid=invalid,
+        usable_as_saved_prep=saved.status == "active" and not invalid and not saved.redacted,
+        warnings=deduped,
+    )
+
+
+def _saved_session_prep_block_out(db: Session, saved: SavedSessionPrepBlock) -> SavedSessionPrepBlockOut:
+    return SavedSessionPrepBlockOut(
+        id=saved.id,
+        campaign_id=saved.campaign_id,
+        source_id=saved.source_id,
+        session_id=saved.session_id,
+        scene_id=saved.scene_id,
+        merged_packet_id=saved.merged_packet_id,
+        merged_packet_hash=saved.merged_packet_hash,
+        draft_id=saved.draft_id,
+        generation_run_id=saved.generation_run_id,
+        draft_block_id=saved.draft_block_id,
+        draft_block_edit_version=saved.draft_block_edit_version,
+        draft_block_content_hash=saved.draft_block_content_hash,
+        saved_title=saved.saved_title,
+        saved_body_markdown=saved.saved_body_markdown,
+        saved_session_prep_type=saved.saved_session_prep_type,
+        original_block_type=saved.original_block_type,
+        original_stance=saved.original_stance,
+        merged_packet_item_ids=[str(item) for item in _json_load(saved.merged_packet_item_ids_json, [])],
+        used_authority_labels=[str(item) for item in _json_load(saved.used_authority_labels_json, [])],
+        authority_notes=[item for item in _json_load(saved.authority_notes_json, []) if isinstance(item, dict)],
+        source_refs=[item for item in _json_load(saved.source_refs_json, []) if isinstance(item, dict)],
+        warnings=[item for item in _json_load(saved.warnings_json, []) if isinstance(item, dict)],
+        derived_flags=_json_load(saved.derived_flags_json, {}),
+        status=saved.status,
+        redacted=saved.redacted,
+        redaction_reasons=[str(item) for item in _json_load(saved.redaction_reasons_json, [])],
+        lineage=_saved_session_prep_lineage(db, saved),
+        saved_by=saved.saved_by,
+        saved_at=saved.saved_at,
+        archived_by=saved.archived_by,
+        archived_at=saved.archived_at,
+        created_at=saved.created_at,
+        updated_at=saved.updated_at,
+    )
+
+
+def _create_saved_session_prep_blocks(
+    db: Session,
+    *,
+    draft: SessionPrepDraftPacket,
+    selections: list[SavedSessionPrepBlockSelectionIn],
+    actor: str,
+) -> list[SavedSessionPrepBlock]:
+    if draft.status == "discarded" or draft.redacted:
+        raise api_error(409, "session_prep_draft_not_usable", "Discarded or redacted session prep drafts cannot be saved")
+    source = _require_adventure_source(db, draft.source_id, draft.campaign_id)
+    if source.lifecycle_status != "established":
+        raise api_error(409, "adventure_source_not_established", "Saved session prep requires an established adventure source")
+    packet = db.get(PrepMergedContextPacket, draft.merged_packet_id)
+    if packet is None:
+        raise api_error(409, "prep_merged_context_packet_missing", "Saved session prep requires the originating merged packet")
+    packet_state = _prep_merged_packet_derived_state(db, packet)
+    if packet.status == "discarded":
+        raise api_error(409, "prep_merged_context_packet_discarded", "Discarded merged packets cannot be saved as session prep")
+    if packet.redacted:
+        raise api_error(409, "prep_merged_context_packet_redacted", "Redacted merged packets cannot be saved as session prep")
+    if not bool(packet_state.get("usable_for_6b4")):
+        raise api_error(409, "prep_merged_context_packet_not_usable", "Saved session prep requires current usable merged packet lineage", details={"stale_reasons": packet_state.get("stale_reasons", [])})
+
+    selection_by_block_id: dict[str, SavedSessionPrepBlockSelectionIn] = {}
+    for selection in selections:
+        block_id = str(selection.block_id)
+        if block_id in selection_by_block_id:
+            raise api_error(400, "duplicate_saved_session_prep_block_selection", "Each session prep draft block can be selected only once")
+        selection_by_block_id[block_id] = selection
+
+    selected_blocks = list(
+        db.scalars(
+            select(SessionPrepDraftBlock)
+            .where(SessionPrepDraftBlock.id.in_(list(selection_by_block_id)), SessionPrepDraftBlock.draft_id == draft.id)
+            .order_by(SessionPrepDraftBlock.block_order, SessionPrepDraftBlock.id)
+        )
+    )
+    if len(selected_blocks) != len(selection_by_block_id):
+        raise api_error(404, "session_prep_draft_block_not_found", "One or more selected session prep draft blocks were not found")
+
+    existing_rows = list(
+        db.scalars(
+            select(SavedSessionPrepBlock).where(
+                SavedSessionPrepBlock.draft_block_id.in_(list(selection_by_block_id)),
+            )
+        )
+    )
+    existing_by_version = {
+        (row.draft_block_id, row.draft_block_edit_version): row
+        for row in existing_rows
+    }
+    active_by_block = {
+        row.draft_block_id: row
+        for row in existing_rows
+        if row.status == "active"
+    }
+
+    saved_rows: list[SavedSessionPrepBlock] = []
+    now = utc_now_z()
+    for block in selected_blocks:
+        selection = selection_by_block_id[block.id]
+        existing_same = existing_by_version.get((block.id, selection.edit_version))
+        if existing_same is not None:
+            if existing_same.status == "active":
+                saved_rows.append(existing_same)
+                continue
+            raise api_error(
+                409,
+                "saved_session_prep_version_archived_no_restore",
+                "This exact saved version was archived and cannot be restored in v1. Edit the draft and save a newer version, or use the archived view.",
+            )
+        current_hash = _session_prep_block_content_hash(block)
+        if block.status == "dismissed" or block.redacted:
+            raise api_error(409, "session_prep_draft_block_not_usable", "Dismissed or redacted session prep draft blocks cannot be saved")
+        if block.edit_version != selection.edit_version or current_hash != selection.content_hash:
+            raise api_error(409, "session_prep_draft_block_version_conflict", "Session prep draft block changed before save")
+        merged_item_ids, authority_labels, authority_notes, source_refs, warnings = _ensure_saved_session_prep_refs(block, packet)
+
+        active_existing = active_by_block.get(block.id)
+        if active_existing is not None and active_existing.draft_block_edit_version != block.edit_version:
+            raise api_error(409, "session_prep_block_already_saved_different_version", "A different active saved session prep version already exists for this draft block")
+
+        saved_session_prep_type = SAVED_SESSION_PREP_TYPE_BY_DRAFT_TYPE[block.block_type]
+        derived_flags = {
+            "gmOwnedSnapshot": True,
+            "notCampaignTruth": True,
+            "notMemory": True,
+            "notEvidence": True,
+            "notPlayerSafe": True,
+            "notNote": True,
+            "notProviderContext": True,
+            "authorityLabels": authority_labels,
+        }
+        saved = SavedSessionPrepBlock(
+            id=_new_id(),
+            campaign_id=draft.campaign_id,
+            source_id=draft.source_id,
+            session_id=draft.session_id,
+            scene_id=draft.scene_id,
+            merged_packet_id=draft.merged_packet_id,
+            merged_packet_hash=draft.merged_packet_hash,
+            draft_id=draft.id,
+            generation_run_id=draft.generation_run_id,
+            draft_block_id=block.id,
+            draft_block_edit_version=block.edit_version,
+            draft_block_content_hash=current_hash,
+            saved_title=block.current_title,
+            saved_body_markdown=block.current_body_markdown,
+            saved_session_prep_type=saved_session_prep_type,
+            original_block_type=block.block_type,
+            original_stance=block.stance,
+            merged_packet_item_ids_json=_json_dump(merged_item_ids),
+            used_authority_labels_json=_json_dump(authority_labels),
+            authority_notes_json=_json_dump(authority_notes),
+            source_refs_json=_json_dump(source_refs),
+            warnings_json=_json_dump(warnings),
+            derived_flags_json=_json_dump(derived_flags),
+            status="active",
+            redacted=False,
+            redaction_reasons_json="[]",
+            saved_by=actor,
+            saved_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(saved)
+        saved_rows.append(saved)
+    db.flush()
+    return saved_rows
 
 
 def _latest_session_prep_draft_out(db: Session, packet: PrepMergedContextPacket) -> SessionPrepDraftLatestOut:
@@ -9110,8 +9514,8 @@ def _record_session_prep_draft_success(
     db.add(draft)
     db.flush()
     for block in blocks:
-        title = sanitize_public_markdown(str(block["title"]))
-        body = sanitize_public_markdown(str(block["body_markdown"]))
+        title = sanitize_gm_private_markdown(str(block["title"]))
+        body = sanitize_gm_private_markdown(str(block["body_markdown"]))
         db.add(
             SessionPrepDraftBlock(
                 id=_new_id(),
@@ -9287,6 +9691,7 @@ def generate_session_prep_draft_blocks(
                 {"role": "user", "content": prompt},
             ],
             response_format=profile.conformance_level == "level_2_json_validated",
+            generation_params=generation_params,
         )
         started = time.perf_counter()
         llm_run = _create_run(
@@ -9521,10 +9926,10 @@ def patch_session_prep_draft_block(
         now = utc_now_z()
         changed = False
         if "title" in data and data["title"] is not None:
-            block.current_title = sanitize_public_markdown(str(data["title"]))
+            block.current_title = sanitize_gm_private_markdown(str(data["title"]))
             changed = True
         if "body_markdown" in data and data["body_markdown"] is not None:
-            block.current_body_markdown = sanitize_public_markdown(str(data["body_markdown"]))
+            block.current_body_markdown = sanitize_gm_private_markdown(str(data["body_markdown"]))
             changed = True
         if changed:
             block.edit_version += 1
@@ -9540,6 +9945,119 @@ def patch_session_prep_draft_block(
             block.audit_reason = safe_audit_reason(data["audit_reason"])
         block.updated_at = now
     return _session_prep_block_out(block)
+
+
+@router.post(
+    "/api/campaigns/{campaign_id}/session-prep-drafts/{draft_id}/saved-session-prep-blocks",
+    response_model=SavedSessionPrepBlocksOut,
+)
+def save_session_prep_draft_blocks(
+    campaign_id: UUID,
+    draft_id: UUID,
+    payload: SavedSessionPrepBlocksCreateIn,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> SavedSessionPrepBlocksOut:
+    actor = _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        with db.begin():
+            _require_campaign(db, campaign_id)
+            draft = db.get(SessionPrepDraftPacket, str(draft_id))
+            if draft is None or draft.campaign_id != str(campaign_id):
+                raise api_error(404, "session_prep_draft_not_found", "Session prep draft not found")
+            saved_rows = _create_saved_session_prep_blocks(db, draft=draft, selections=payload.blocks, actor=actor)
+    except IntegrityError as error:
+        if db.in_transaction():
+            db.rollback()
+        try:
+            with db.begin():
+                _require_campaign(db, campaign_id)
+                draft = db.get(SessionPrepDraftPacket, str(draft_id))
+                if draft is None or draft.campaign_id != str(campaign_id):
+                    raise api_error(404, "session_prep_draft_not_found", "Session prep draft not found")
+                saved_rows = _create_saved_session_prep_blocks(db, draft=draft, selections=payload.blocks, actor=actor)
+        except IntegrityError as retry_error:
+            if db.in_transaction():
+                db.rollback()
+            raise api_error(409, "saved_session_prep_concurrent_save_conflict", "Saved session prep changed during save; refresh and try again") from retry_error
+    return SavedSessionPrepBlocksOut(
+        saved_session_prep_blocks=[_saved_session_prep_block_out(db, row) for row in saved_rows],
+        updated_at=utc_now_z(),
+    )
+
+
+@router.get(
+    "/api/campaigns/{campaign_id}/adventure-sources/{source_id}/saved-session-prep-blocks",
+    response_model=SavedSessionPrepBlocksOut,
+)
+def list_saved_session_prep_blocks(
+    campaign_id: UUID,
+    source_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    include_archived: bool = False,
+) -> SavedSessionPrepBlocksOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    source = _require_adventure_source(db, source_id, campaign_id)
+    query = select(SavedSessionPrepBlock).where(
+        SavedSessionPrepBlock.campaign_id == source.campaign_id,
+        SavedSessionPrepBlock.source_id == source.id,
+    )
+    if not include_archived:
+        query = query.where(SavedSessionPrepBlock.status == "active")
+    rows = list(db.scalars(query.order_by(SavedSessionPrepBlock.created_at.desc(), SavedSessionPrepBlock.id.desc())))
+    return SavedSessionPrepBlocksOut(
+        saved_session_prep_blocks=[_saved_session_prep_block_out(db, row) for row in rows],
+        updated_at=max((row.updated_at for row in rows), default=utc_now_z()),
+    )
+
+
+@router.get("/api/campaigns/{campaign_id}/saved-session-prep-blocks/{saved_block_id}", response_model=SavedSessionPrepBlockOut)
+def get_saved_session_prep_block(
+    campaign_id: UUID,
+    saved_block_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> SavedSessionPrepBlockOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    saved = db.get(SavedSessionPrepBlock, str(saved_block_id))
+    if saved is None or saved.campaign_id != str(campaign_id):
+        raise api_error(404, "saved_session_prep_block_not_found", "Saved session prep block not found")
+    return _saved_session_prep_block_out(db, saved)
+
+
+@router.patch("/api/campaigns/{campaign_id}/saved-session-prep-blocks/{saved_block_id}", response_model=SavedSessionPrepBlockOut)
+def patch_saved_session_prep_block(
+    campaign_id: UUID,
+    saved_block_id: UUID,
+    payload: SavedSessionPrepBlockPatch,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> SavedSessionPrepBlockOut:
+    actor = _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    if payload.status != "archived":
+        raise api_error(400, "invalid_saved_session_prep_block_status", "6B-5 only allows archiving saved session prep blocks")
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        saved = db.get(SavedSessionPrepBlock, str(saved_block_id))
+        if saved is None or saved.campaign_id != str(campaign_id):
+            raise api_error(404, "saved_session_prep_block_not_found", "Saved session prep block not found")
+        if saved.status != "archived":
+            now = utc_now_z()
+            saved.status = "archived"
+            saved.archived_by = actor
+            saved.archived_at = now
+            saved.updated_at = now
+    return _saved_session_prep_block_out(db, saved)
 
 
 @router.get("/api/llm/provider-profiles", response_model=LlmProviderProfilesOut)

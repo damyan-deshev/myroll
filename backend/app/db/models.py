@@ -1641,6 +1641,81 @@ class SessionPrepDraftBlock(Base):
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class SavedSessionPrepBlock(Base):
+    __tablename__ = "saved_session_prep_blocks"
+    __table_args__ = (
+        CheckConstraint("status in ('active', 'archived')", name="ck_saved_session_prep_blocks_status"),
+        CheckConstraint(
+            "saved_session_prep_type in ('session_overview_note', 'strong_start_note', 'scene_prep_note', 'npc_or_faction_note', 'canon_reminder_note', 'recap_reminder_note', 'adventure_expectation_note', 'planning_option_note', 'dependency_warning_note', 'conflict_review_note', 'gm_question_note')",
+            name="ck_saved_session_prep_blocks_type",
+        ),
+        CheckConstraint(
+            "original_block_type in ('session_overview', 'strong_start', 'scene_prep', 'npc_or_faction_focus', 'canon_reminder', 'recap_reminder', 'adventure_expectation', 'planning_option', 'dependency_warning', 'conflict_or_review_warning', 'gm_question')",
+            name="ck_saved_session_prep_blocks_original_type",
+        ),
+        CheckConstraint(
+            "original_stance in ('prep_overview', 'prep_opening', 'prep_scene', 'prep_focus', 'campaign_truth_reminder', 'reviewed_summary_reminder', 'adventure_expectation', 'planning_option', 'review_warning', 'gm_question')",
+            name="ck_saved_session_prep_blocks_original_stance",
+        ),
+        UniqueConstraint("draft_block_id", "draft_block_edit_version", name="uq_saved_session_prep_blocks_draft_block_version"),
+        Index(
+            "uq_saved_session_prep_blocks_active_draft_block",
+            "draft_block_id",
+            unique=True,
+            sqlite_where=text("status = 'active'"),
+        ),
+        Index("ix_saved_session_prep_blocks_campaign_source", "campaign_id", "source_id", "status", "created_at"),
+        Index("ix_saved_session_prep_blocks_draft_block", "draft_block_id", "draft_block_edit_version"),
+        Index("ix_saved_session_prep_blocks_merged_packet", "merged_packet_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.id", ondelete="SET NULL"), index=True)
+    scene_id: Mapped[str | None] = mapped_column(ForeignKey("scenes.id", ondelete="SET NULL"), index=True)
+    merged_packet_id: Mapped[str] = mapped_column(
+        ForeignKey("prep_merged_context_packets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    merged_packet_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    draft_id: Mapped[str] = mapped_column(
+        ForeignKey("session_prep_draft_packets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    generation_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("session_prep_draft_generation_runs.id", ondelete="SET NULL"), index=True
+    )
+    draft_block_id: Mapped[str] = mapped_column(
+        ForeignKey("session_prep_draft_blocks.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    draft_block_edit_version: Mapped[int] = mapped_column(nullable=False)
+    draft_block_content_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    saved_title: Mapped[str] = mapped_column(Text, nullable=False)
+    saved_body_markdown: Mapped[str] = mapped_column(Text, nullable=False)
+    saved_session_prep_type: Mapped[str] = mapped_column(nullable=False, index=True)
+    original_block_type: Mapped[str] = mapped_column(nullable=False, index=True)
+    original_stance: Mapped[str] = mapped_column(nullable=False)
+    merged_packet_item_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    used_authority_labels_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    authority_notes_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    source_refs_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    derived_flags_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    status: Mapped[str] = mapped_column(default="active", nullable=False, index=True)
+    redacted: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
+    redacted_at: Mapped[str | None] = mapped_column()
+    redaction_reasons_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    saved_by: Mapped[str | None] = mapped_column()
+    saved_at: Mapped[str] = mapped_column(nullable=False)
+    archived_by: Mapped[str | None] = mapped_column()
+    archived_at: Mapped[str | None] = mapped_column()
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
 class SessionOrderCounter(Base):
     __tablename__ = "session_order_counters"
 

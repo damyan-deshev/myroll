@@ -92,6 +92,7 @@ def _write_report(run_root: Path, report: dict[str, Any]) -> None:
         f"- Saved prep snapshots: `{report.get('saved_prep_count')}`",
         f"- Merged prep packet: `{report.get('merged_prep_packet_hash')}`",
         f"- Session prep draft: `{report.get('session_prep_draft_latest_status')}`",
+        f"- Saved session prep snapshots: `{report.get('saved_session_prep_count')}`",
         "",
     ]
     if report.get("failures"):
@@ -147,6 +148,7 @@ def main() -> int:
             "MYROLL_SEED_MODE": "none",
             "MYROLL_HOST": "127.0.0.1",
             "MYROLL_PORT": "8000",
+            "MYROLL_LLM_PAYLOAD_RETENTION": "debug",
         }.items():
             os.environ[key] = value
 
@@ -430,6 +432,27 @@ def main() -> int:
         report["session_prep_draft_block_types"] = [block.get("block_type") for block in session_blocks]
         if not session_blocks:
             raise RuntimeError("session prep draft contains no blocks")
+        first_session_block = session_blocks[0]
+        saved_session_prep = _post_or_fail(
+            client,
+            report,
+            "saved_session_prep",
+            f"/api/campaigns/{campaign['id']}/session-prep-drafts/{session_prep_detail_body['id']}/saved-session-prep-blocks",
+            json_body={
+                "blocks": [
+                    {
+                        "block_id": first_session_block["id"],
+                        "edit_version": first_session_block["edit_version"],
+                        "content_hash": first_session_block["current_content_hash"],
+                    }
+                ]
+            },
+        )
+        saved_session_blocks = saved_session_prep.get("saved_session_prep_blocks", [])
+        report["saved_session_prep_count"] = len(saved_session_blocks)
+        report["saved_session_prep_types"] = [block.get("saved_session_prep_type") for block in saved_session_blocks]
+        if not saved_session_blocks:
+            raise RuntimeError("session prep save did not create a saved session prep snapshot")
 
         bodies = "\n".join(str(block.get("current_body_markdown", "")) for block in draft_detail_body.get("blocks", []))
         if re.search(r"\b(the party|players?)\s+(has|have|knows?|cleared|found|killed|learned|revealed)\b", bodies, flags=re.IGNORECASE):
@@ -503,6 +526,12 @@ def main() -> int:
                 {"block_type": row[0], "status": row[1], "redacted": row[2], "count": row[3]}
                 for row in connection.execute(
                     "SELECT block_type, status, redacted, COUNT(*) FROM session_prep_draft_blocks GROUP BY block_type, status, redacted"
+                )
+            ]
+            report["saved_session_prep_counts"] = [
+                {"saved_session_prep_type": row[0], "status": row[1], "redacted": row[2], "count": row[3]}
+                for row in connection.execute(
+                    "SELECT saved_session_prep_type, status, redacted, COUNT(*) FROM saved_session_prep_blocks GROUP BY saved_session_prep_type, status, redacted"
                 )
             ]
         if report["rollup_raw_source_marker_payload_count"]:

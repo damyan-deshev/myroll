@@ -142,3 +142,11 @@ def _sanitize_markdown_links_once(
         index = destination_end + 1
 
     return "".join(output)
+
+
+def sanitize_gm_private_markdown(value: str) -> str:
+    text = value.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", "", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = sanitize_markdown_links(text, preserve_safe_links=True)
+    return "\n".join(line.rstrip() for line in text.split("\n")).strip()

@@ -58,6 +58,7 @@ from backend.app.db.models import (
     PlanningMarker,
     PublicSnippet,
     SavedPrepBlock,
+    SavedSessionPrepBlock,
     Scene,
     SceneContext,
     SceneEntityLink,
@@ -3923,18 +3924,27 @@ def _redact_session_prep_draft_lineage(
     deletion_correlation_id: str | None = None,
 ) -> None:
     draft_ids: set[str] = set()
+    saved_ids: set[str] = set()
     run_ids: set[str] = set()
     if source_id is not None:
         draft_ids.update(str(row[0]) for row in db.execute(select(SessionPrepDraftPacket.id).where(SessionPrepDraftPacket.source_id == source_id)))
+        saved_ids.update(str(row[0]) for row in db.execute(select(SavedSessionPrepBlock.id).where(SavedSessionPrepBlock.source_id == source_id)))
         run_ids.update(str(row[0]) for row in db.execute(select(SessionPrepDraftGenerationRun.llm_run_id).where(SessionPrepDraftGenerationRun.source_id == source_id, SessionPrepDraftGenerationRun.llm_run_id.is_not(None))))
     if merged_packet_id is not None:
         draft_ids.update(str(row[0]) for row in db.execute(select(SessionPrepDraftPacket.id).where(SessionPrepDraftPacket.merged_packet_id == merged_packet_id)))
+        saved_ids.update(str(row[0]) for row in db.execute(select(SavedSessionPrepBlock.id).where(SavedSessionPrepBlock.merged_packet_id == merged_packet_id)))
         run_ids.update(str(row[0]) for row in db.execute(select(SessionPrepDraftGenerationRun.llm_run_id).where(SessionPrepDraftGenerationRun.merged_packet_id == merged_packet_id, SessionPrepDraftGenerationRun.llm_run_id.is_not(None))))
     if ref_id is not None:
         draft_ids.update(
             str(row[0])
             for row in db.execute(
                 select(SessionPrepDraftBlock.draft_id).where(SessionPrepDraftBlock.source_refs_json.like(f"%{ref_id}%"))
+            )
+        )
+        saved_ids.update(
+            str(row[0])
+            for row in db.execute(
+                select(SavedSessionPrepBlock.id).where(SavedSessionPrepBlock.source_refs_json.like(f"%{ref_id}%"))
             )
         )
     if draft_ids:
@@ -3987,6 +3997,17 @@ def _redact_session_prep_draft_lineage(
         existing = [str(item) for item in _json_load_array(block.redaction_reasons_json)]
         block.redaction_reasons_json = _prep_canonical_json(list(dict.fromkeys([*existing, *reason_payload])))
         block.updated_at = now
+    for saved in db.scalars(select(SavedSessionPrepBlock).where(SavedSessionPrepBlock.id.in_(saved_ids))) if saved_ids else []:
+        saved.saved_title = "[redacted]"
+        saved.saved_body_markdown = "[redacted]"
+        saved.source_refs_json = "[]"
+        saved.warnings_json = _prep_canonical_json([{"code": "saved_session_prep_lineage_redacted", "reason": reason}])
+        saved.derived_flags_json = _prep_canonical_json({"lineageRedacted": True, "notCampaignTruth": True, "notEvidence": True, "notPlayerSafe": True})
+        saved.redacted = True
+        saved.redacted_at = now
+        existing = [str(item) for item in _json_load_array(saved.redaction_reasons_json)]
+        saved.redaction_reasons_json = _prep_canonical_json(list(dict.fromkeys([*existing, *reason_payload])))
+        saved.updated_at = now
     for run in db.scalars(select(LlmRun).where(LlmRun.id.in_(run_ids))) if run_ids else []:
         if not run.task_kind.startswith("session.prep."):
             continue
@@ -7380,6 +7401,7 @@ def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request
         _redact_adventure_foresight_runs_for_source(db, source_id=source.id, deletion_correlation_id=deletion_correlation_id)
         _redact_session_prep_draft_lineage(db, reason="adventure_source_deleted", source_id=source.id, deletion_correlation_id=deletion_correlation_id)
         _delete_adventure_source_fts(db, source.id)
+        db.execute(delete(SavedSessionPrepBlock).where(SavedSessionPrepBlock.source_id == source.id))
         db.execute(delete(SessionPrepDraftBlock).where(SessionPrepDraftBlock.source_id == source.id))
         db.execute(delete(SessionPrepDraftPacket).where(SessionPrepDraftPacket.source_id == source.id))
         db.execute(delete(SessionPrepDraftGenerationRun).where(SessionPrepDraftGenerationRun.source_id == source.id))

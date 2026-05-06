@@ -854,6 +854,61 @@ export type SessionPrepDraftGenerateResponse = SessionPrepDraftLatest & {
   confirmation_required: boolean;
 };
 
+export type SavedSessionPrepBlockLineage = {
+  source_state: string;
+  merged_packet_state: string;
+  draft_status: string;
+  draft_block_status: string;
+  draft_block_current_edit_version: number | null;
+  draft_block_current_content_hash: string | null;
+  source_established: boolean;
+  lineage_changed_after_save: boolean;
+  lineage_redacted_or_invalid: boolean;
+  usable_as_saved_prep: boolean;
+  warnings: string[];
+};
+
+export type SavedSessionPrepBlock = {
+  id: string;
+  campaign_id: string;
+  source_id: string;
+  session_id: string | null;
+  scene_id: string | null;
+  merged_packet_id: string;
+  merged_packet_hash: string;
+  draft_id: string;
+  generation_run_id: string | null;
+  draft_block_id: string;
+  draft_block_edit_version: number;
+  draft_block_content_hash: string;
+  saved_title: string;
+  saved_body_markdown: string;
+  saved_session_prep_type: string;
+  original_block_type: string;
+  original_stance: string;
+  merged_packet_item_ids: string[];
+  used_authority_labels: string[];
+  authority_notes: Array<Record<string, unknown>>;
+  source_refs: Array<Record<string, unknown>>;
+  warnings: Array<Record<string, unknown>>;
+  derived_flags: Record<string, unknown>;
+  status: "active" | "archived" | string;
+  redacted: boolean;
+  redaction_reasons: string[];
+  lineage: SavedSessionPrepBlockLineage;
+  saved_by: string | null;
+  saved_at: string;
+  archived_by: string | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SavedSessionPrepBlocksResponse = {
+  saved_session_prep_blocks: SavedSessionPrepBlock[];
+  updated_at: string;
+};
+
 export type SavedPrepBlockLineage = {
   source_state: string;
   packet_state: string;
