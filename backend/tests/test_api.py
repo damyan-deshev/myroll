@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import json
@@ -47,7 +48,7 @@ from backend.app.db.models import (
     WorkspaceWidget,
 )
 from backend.app.db.seed import DEMO_CAMPAIGN_ID, DEMO_SCENE_ID, DEMO_SEED_VERSION
-from backend.app.factory import create_app
+from backend.app.factory import ADVENTURE_MULTIPART_UPLOAD_BYTES, create_app
 from backend.app.time import utc_now_z
 from backend.app.workspace_defaults import DEFAULT_WORKSPACE_WIDGETS
 
@@ -1619,6 +1620,65 @@ def test_adventure_import_rejects_oversized_content_length_before_multipart(migr
 
     assert response.status_code == 413
     assert response.json()["error"]["code"] == "adventure_upload_too_large"
+
+
+def test_adventure_import_rejects_chunked_body_before_multipart(migrated_settings):
+    app = create_app(migrated_settings)
+    path = f"/api/campaigns/{uuid.uuid4()}/adventure-sources/import-upload"
+    prefix = (
+        b"--upload\r\n"
+        b'Content-Disposition: form-data; name="file"; filename="big.md"\r\n'
+        b"Content-Type: text/markdown\r\n\r\n"
+    )
+    body = prefix + (b"x" * (ADVENTURE_MULTIPART_UPLOAD_BYTES + 1)) + b"\r\n--upload--\r\n"
+    first = body[: ADVENTURE_MULTIPART_UPLOAD_BYTES // 2]
+    second = body[ADVENTURE_MULTIPART_UPLOAD_BYTES // 2 :]
+    messages = [
+        {"type": "http.request", "body": first, "more_body": True},
+        {"type": "http.request", "body": second, "more_body": False},
+    ]
+    sent: list[dict[str, object]] = []
+
+    async def receive() -> dict[str, object]:
+        if messages:
+            return messages.pop(0)
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, object]) -> None:
+        sent.append(message)
+
+    asyncio.run(
+        app(
+            {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "POST",
+                "scheme": "http",
+                "path": path,
+                "raw_path": path.encode("ascii"),
+                "query_string": b"",
+                "headers": [
+                    (b"host", b"127.0.0.1:8000"),
+                    (b"content-type", b"multipart/form-data; boundary=upload"),
+                ],
+                "client": ("127.0.0.1", 51234),
+                "server": ("127.0.0.1", 8000),
+                "root_path": "",
+            },
+            receive,
+            send,
+        )
+    )
+
+    status = next(message for message in sent if message["type"] == "http.response.start")
+    body = b"".join(
+        message.get("body", b"")
+        for message in sent
+        if message["type"] == "http.response.body"
+    )
+    assert status["status"] == 413
+    assert json.loads(body)["error"]["code"] == "adventure_upload_too_large"
 
 
 def test_adventure_blocking_sections_cannot_be_compiled_by_review(migrated_settings):

@@ -1957,6 +1957,97 @@ def test_public_safety_rule_pack_language_phrases_are_advisory_warnings():
     assert any(warning.get("matched_phrase") == "тайно" for warning in bg_warnings)
 
 
+def test_public_markdown_sanitizer_strips_all_links_and_unsafe_schemes():
+    from backend.app.public_safety import sanitize_public_markdown
+
+    cleaned = sanitize_public_markdown(
+        "[safe](https://example.test/path?q=1) "
+        "[mail](mailto:gm@example.test) "
+        "[js](javascript:alert(1)) "
+        "[vb](vbscript:msgbox(1)) "
+        "[file](file:///tmp/secret) "
+        "[encoded](java%73cript:alert(1)) "
+        "[entity](java&#x73;cript:alert(1)) "
+        "[zero](\u200bjavascript:alert(1)) "
+        "[nested [inner](javascript:alert(1))](https://example.test/outer) "
+        "![map](https://example.test/map.png)"
+    )
+
+    assert "safe" in cleaned
+    assert "mail" in cleaned
+    assert "js" in cleaned
+    assert "vb" in cleaned
+    assert "file" in cleaned
+    assert "encoded" in cleaned
+    assert "entity" in cleaned
+    assert "zero" in cleaned
+    assert "nested inner" in cleaned
+    assert "map" in cleaned
+    lowered = cleaned.casefold()
+    assert "javascript:" not in lowered
+    assert "https://example.test" not in lowered
+    assert "mailto:" not in lowered
+    assert "vbscript:" not in lowered
+    assert "file:" not in lowered
+    assert "java%73cript" not in lowered
+    assert "java&#x73;cript" not in lowered
+    assert "map.png" not in lowered
+
+
+def test_adventure_preview_sanitizer_allowlists_safe_link_schemes():
+    from backend.app.adventure_import import sanitize_adventure_markdown_for_preview
+
+    cleaned = sanitize_adventure_markdown_for_preview(
+        "[safe](http://example.test/adventure) "
+        "[js](javascript:alert(1)) "
+        "[data](data:text/html,evil) "
+        "[encoded](java%73cript:alert(1)) "
+        "[entity](java&#x73;cript:alert(1)) "
+        "[zero](\u200bjavascript:alert(1)) "
+        "[nested [inner](javascript:alert(1))](https://example.test/outer) "
+        "[file](file:///tmp/secret) "
+        "![map](javascript:alert(1)) "
+        '<img src="javascript:alert(1)">'
+    )
+
+    assert "[safe](http://example.test/adventure)" in cleaned
+    for label in ("js", "data", "encoded", "entity", "zero", "file"):
+        assert label in cleaned
+    assert "nested inner" in cleaned
+    lowered = cleaned.casefold()
+    assert "javascript:" not in lowered
+    assert "data:text" not in lowered
+    assert "java%73cript" not in lowered
+    assert "java&#x73;cript" not in lowered
+    assert "file:" not in lowered
+    assert "[image disabled]" in cleaned
+
+
+def test_private_reference_terms_use_word_boundaries_and_minimum_length():
+    from backend.app.public_safety import scan_public_safety_text
+
+    noisy_warnings, _ = scan_public_safety_text(
+        title="Public inn notice",
+        body_markdown="Working at the inn with a king is ordinary public chatter.",
+        private_terms=["King", "The Inn"],
+    )
+    assert not any(warning["code"] == "private_reference" for warning in noisy_warnings)
+
+    exact_warnings, _ = scan_public_safety_text(
+        title="Dock report",
+        body_markdown="Captain Varos arrived at the east pier.",
+        private_terms=["Captain Varos", "Varos"],
+    )
+    assert any(warning["code"] == "private_reference" for warning in exact_warnings)
+
+    boundary_warnings, _ = scan_public_safety_text(
+        title="Trade report",
+        body_markdown="The Varosian market opened early.",
+        private_terms=["Varos"],
+    )
+    assert not any(warning["code"] == "private_reference" for warning in boundary_warnings)
+
+
 def _proposal_fixture(option_count: int = 3) -> dict[str, object]:
     options = []
     for index in range(option_count):

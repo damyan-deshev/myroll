@@ -11,6 +11,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from backend.app.markdown_safety import sanitize_markdown_links
+
 
 ADVENTURE_IMPORT_SUFFIXES = {".md", ".markdown", ".txt"}
 
@@ -63,7 +65,6 @@ IMAGE_RE = re.compile(r"!\[[^\]]*]\([^)]*\)|<img\b[^>]*>", re.IGNORECASE)
 TABLE_RE = re.compile(r"^\s*\|.+\|\s*$")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 WHITESPACE_RE = re.compile(r"\s+")
-UNSAFE_SCHEME_RE = re.compile(r"(?i)\b(?:javascript|data)\s*:")
 
 
 @dataclass(frozen=True)
@@ -360,10 +361,9 @@ def sanitize_adventure_query(value: str, *, limit: int = 200) -> str:
 
 def sanitize_adventure_markdown_for_preview(value: str) -> str:
     clipped = value[:MAX_ADVENTURE_PREVIEW_CHARS]
-    clipped = IMAGE_RE.sub("[image disabled]", clipped)
+    clipped = re.sub(r"<img\b[^>]*>", "[image disabled]", clipped, flags=re.IGNORECASE)
     clipped = HTML_RE.sub("", clipped)
-    clipped = UNSAFE_SCHEME_RE.sub("blocked:", clipped)
-    return clipped
+    return sanitize_markdown_links(clipped, preserve_safe_links=True, image_replacement="[image disabled]")
 
 
 def section_has_blocking_flags(flags_json: str | list[str]) -> bool:

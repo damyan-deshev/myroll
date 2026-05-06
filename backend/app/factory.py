@@ -30,6 +30,62 @@ ADVENTURE_UPLOAD_TOO_LARGE = {
 }
 
 
+def _is_adventure_upload_request(method: str, path: str) -> bool:
+    return (
+        method.upper() == "POST"
+        and path.startswith("/api/campaigns/")
+        and path.endswith("/adventure-sources/import-upload")
+    )
+
+
+class AdventureUploadBodyLimitMiddleware:
+    def __init__(self, app):  # noqa: ANN001
+        self.app = app
+
+    async def __call__(self, scope, receive, send):  # noqa: ANN001
+        if scope.get("type") != "http" or not _is_adventure_upload_request(
+            str(scope.get("method") or ""),
+            str(scope.get("path") or ""),
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        headers = {
+            key.decode("latin1").lower(): value.decode("latin1")
+            for key, value in scope.get("headers", [])
+        }
+        try:
+            content_length = int(headers.get("content-length") or "0")
+        except ValueError:
+            content_length = 0
+        if content_length > ADVENTURE_MULTIPART_UPLOAD_BYTES:
+            await JSONResponse(status_code=413, content=ADVENTURE_UPLOAD_TOO_LARGE)(scope, receive, send)
+            return
+
+        received = 0
+        buffered_messages: list[dict[str, object]] = []
+        while True:
+            message = await receive()
+            if message.get("type") != "http.request":
+                buffered_messages.append(message)
+                break
+            received += len(message.get("body") or b"")
+            if received > ADVENTURE_MULTIPART_UPLOAD_BYTES:
+                await JSONResponse(status_code=413, content=ADVENTURE_UPLOAD_TOO_LARGE)(scope, receive, send)
+                return
+            buffered_messages.append(message)
+            if not message.get("more_body", False):
+                break
+
+        async def replay_receive():  # noqa: ANN202
+            if buffered_messages:
+                return buffered_messages.pop(0)
+            message = await receive()
+            return message
+
+        await self.app(scope, replay_receive, send)
+
+
 def _api_origin(host: str, port: int) -> str | None:
     if not host or host == "0.0.0.0":
         return None
@@ -61,17 +117,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def reject_cross_site_unsafe_requests(request, call_next):  # noqa: ANN001
-        if (
-            request.method.upper() == "POST"
-            and request.url.path.startswith("/api/campaigns/")
-            and request.url.path.endswith("/adventure-sources/import-upload")
-        ):
-            try:
-                content_length = int(request.headers.get("content-length") or "0")
-            except ValueError:
-                content_length = 0
-            if content_length > ADVENTURE_MULTIPART_UPLOAD_BYTES:
-                return JSONResponse(status_code=413, content=ADVENTURE_UPLOAD_TOO_LARGE)
         if request.method.upper() in UNSAFE_METHODS:
             origin = request.headers.get("origin")
             fetch_site = request.headers.get("sec-fetch-site")
@@ -81,6 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return JSONResponse(status_code=403, content=CROSS_SITE_REJECTION)
         return await call_next(request)
 
+    app.add_middleware(AdventureUploadBodyLimitMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
