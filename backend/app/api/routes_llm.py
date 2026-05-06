@@ -110,7 +110,7 @@ ADVENTURE_DEPENDENCY_TASK = "adventure.dependency.suggestions"
 ADVENTURE_DEPENDENCY_PROMPT_VERSION = "adventure_dependency_suggestions_v1"
 ADVENTURE_DEPENDENCY_SCHEMA_VERSION = "adventure_dependency_suggestions_schema_v1"
 ADVENTURE_PREP_DRAFT_TASK = "adventure.prep.draft_blocks"
-PREP_DRAFT_PROMPT_VERSION = "adventure_prep_draft_blocks_v1"
+PREP_DRAFT_PROMPT_VERSION = "adventure_prep_draft_blocks_v1_1"
 PREP_DRAFT_SCHEMA_VERSION = "adventure_prep_draft_blocks_v1"
 PREP_DRAFT_PROVIDER_VIEW_SCHEMA_VERSION = "prep_draft_provider_view_schema_v1"
 PREP_DRAFT_TASK_FAMILY = "prep_draft_from_packet"
@@ -7435,13 +7435,18 @@ def _latest_prep_draft_out(db: Session, packet: PrepContextPacket) -> PrepDraftL
     latest_run = db.scalar(
         select(PrepDraftGenerationRun)
         .where(PrepDraftGenerationRun.packet_id == packet.id)
-        .order_by(PrepDraftGenerationRun.updated_at.desc(), PrepDraftGenerationRun.created_at.desc(), PrepDraftGenerationRun.id.desc())
+        .order_by(
+            PrepDraftGenerationRun.updated_at.desc(),
+            PrepDraftGenerationRun.created_at.desc(),
+            text("prep_draft_generation_runs.rowid DESC"),
+            PrepDraftGenerationRun.id.desc(),
+        )
         .limit(1)
     )
     latest_draft = db.scalar(
         select(PrepDraftPacket)
         .where(PrepDraftPacket.packet_id == packet.id, PrepDraftPacket.status != "discarded")
-        .order_by(PrepDraftPacket.created_at.desc(), PrepDraftPacket.id.desc())
+        .order_by(PrepDraftPacket.created_at.desc(), text("prep_draft_packets.rowid DESC"), PrepDraftPacket.id.desc())
         .limit(1)
     )
     state = _prep_draft_packet_state(db, packet.id)
@@ -7533,13 +7538,33 @@ def _provider_view_from_packet(packet: PrepContextPacket) -> tuple[dict[str, obj
 
 def _prep_draft_prompt(provider_view: dict[str, object]) -> str:
     item_ids: list[str] = []
+    citation_ids_by_block_type: dict[str, list[str]] = {block_type: [] for block_type in PREP_DRAFT_BLOCK_STANCES}
     buckets = provider_view.get("buckets") if isinstance(provider_view.get("buckets"), dict) else {}
-    for raw_items in buckets.values():
+    for bucket_name, raw_items in buckets.items():
         if not isinstance(raw_items, list):
             continue
         for item in raw_items:
             if isinstance(item, dict) and item.get("packet_item_id"):
-                item_ids.append(str(item["packet_item_id"]))
+                item_id = str(item["packet_item_id"])
+                item_ids.append(item_id)
+                content_class = str(item.get("content_class") or "")
+                bucket = str(item.get("bucket") or bucket_name or "")
+                if content_class == "raw_adventure_text" and bucket in {"current_sections", "pinned_next_sections", "manually_relevant_sections"}:
+                    citation_ids_by_block_type["adventure_as_written"].append(item_id)
+                    citation_ids_by_block_type["speculative_prep"].append(item_id)
+                if content_class == "blocked_review_required" and bucket == "review_required_sections":
+                    citation_ids_by_block_type["blocked_review_note"].append(item_id)
+                if content_class == "dependency_foresight" and bucket == "jit_adventure_foresight":
+                    citation_ids_by_block_type["dependency_warning"].append(item_id)
+                    citation_ids_by_block_type["foreshadowing_opportunity"].append(item_id)
+                    citation_ids_by_block_type["speculative_prep"].append(item_id)
+                if content_class == "progress_metadata":
+                    citation_ids_by_block_type["speculative_prep"].append(item_id)
+                citation_ids_by_block_type["gm_question"].append(item_id)
+    citation_ids_by_block_type = {
+        key: sorted(dict.fromkeys(value))
+        for key, value in citation_ids_by_block_type.items()
+    }
     return "\n".join(
         [
             "GM-PRIVATE PREP DRAFTING.",
@@ -7554,6 +7579,10 @@ def _prep_draft_prompt(provider_view: dict[str, object]) -> str:
             "Do not use a content field. Use title and bodyMarkdown for every block.",
             "Allowed blockType/stance pairs:",
             _json_dump(PREP_DRAFT_BLOCK_STANCES),
+            "Allowed packetItemIds by blockType. Do not emit a block type if its allowed list is empty:",
+            _json_dump(citation_ids_by_block_type),
+            "Citation rules are strict: adventure_as_written cites only raw adventure text; blocked_review_note cites only review-required items; dependency_warning and foreshadowing_opportunity cite only JIT Adventure Foresight dependency items; speculative_prep cites only raw adventure text, progress metadata, or dependency foresight; gm_question may cite any listed item.",
+            "Do not turn raw adventure text into dependency_warning or foreshadowing_opportunity. If there are no JIT Adventure Foresight items, omit dependency_warning and foreshadowing_opportunity blocks.",
             "Caps: max 10 total, 3 dependency_warning, 2 foreshadowing_opportunity, 3 gm_question, 2 speculative_prep.",
             "Do not include fields named canon_change, progress_change, prep_action, memory_evidence, public_safe, must_preserve, intent, save_to_prep, publish, canon, or played_event_claim.",
             f"VALID_PACKET_ITEM_IDS: {_json_dump(sorted(item_ids))}",
