@@ -49,6 +49,9 @@ def test_provider_context_guard_rejects_adventure_progress_refs():
         "prep_draft_packet",
         "prep_draft_block",
         "saved_prep_block",
+        "prep_merged_context_packet",
+        "prep_merged_context_packet_item",
+        "prep_merged_context_diagnostic",
     ]
     for kind in forbidden_kinds:
         try:
@@ -1821,6 +1824,207 @@ def test_saved_prep_blocks_are_exact_version_snapshots_and_purged(migrated_setti
     with sqlite3.connect(migrated_settings.db_path) as connection:
         assert connection.execute("SELECT COUNT(*) FROM saved_prep_blocks").fetchone()[0] == 0
     assert "Prepare the gate" not in json.dumps(client.get("/api/player-display").json(), ensure_ascii=False)
+
+
+def test_prep_merged_context_packet_preserves_lanes_selection_and_redaction(migrated_settings, monkeypatch):
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Merged Prep Campaign"}).json()
+    session = client.post(f"/api/campaigns/{campaign['id']}/sessions", json={"title": "Session 12"}).json()
+    scene = client.post(
+        f"/api/campaigns/{campaign['id']}/scenes",
+        json={"title": "Harbor Office", "summary": "", "session_id": session["id"]},
+    ).json()
+    source, _section, packet, packet_item_id = _prep_packet_for_current_adventure_section(client, campaign["id"])
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        return json.dumps(
+            {
+                "draftBlocks": [
+                    {
+                        "blockType": "adventure_as_written",
+                        "stance": "adventure_expectation",
+                        "title": "Prepare the gate",
+                        "bodyMarkdown": "Prepare the gate as written.",
+                        "packetItemIds": [packet_item_id],
+                    }
+                ]
+            }
+        ), {"usage": {"prompt_tokens": 100, "completion_tokens": 30}}
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    generated = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}/prep-drafts/generate",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert generated.status_code == 200, generated.json()
+    draft_id = generated.json()["latest_usable_draft_id"]
+    draft = client.get(f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}").json()
+    block = draft["blocks"][0]
+    saved = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}/saved-prep-blocks",
+        json={"blocks": [{"block_id": block["id"], "edit_version": block["edit_version"], "content_hash": block["current_content_hash"]}]},
+    )
+    assert saved.status_code == 200, saved.json()
+    saved_block = saved.json()["saved_prep_blocks"][0]
+
+    now = utc_now_z()
+    memory_id = str(uuid.uuid4())
+    recap_id = str(uuid.uuid4())
+    planning_id = str(uuid.uuid4())
+    with sessionmaker(bind=get_engine(migrated_settings))() as db:
+        db.add(
+            CampaignMemoryEntry(
+                id=memory_id,
+                campaign_id=campaign["id"],
+                session_id=session["id"],
+                source_candidate_id=None,
+                source_planning_marker_id=None,
+                source_proposal_option_id=None,
+                title="Varos is arrested",
+                body="Accepted table truth: Varos is under arrest.",
+                evidence_refs_json=json.dumps([{"kind": "session_recap", "id": recap_id}]),
+                tags_json="[]",
+                public_safe=False,
+                sensitivity_reason=None,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        db.add(
+            SessionRecap(
+                id=recap_id,
+                campaign_id=campaign["id"],
+                session_id=session["id"],
+                source_llm_run_id=None,
+                title="Harbor recap",
+                body_markdown="The party entered the harbor office.",
+                evidence_refs_json="[]",
+                public_safe=False,
+                sensitivity_reason=None,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        db.add(
+            PlanningMarker(
+                id=planning_id,
+                campaign_id=campaign["id"],
+                session_id=session["id"],
+                scene_id=scene["id"],
+                source_proposal_option_id=None,
+                scope_kind="scene",
+                status="active",
+                title="Ask about Varos",
+                marker_text="Consider asking how Varos's arrest changes the gate scene.",
+                original_marker_text=None,
+                lint_warnings_json="[]",
+                provenance_json=json.dumps({"kind": "manual"}),
+                edited_at=None,
+                edited_from_source=False,
+                expires_at=None,
+                canonized_at=None,
+                canon_memory_entry_id=memory_id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        db.commit()
+    transcript = client.post(
+        f"/api/campaigns/{campaign['id']}/scribe/transcript-events",
+        json={"session_id": session["id"], "scene_id": scene["id"], "body": "The harbor office scene was opened.", "source": "typed"},
+    )
+    assert transcript.status_code == 201, transcript.json()
+    note = client.post(
+        f"/api/campaigns/{campaign['id']}/notes",
+        json={
+            "title": "Harbor private note",
+            "private_body": "Private note: keep the writ hidden.",
+            "session_id": session["id"],
+            "scene_id": scene["id"],
+            "recall_status": "private_prep",
+        },
+    )
+    assert note.status_code == 201, note.json()
+
+    no_memory_payload = {
+        "source_id": source["id"],
+        "scope_kind": "scene",
+        "scene_id": scene["id"],
+        "saved_prep_block_ids": [saved_block["id"]],
+        "include_scoped_defaults": {"recaps": True, "transcript": True, "notes": True, "planning": True},
+    }
+    no_memory = client.post(f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/preview", json=no_memory_payload)
+    assert no_memory.status_code == 201, no_memory.json()
+    assert no_memory.json()["packet"]["buckets"]["campaign_truth_memory"] == []
+
+    payload = {**no_memory_payload, "memory_ids": [memory_id], "recap_ids": [recap_id], "note_ids": [note.json()["id"]], "planning_marker_ids": [planning_id]}
+    merged = client.post(f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/preview", json=payload)
+    assert merged.status_code == 201, merged.json()
+    merged_body = merged.json()
+    buckets = merged_body["packet"]["buckets"]
+    assert buckets["scope_metadata"][0]["authority_label"] == "operational_scope"
+    assert buckets["saved_adventure_prep"][0]["authority_label"] == "adventure_operational_prep"
+    assert buckets["campaign_truth_memory"][0]["authority_label"] == "campaign_truth"
+    assert buckets["reviewed_recaps"][0]["authority_label"] == "reviewed_summary"
+    assert buckets["played_evidence"][0]["authority_label"] == "played_evidence"
+    assert buckets["gm_private_notes"][0]["authority_label"] == "gm_private_note"
+    assert buckets["planning_markers"][0]["authority_label"] == "planning_intent"
+    assert "unresolved_threads" not in buckets
+    assert buckets["reviewed_recaps"][0]["payload"]["also_matched_default"] is True
+    assert buckets["gm_private_notes"][0]["payload"]["also_matched_default"] is True
+    assert buckets["planning_markers"][0]["payload"]["also_matched_default"] is True
+    diagnostics = merged_body["merge_diagnostics"]
+    assert any(item["diagnostic_type"] == "conflict" and item["conflict_type"] == "planning_marker_linked_to_memory" for item in diagnostics)
+    assert not any("proposed_resolution" in item for item in diagnostics)
+    assert merged.headers["cache-control"] == "no-store"
+
+    latest_match = client.post(f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/latest-match", json=payload)
+    latest_scope = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/prep-merged-context-packets/latest",
+        params={"scope_kind": "scene", "scene_id": scene["id"]},
+    )
+    assert latest_match.status_code == 200
+    assert latest_match.json()["id"] == merged_body["id"]
+    assert latest_scope.status_code == 200
+    assert latest_scope.json()["scope_hash"] == merged_body["scope_hash"]
+
+    edited_block = client.patch(
+        f"/api/campaigns/{campaign['id']}/prep-draft-blocks/{block['id']}",
+        json={"title": "Changed after merge", "body_markdown": "Changed draft body."},
+    )
+    assert edited_block.status_code == 200
+    stale_reject = client.post(f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/preview", json=payload)
+    assert stale_reject.status_code == 409
+    assert stale_reject.json()["error"]["code"] == "stale_saved_prep_selected"
+    stale_allowed = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/preview",
+        json={**payload, "include_stale_saved_prep": True},
+    )
+    assert stale_allowed.status_code == 201, stale_allowed.json()
+    assert "prep_draft_block_changed_after_save" in json.dumps(stale_allowed.json()["packet"]["buckets"]["saved_adventure_prep"], ensure_ascii=False)
+
+    note_patch = client.patch(
+        f"/api/notes/{note.json()['id']}",
+        json={"private_body": "Changed note body should redact old packet item."},
+    )
+    assert note_patch.status_code == 200, note_patch.json()
+    redacted = client.get(f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/{merged_body['id']}")
+    assert redacted.status_code == 200
+    redacted_body = redacted.json()
+    assert redacted_body["redacted"] is True
+    assert redacted_body["usable_for_6b4"] is False
+    assert redacted_body["original_packet_hash"] == merged_body["packet_hash"]
+    assert redacted_body["current_redacted_packet_hash"]
+    assert "Private note: keep the writ hidden." not in json.dumps(redacted_body, ensure_ascii=False)
+
+    player = client.get(
+        f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/{merged_body['id']}",
+        headers={"x-myroll-role": "player"},
+    )
+    assert player.status_code == 403
+    client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}")
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM prep_merged_context_packets").fetchone()[0] == 0
 
 
 def test_prep_draft_generation_rejects_invalid_packet_and_running_duplicate(migrated_settings, monkeypatch):

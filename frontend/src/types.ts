@@ -578,6 +578,69 @@ export type PrepContextPacketDetail = PrepContextPacketSummary & {
   excluded_diagnostics: Array<Record<string, unknown>>;
 };
 
+export type PrepMergedContextSelection = {
+  source_id: string;
+  scope_kind: "campaign" | "session" | "scene";
+  session_id?: string | null;
+  scene_id?: string | null;
+  saved_prep_block_ids: string[];
+  memory_ids?: string[];
+  recap_ids?: string[];
+  planning_marker_ids?: string[];
+  note_ids?: string[];
+  include_scoped_defaults?: {
+    recaps?: boolean;
+    transcript?: boolean;
+    notes?: boolean;
+    planning?: boolean;
+  };
+  include_stale_saved_prep?: boolean;
+};
+
+export type PrepMergedContextPacketSummary = {
+  id: string;
+  campaign_id: string;
+  source_id: string;
+  session_id: string | null;
+  scene_id: string | null;
+  packet_kind: "prep_merged_context_preview" | string;
+  scope_kind: "campaign" | "session" | "scene" | string;
+  status: "previewed" | "stale" | "discarded" | string;
+  packet_hash: string;
+  scope_hash: string;
+  selection_hash: string;
+  lane_hashes: Record<string, unknown>;
+  schema_version: string;
+  policy_version: string;
+  caps_version: string;
+  stale: boolean;
+  usable_for_6b4: boolean;
+  stale_reasons: string[];
+  redacted: boolean;
+  original_packet_hash: string | null;
+  current_redacted_packet_hash: string | null;
+  redaction_reasons: string[];
+  safe_diagnostic_counts: Record<string, unknown>;
+  budget_summary: Record<string, unknown>;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PrepMergedContextPacketDetail = PrepMergedContextPacketSummary & {
+  packet: {
+    buckets?: Record<string, Array<Record<string, unknown>>>;
+    budget_summary?: Record<string, unknown>;
+    provenance_summary?: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+  input_refs: Record<string, unknown>;
+  included_refs: Array<Record<string, unknown>>;
+  merge_diagnostics: Array<Record<string, unknown>>;
+  excluded_diagnostics: Array<Record<string, unknown>>;
+};
+
 export type PrepDraftGenerationRun = {
   id: string | null;
   packet_id: string;

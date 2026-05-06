@@ -58,6 +58,9 @@ import type {
   PlayerDisplayState,
   PrepContextPacketDetail,
   PrepContextPacketSummary,
+  PrepMergedContextPacketDetail,
+  PrepMergedContextPacketSummary,
+  PrepMergedContextSelection,
   PrepDraftBlock,
   PrepDraftGenerateResponse,
   PrepDraftLatest,
@@ -349,6 +352,39 @@ export const api = {
     ),
   discardPrepContextPacket: (campaignId: string, packetId: string) =>
     request<PrepContextPacketSummary>(`/api/campaigns/${campaignId}/prep-context-packets/${packetId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "discarded" })
+    }),
+  createPrepMergedContextPacketPreview: (campaignId: string, payload: PrepMergedContextSelection) =>
+    request<PrepMergedContextPacketDetail>(`/api/campaigns/${campaignId}/prep-merged-context-packets/preview`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  latestMatchingPrepMergedContextPacket: (campaignId: string, payload: PrepMergedContextSelection) =>
+    request<PrepMergedContextPacketSummary>(`/api/campaigns/${campaignId}/prep-merged-context-packets/latest-match`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  latestPrepMergedContextPacket: (
+    campaignId: string,
+    sourceId: string,
+    scopeKind: "campaign" | "session" | "scene",
+    sessionId?: string | null,
+    sceneId?: string | null
+  ) => {
+    const params = new URLSearchParams({ scope_kind: scopeKind });
+    if (sessionId) params.set("session_id", sessionId);
+    if (sceneId) params.set("scene_id", sceneId);
+    return request<PrepMergedContextPacketSummary>(
+      `/api/campaigns/${campaignId}/adventure-sources/${sourceId}/prep-merged-context-packets/latest?${params.toString()}`
+    );
+  },
+  prepMergedContextPacket: (campaignId: string, packetId: string, includeDiscarded = false) =>
+    request<PrepMergedContextPacketDetail>(
+      `/api/campaigns/${campaignId}/prep-merged-context-packets/${packetId}${includeDiscarded ? "?include_discarded=true" : ""}`
+    ),
+  discardPrepMergedContextPacket: (campaignId: string, packetId: string) =>
+    request<PrepMergedContextPacketSummary>(`/api/campaigns/${campaignId}/prep-merged-context-packets/${packetId}`, {
       method: "PATCH",
       body: JSON.stringify({ status: "discarded" })
     }),

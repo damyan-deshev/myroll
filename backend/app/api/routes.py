@@ -40,6 +40,7 @@ from backend.app.db.models import (
     Combatant,
     CustomFieldDefinition,
     CustomFieldValue,
+    CampaignMemoryEntry,
     Entity,
     LlmRun,
     Note,
@@ -53,6 +54,8 @@ from backend.app.db.models import (
     PrepDraftPacket,
     PrepDraftProviderConfirmation,
     PrepContextPacket,
+    PrepMergedContextPacket,
+    PlanningMarker,
     PublicSnippet,
     SavedPrepBlock,
     Scene,
@@ -63,6 +66,8 @@ from backend.app.db.models import (
     SceneMapToken,
     ScenePublicSnippetLink,
     ScribeCorpusCard,
+    SessionRecap,
+    SessionTranscriptEvent,
     WorkspaceWidget,
 )
 from backend.app.adventure_import import (
@@ -153,6 +158,10 @@ PREP_CONTEXT_WINDOW_SCHEMA_VERSION = "adventure_progress_window_schema_v1"
 PREP_CONTEXT_PACKET_POLICY_VERSION = "prep_context_packet_policy_v1"
 PREP_CONTEXT_PACKET_CAPS_VERSION = "prep_context_packet_caps_v1"
 PREP_CONTEXT_PACKET_KIND = "prep_context_preview"
+PREP_MERGED_CONTEXT_PACKET_SCHEMA_VERSION = "prep_merged_context_packet_schema_v1"
+PREP_MERGED_CONTEXT_PACKET_POLICY_VERSION = "prep_merged_context_policy_v1"
+PREP_MERGED_CONTEXT_PACKET_CAPS_VERSION = "prep_merged_context_caps_v1"
+PREP_MERGED_CONTEXT_PACKET_KIND = "prep_merged_context_preview"
 PREP_CONTEXT_PACKET_CAPS = {
     "max_raw_sections": 6,
     "max_raw_section_chars": 6000,
@@ -165,6 +174,18 @@ PREP_CONTEXT_PACKET_CAPS = {
     "max_suggested_dependency_cards": 3,
     "max_optional_foreshadowing_cards": 2,
     "max_excluded_diagnostics": 20,
+}
+PREP_MERGED_CONTEXT_CAPS = {
+    "max_saved_prep": 12,
+    "max_memory": 6,
+    "max_recaps": 3,
+    "max_session_recaps": 2,
+    "max_transcript": 12,
+    "max_notes": 5,
+    "max_planning": 6,
+    "max_merge_diagnostics": 12,
+    "max_excluded_diagnostics": 20,
+    "max_item_chars": 3000,
 }
 HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 FIELD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -1259,6 +1280,80 @@ class PrepContextPacketDetailOut(PrepContextPacketSummaryOut):
 
 
 class PrepContextPacketPatch(BaseModel):
+    status: str = Field(max_length=40)
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def trim_status(cls, value: object) -> object:
+        return _trim_required(value)
+
+
+class PrepMergedContextDefaultsIn(BaseModel):
+    recaps: bool = False
+    transcript: bool = False
+    notes: bool = False
+    planning: bool = False
+
+
+class PrepMergedContextPacketCreate(BaseModel):
+    source_id: UUID
+    scope_kind: str = Field(max_length=40)
+    session_id: UUID | None = None
+    scene_id: UUID | None = None
+    saved_prep_block_ids: list[UUID] = Field(min_length=1, max_length=12)
+    memory_ids: list[UUID] = Field(default_factory=list, max_length=6)
+    recap_ids: list[UUID] = Field(default_factory=list, max_length=12)
+    planning_marker_ids: list[UUID] = Field(default_factory=list, max_length=12)
+    note_ids: list[UUID] = Field(default_factory=list, max_length=12)
+    include_scoped_defaults: PrepMergedContextDefaultsIn = Field(default_factory=PrepMergedContextDefaultsIn)
+    include_stale_saved_prep: bool = False
+
+    @field_validator("scope_kind", mode="before")
+    @classmethod
+    def trim_scope_kind(cls, value: object) -> object:
+        return _trim_required(value)
+
+
+class PrepMergedContextPacketSummaryOut(BaseModel):
+    id: str
+    campaign_id: str
+    source_id: str
+    session_id: str | None
+    scene_id: str | None
+    packet_kind: str
+    scope_kind: str
+    status: str
+    packet_hash: str
+    scope_hash: str
+    selection_hash: str
+    lane_hashes: dict[str, object]
+    schema_version: str
+    policy_version: str
+    caps_version: str
+    stale: bool
+    usable_for_6b4: bool
+    stale_reasons: list[str]
+    redacted: bool
+    original_packet_hash: str | None
+    current_redacted_packet_hash: str | None
+    redaction_reasons: list[str]
+    safe_diagnostic_counts: dict[str, object]
+    budget_summary: dict[str, object]
+    created_by: str | None = None
+    updated_by: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class PrepMergedContextPacketDetailOut(PrepMergedContextPacketSummaryOut):
+    packet: dict[str, object]
+    input_refs: dict[str, object]
+    included_refs: list[dict[str, object]]
+    merge_diagnostics: list[dict[str, object]]
+    excluded_diagnostics: list[dict[str, object]]
+
+
+class PrepMergedContextPacketPatch(BaseModel):
     status: str = Field(max_length=40)
 
     @field_validator("status", mode="before")
@@ -3118,6 +3213,855 @@ def _build_prep_context_packet_payload(db: Session, *, source: AdventureSource) 
         "eligibility_window_hash": eligibility_window_hash,
         "packet_hash": packet_hash,
     }
+
+
+def _dedupe_uuid_strings(values: list[UUID]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for value in values:
+        text_value = str(value)
+        if text_value not in seen:
+            seen.add(text_value)
+            out.append(text_value)
+    return out
+
+
+def _prep_merged_scope_payload(
+    db: Session,
+    *,
+    campaign_id: str,
+    payload: PrepMergedContextPacketCreate,
+) -> tuple[AdventureSource, str | None, str | None, dict[str, object]]:
+    scope_kind = payload.scope_kind
+    if scope_kind not in {"campaign", "session", "scene"}:
+        raise api_error(400, "invalid_prep_merged_context_scope", "Merged prep context scope is invalid")
+    source = _require_adventure_source(db, payload.source_id, campaign_id)
+    if source.lifecycle_status != "established":
+        raise api_error(409, "adventure_source_not_established", "Merged prep context requires an established Adventure Source")
+    session_id: str | None = None
+    scene_id: str | None = None
+    session_title: str | None = None
+    scene_title: str | None = None
+    if scope_kind == "campaign":
+        if payload.session_id is not None or payload.scene_id is not None:
+            raise api_error(400, "invalid_prep_merged_context_scope", "Campaign merge scope cannot include session or scene ids")
+    elif scope_kind == "session":
+        if payload.session_id is None or payload.scene_id is not None:
+            raise api_error(400, "invalid_prep_merged_context_scope", "Session merge scope requires only session_id")
+        session = _require_session(db, payload.session_id)
+        if session.campaign_id != campaign_id:
+            raise api_error(404, "session_not_found", "Session not found")
+        session_id = session.id
+        session_title = session.title
+    else:
+        if payload.scene_id is None:
+            raise api_error(400, "invalid_prep_merged_context_scope", "Scene merge scope requires scene_id")
+        scene = _require_scene(db, payload.scene_id)
+        if scene.campaign_id != campaign_id:
+            raise api_error(404, "scene_not_found", "Scene not found")
+        if payload.session_id is not None and scene.session_id != str(payload.session_id):
+            raise api_error(400, "scene_session_mismatch", "Scene does not belong to the requested session")
+        scene_id = scene.id
+        scene_title = scene.title
+        session_id = scene.session_id
+        if session_id:
+            session = _require_session(db, session_id)
+            session_title = session.title
+    scope = {
+        "scope_kind": scope_kind,
+        "campaign_id": campaign_id,
+        "source_id": source.id,
+        "session_id": session_id,
+        "session_title": session_title,
+        "scene_id": scene_id,
+        "scene_title": scene_title,
+    }
+    return source, session_id, scene_id, scope
+
+
+def _prep_merged_selection_payload(payload: PrepMergedContextPacketCreate, *, source_id: str, session_id: str | None, scene_id: str | None) -> dict[str, object]:
+    return {
+        "source_id": source_id,
+        "session_id": session_id,
+        "scene_id": scene_id,
+        "saved_prep_block_ids": _dedupe_uuid_strings(payload.saved_prep_block_ids),
+        "memory_ids": _dedupe_uuid_strings(payload.memory_ids),
+        "recap_ids": _dedupe_uuid_strings(payload.recap_ids),
+        "planning_marker_ids": _dedupe_uuid_strings(payload.planning_marker_ids),
+        "note_ids": _dedupe_uuid_strings(payload.note_ids),
+        "include_scoped_defaults": payload.include_scoped_defaults.model_dump(),
+        "include_stale_saved_prep": payload.include_stale_saved_prep,
+    }
+
+
+def _merged_packet_item_id(lane: str, authority_label: str, source_refs: list[dict[str, object]], payload: dict[str, object], order_index: int) -> str:
+    digest = _prep_semantic_hash(
+        {
+            "lane": lane,
+            "authority_label": authority_label,
+            "source_refs": source_refs,
+            "payload_hash": _prep_semantic_hash(payload),
+            "order_index": order_index,
+        }
+    )[:20]
+    return f"mci_{digest}"
+
+
+def _merged_item(
+    *,
+    lane: str,
+    authority_label: str,
+    title: str,
+    source_refs: list[dict[str, object]],
+    inclusion_reason: str,
+    order_index: int,
+    payload: dict[str, object],
+    content_class: str = "metadata",
+    warnings: list[str] | None = None,
+    contains_raw_text: bool = False,
+    truncation: dict[str, object] | None = None,
+) -> dict[str, object]:
+    return {
+        "merged_packet_item_id": _merged_packet_item_id(lane, authority_label, source_refs, payload, order_index),
+        "lane": lane,
+        "authority_label": authority_label,
+        "content_class": content_class,
+        "title": title,
+        "source_refs": source_refs,
+        "inclusion_reason": inclusion_reason,
+        "order_index": order_index,
+        "contains_raw_text": contains_raw_text,
+        "warnings": warnings or [],
+        "truncation": truncation
+        or {
+            "truncated": False,
+            "original_char_count": 0,
+            "included_char_count": 0,
+            "reason": None,
+            "boundary_type": "none",
+        },
+        "payload": payload,
+    }
+
+
+def _truncate_merge_text(value: str) -> tuple[str, dict[str, object]]:
+    return _truncate_packet_text(
+        value,
+        per_item_cap=int(PREP_MERGED_CONTEXT_CAPS["max_item_chars"]),
+        remaining_total=int(PREP_MERGED_CONTEXT_CAPS["max_item_chars"]),
+    )
+
+
+def _prep_draft_block_content_hash_for_merge(block: PrepDraftBlock) -> str:
+    payload = {
+        "currentTitle": block.current_title,
+        "currentBodyMarkdown": block.current_body_markdown,
+        "blockType": block.block_type,
+        "stance": block.stance,
+        "packetItemIds": [str(item) for item in _json_load_array(block.packet_item_ids_json)],
+        "warnings": [item for item in _json_load_array(block.warnings_json) if isinstance(item, dict)],
+        "editVersion": block.edit_version,
+    }
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _saved_prep_lineage_warnings_for_merge(db: Session, saved: SavedPrepBlock) -> list[str]:
+    warnings: list[str] = []
+    source = db.get(AdventureSource, saved.source_id)
+    if source is None or source.lifecycle_status != "established":
+        warnings.append("source_not_established")
+    packet = db.get(PrepContextPacket, saved.packet_id)
+    if packet is None:
+        warnings.append("prep_context_packet_deleted")
+    else:
+        packet_state = _prep_packet_derived_state(db, packet)
+        if packet.status == "discarded":
+            warnings.append("prep_context_packet_discarded")
+        if bool(packet_state.get("stale")):
+            warnings.extend(str(item) for item in packet_state.get("stale_reasons", []))
+    draft = db.get(PrepDraftPacket, saved.draft_id)
+    if draft is None:
+        warnings.append("prep_draft_deleted")
+    elif draft.status == "discarded":
+        warnings.append("prep_draft_discarded")
+    block = db.get(PrepDraftBlock, saved.draft_block_id)
+    if block is None:
+        warnings.append("prep_draft_block_deleted")
+    else:
+        if block.status == "dismissed":
+            warnings.append("prep_draft_block_dismissed")
+        if block.edit_version != saved.draft_block_edit_version or _prep_draft_block_content_hash_for_merge(block) != saved.draft_block_content_hash:
+            warnings.append("prep_draft_block_changed_after_save")
+    return list(dict.fromkeys(warnings))
+
+
+def _merged_source_ref(kind: str, obj_id: str, revision: str | int | None = None, **extra: object) -> dict[str, object]:
+    ref: dict[str, object] = {"kind": kind, "id": obj_id}
+    if revision is not None:
+        ref["revision"] = revision
+    ref.update(extra)
+    return ref
+
+
+def _fetch_ordered_by_ids(db: Session, model: object, ids: list[str]) -> list[object]:
+    if not ids:
+        return []
+    rows = {getattr(row, "id"): row for row in db.scalars(select(model).where(model.id.in_(ids)))}  # type: ignore[attr-defined]
+    return [rows[item] for item in ids if item in rows]
+
+
+def _active_planning_marker(marker: PlanningMarker, *, now: str) -> bool:
+    return marker.status == "active" and (marker.expires_at is None or marker.expires_at > now)
+
+
+def _planning_scope_compatible(marker: PlanningMarker, *, scope_kind: str, session_id: str | None, scene_id: str | None) -> bool:
+    if marker.scope_kind == "campaign":
+        return True
+    if marker.scope_kind == "session":
+        return scope_kind in {"session", "scene"} and marker.session_id == session_id
+    if marker.scope_kind == "scene":
+        return scope_kind == "scene" and marker.scene_id == scene_id
+    return False
+
+
+def _merge_ref_key(ref: dict[str, object]) -> tuple[str, str]:
+    return (str(ref.get("kind") or ""), str(ref.get("id") or ref.get("section_id") or ref.get("card_id") or ""))
+
+
+def _add_merged_row(
+    rows: list[object],
+    row: object,
+    *,
+    explicit: bool,
+    inclusion_reasons: dict[str, str],
+    also_default: set[str],
+) -> None:
+    row_id = str(getattr(row, "id"))
+    if row_id not in {str(getattr(existing, "id")) for existing in rows}:
+        rows.append(row)
+        inclusion_reasons[row_id] = "explicit" if explicit else "scoped_default"
+    elif not explicit and inclusion_reasons.get(row_id) == "explicit":
+        also_default.add(row_id)
+
+
+def _build_prep_merged_context_packet_payload(
+    db: Session,
+    *,
+    campaign_id: str,
+    payload: PrepMergedContextPacketCreate,
+) -> dict[str, object]:
+    now = utc_now_z()
+    source, session_id, scene_id, scope = _prep_merged_scope_payload(db, campaign_id=campaign_id, payload=payload)
+    selection = _prep_merged_selection_payload(payload, source_id=source.id, session_id=session_id, scene_id=scene_id)
+    caps = dict(PREP_MERGED_CONTEXT_CAPS)
+    buckets: dict[str, list[dict[str, object]]] = {
+        "scope_metadata": [],
+        "saved_adventure_prep": [],
+        "campaign_truth_memory": [],
+        "reviewed_recaps": [],
+        "played_evidence": [],
+        "gm_private_notes": [],
+        "planning_markers": [],
+        "merge_diagnostics": [],
+        "excluded_diagnostics": [],
+    }
+    included_refs: list[dict[str, object]] = []
+    excluded_diagnostics: list[dict[str, object]] = []
+    merge_diagnostics: list[dict[str, object]] = []
+    overflow_counts: dict[str, int] = {lane: 0 for lane in buckets}
+    input_refs: dict[str, object] = {"scope": scope, "selection": selection, "included_refs": [], "excluded_refs": []}
+
+    scope_payload = {
+        "scope_kind": scope["scope_kind"],
+        "campaign_id": campaign_id,
+        "source_id": source.id,
+        "source_title": source.title,
+        "session_id": session_id,
+        "session_title": scope.get("session_title"),
+        "scene_id": scene_id,
+        "scene_title": scope.get("scene_title"),
+        "selected_saved_prep_block_ids": selection["saved_prep_block_ids"],
+    }
+    scope_ref = _merged_source_ref("prep_merge_scope", f"{campaign_id}:{source.id}:{scope['scope_kind']}", None)
+    buckets["scope_metadata"].append(
+        _merged_item(
+            lane="scope_metadata",
+            authority_label="operational_scope",
+            title="Merge scope",
+            source_refs=[scope_ref],
+            inclusion_reason="operational_scope",
+            order_index=0,
+            payload=scope_payload,
+            content_class="operational_scope",
+        )
+    )
+    included_refs.append(scope_ref)
+
+    saved_ids = _dedupe_uuid_strings(payload.saved_prep_block_ids)
+    saved_rows = _fetch_ordered_by_ids(db, SavedPrepBlock, saved_ids)
+    if len(saved_rows) != len(saved_ids):
+        raise api_error(404, "saved_prep_block_not_found", "One or more saved prep blocks were not found")
+    for index, row_obj in enumerate(saved_rows[: int(caps["max_saved_prep"])]):
+        saved = row_obj  # type: ignore[assignment]
+        if saved.campaign_id != campaign_id or saved.source_id != source.id:
+            raise api_error(404, "saved_prep_block_not_found", "Saved prep block not found")
+        if saved.status != "active":
+            raise api_error(409, "saved_prep_block_not_active", "Merged prep context requires active saved prep blocks")
+        lineage_warnings = _saved_prep_lineage_warnings_for_merge(db, saved)
+        if lineage_warnings and not payload.include_stale_saved_prep:
+            raise api_error(409, "stale_saved_prep_selected", "Selected saved prep has stale lineage", details={"saved_prep_block_id": saved.id, "warnings": lineage_warnings})
+        warning_codes = [str(item.get("code")) for item in _json_load_array(saved.warnings_json) if isinstance(item, dict)]
+        ref = _merged_source_ref(
+            "saved_prep_block",
+            saved.id,
+            saved.updated_at,
+            saved_prep_type=saved.saved_prep_type,
+            draft_block_content_hash=saved.draft_block_content_hash,
+            status=saved.status,
+        )
+        body, truncation = _truncate_merge_text(saved.saved_body_markdown)
+        payload_body = {
+            "saved_prep_block_id": saved.id,
+            "saved_prep_type": saved.saved_prep_type,
+            "original_block_type": saved.original_block_type,
+            "original_stance": saved.original_stance,
+            "title": saved.saved_title,
+            "body_markdown": body,
+            "packet_item_ids": _json_load_array(saved.packet_item_ids_json),
+            "source_refs": _json_load_array(saved.source_refs_json),
+            "lineage_warnings": lineage_warnings,
+        }
+        buckets["saved_adventure_prep"].append(
+            _merged_item(
+                lane="saved_adventure_prep",
+                authority_label="adventure_operational_prep",
+                title=saved.saved_title,
+                source_refs=[ref],
+                inclusion_reason="explicit",
+                order_index=index,
+                payload=payload_body,
+                content_class=saved.saved_prep_type,
+                warnings=[*warning_codes, *lineage_warnings],
+                contains_raw_text=True,
+                truncation=truncation,
+            )
+        )
+        included_refs.append(ref)
+        if lineage_warnings:
+            merge_diagnostics.append(
+                {
+                    "diagnostic_type": "conflict",
+                    "conflict_type": "stale_saved_prep_lineage",
+                    "involved_refs": [ref],
+                    "authority_labels": ["adventure_operational_prep"],
+                    "why_flagged": "Selected saved prep has stale lineage.",
+                    "confidence": "high",
+                    "resolution_status": "unresolved",
+                    "warnings": lineage_warnings,
+                }
+            )
+        if "review_required_not_clean_prep" in warning_codes or "saved_prep_not_clean_adventure_prep" in warning_codes:
+            merge_diagnostics.append(
+                {
+                    "diagnostic_type": "conflict",
+                    "conflict_type": "review_required_saved_prep",
+                    "involved_refs": [ref],
+                    "authority_labels": ["adventure_operational_prep"],
+                    "why_flagged": "Saved prep carries a review-required or not-clean-prep warning.",
+                    "confidence": "high",
+                    "resolution_status": "unresolved",
+                }
+            )
+    if len(saved_rows) > int(caps["max_saved_prep"]):
+        overflow_counts["saved_adventure_prep"] = len(saved_rows) - int(caps["max_saved_prep"])
+
+    memory_ids = _dedupe_uuid_strings(payload.memory_ids)
+    memory_rows = _fetch_ordered_by_ids(db, CampaignMemoryEntry, memory_ids)
+    if len(memory_rows) != len(memory_ids):
+        raise api_error(404, "memory_entry_not_found", "One or more memory entries were not found")
+    for index, row_obj in enumerate(memory_rows[: int(caps["max_memory"])]):
+        entry = row_obj  # type: ignore[assignment]
+        if entry.campaign_id != campaign_id:
+            raise api_error(404, "memory_entry_not_found", "Memory entry not found")
+        if session_id is not None and entry.session_id not in {None, session_id}:
+            raise api_error(400, "memory_scope_mismatch", "Memory entry is outside the selected merge scope")
+        ref = _merged_source_ref("campaign_memory_entry", entry.id, entry.updated_at, session_id=entry.session_id)
+        body, truncation = _truncate_merge_text(entry.body)
+        buckets["campaign_truth_memory"].append(
+            _merged_item(
+                lane="campaign_truth_memory",
+                authority_label="campaign_truth",
+                title=entry.title,
+                source_refs=[ref],
+                inclusion_reason="explicit",
+                order_index=index,
+                payload={"memory_entry_id": entry.id, "title": entry.title, "body": body, "evidence_refs": _json_load_array(entry.evidence_refs_json), "tags": _json_load_array(entry.tags_json)},
+                content_class="accepted_memory",
+                contains_raw_text=True,
+                truncation=truncation,
+            )
+        )
+        included_refs.append(ref)
+    if len(memory_rows) > int(caps["max_memory"]):
+        overflow_counts["campaign_truth_memory"] = len(memory_rows) - int(caps["max_memory"])
+
+    recap_inclusion: dict[str, str] = {}
+    recap_default_ids: set[str] = set()
+    recaps: list[SessionRecap] = []
+    for row_obj in _fetch_ordered_by_ids(db, SessionRecap, _dedupe_uuid_strings(payload.recap_ids)):
+        recap = row_obj  # type: ignore[assignment]
+        if recap.campaign_id != campaign_id:
+            raise api_error(404, "session_recap_not_found", "Session recap not found")
+        if session_id is not None and recap.session_id != session_id:
+            raise api_error(400, "recap_scope_mismatch", "Session recap is outside the selected merge scope")
+        _add_merged_row(recaps, recap, explicit=True, inclusion_reasons=recap_inclusion, also_default=recap_default_ids)
+    if payload.include_scoped_defaults.recaps:
+        statement = select(SessionRecap).where(SessionRecap.campaign_id == campaign_id)
+        recap_cap = int(caps["max_recaps"])
+        if session_id is not None:
+            statement = statement.where(SessionRecap.session_id == session_id)
+            recap_cap = int(caps["max_session_recaps"])
+        for recap in db.scalars(statement.order_by(SessionRecap.updated_at.desc(), SessionRecap.id).limit(recap_cap)):
+            _add_merged_row(recaps, recap, explicit=False, inclusion_reasons=recap_inclusion, also_default=recap_default_ids)
+    for index, recap in enumerate(recaps[: int(caps["max_recaps"])]):
+        ref = _merged_source_ref("session_recap", recap.id, recap.updated_at, session_id=recap.session_id)
+        body, truncation = _truncate_merge_text(recap.body_markdown)
+        buckets["reviewed_recaps"].append(
+            _merged_item(
+                lane="reviewed_recaps",
+                authority_label="reviewed_summary",
+                title=recap.title,
+                source_refs=[ref],
+                inclusion_reason=recap_inclusion.get(recap.id, "explicit"),
+                order_index=index,
+                payload={"session_recap_id": recap.id, "session_id": recap.session_id, "title": recap.title, "body_markdown": body, "evidence_refs": _json_load_array(recap.evidence_refs_json), "also_matched_default": recap.id in recap_default_ids},
+                content_class="reviewed_recap",
+                contains_raw_text=True,
+                truncation=truncation,
+            )
+        )
+        included_refs.append(ref)
+    if len(recaps) > int(caps["max_recaps"]):
+        overflow_counts["reviewed_recaps"] = len(recaps) - int(caps["max_recaps"])
+
+    if payload.include_scoped_defaults.transcript:
+        if session_id is None:
+            excluded_diagnostics.append({"code": "transcript_default_requires_session_scope", "lane": "played_evidence"})
+        else:
+            events = list(
+                db.scalars(
+                    select(SessionTranscriptEvent)
+                    .where(SessionTranscriptEvent.campaign_id == campaign_id, SessionTranscriptEvent.session_id == session_id)
+                    .order_by(SessionTranscriptEvent.order_index, SessionTranscriptEvent.created_at, SessionTranscriptEvent.id)
+                )
+            )
+            corrected = {event.corrects_event_id for event in events if event.corrects_event_id and event.event_type == "correction"}
+            projection = [event for event in events if event.id not in corrected]
+            if scene_id is not None:
+                projection = [event for event in projection if event.scene_id == scene_id]
+            for index, event in enumerate(projection[: int(caps["max_transcript"])]):
+                ref = _merged_source_ref("session_transcript_event", event.id, event.updated_at, session_id=event.session_id, scene_id=event.scene_id, order_index=event.order_index)
+                body, truncation = _truncate_merge_text(event.body)
+                buckets["played_evidence"].append(
+                    _merged_item(
+                        lane="played_evidence",
+                        authority_label="played_evidence",
+                        title=f"Transcript event #{event.order_index + 1}",
+                        source_refs=[ref],
+                        inclusion_reason="scoped_default",
+                        order_index=index,
+                        payload={"transcript_event_id": event.id, "session_id": event.session_id, "scene_id": event.scene_id, "event_type": event.event_type, "body": body},
+                        content_class="transcript_projection",
+                        contains_raw_text=True,
+                        truncation=truncation,
+                    )
+                )
+                included_refs.append(ref)
+            if len(projection) > int(caps["max_transcript"]):
+                overflow_counts["played_evidence"] = len(projection) - int(caps["max_transcript"])
+
+    note_inclusion: dict[str, str] = {}
+    note_default_ids: set[str] = set()
+    notes: list[Note] = []
+    for row_obj in _fetch_ordered_by_ids(db, Note, _dedupe_uuid_strings(payload.note_ids)):
+        note = row_obj  # type: ignore[assignment]
+        if note.campaign_id != campaign_id or note.recall_status == "archived":
+            raise api_error(404, "note_not_found", "Note not found")
+        if scene_id is not None and note.scene_id != scene_id:
+            raise api_error(400, "note_scope_mismatch", "Note is outside the selected merge scope")
+        if scene_id is None and session_id is not None and note.session_id != session_id:
+            raise api_error(400, "note_scope_mismatch", "Note is outside the selected merge scope")
+        _add_merged_row(notes, note, explicit=True, inclusion_reasons=note_inclusion, also_default=note_default_ids)
+    if payload.include_scoped_defaults.notes:
+        statement = select(Note).where(Note.campaign_id == campaign_id, Note.recall_status != "archived")
+        if scene_id is not None:
+            statement = statement.where(Note.scene_id == scene_id)
+        elif session_id is not None:
+            statement = statement.where(Note.session_id == session_id)
+        else:
+            statement = statement.where(text("0 = 1"))
+        for note in db.scalars(statement.order_by(Note.updated_at.desc(), Note.id).limit(int(caps["max_notes"]))):
+            _add_merged_row(notes, note, explicit=False, inclusion_reasons=note_inclusion, also_default=note_default_ids)
+    for index, note in enumerate(notes[: int(caps["max_notes"])]):
+        ref = _merged_source_ref("note", note.id, note.updated_at, session_id=note.session_id, scene_id=note.scene_id, recall_status=note.recall_status)
+        body, truncation = _truncate_merge_text(note.private_body)
+        buckets["gm_private_notes"].append(
+            _merged_item(
+                lane="gm_private_notes",
+                authority_label="gm_private_note",
+                title=note.title,
+                source_refs=[ref],
+                inclusion_reason=note_inclusion.get(note.id, "explicit"),
+                order_index=index,
+                payload={"note_id": note.id, "title": note.title, "private_body": body, "tags": _json_load_array(note.tags_json), "also_matched_default": note.id in note_default_ids},
+                content_class="gm_private_note",
+                contains_raw_text=True,
+                truncation=truncation,
+            )
+        )
+        included_refs.append(ref)
+    if len(notes) > int(caps["max_notes"]):
+        overflow_counts["gm_private_notes"] = len(notes) - int(caps["max_notes"])
+
+    planning_inclusion: dict[str, str] = {}
+    planning_default_ids: set[str] = set()
+    planning: list[PlanningMarker] = []
+    for row_obj in _fetch_ordered_by_ids(db, PlanningMarker, _dedupe_uuid_strings(payload.planning_marker_ids)):
+        marker = row_obj  # type: ignore[assignment]
+        if marker.campaign_id != campaign_id:
+            raise api_error(404, "planning_marker_not_found", "Planning marker not found")
+        if not _active_planning_marker(marker, now=now) or not _planning_scope_compatible(marker, scope_kind=payload.scope_kind, session_id=session_id, scene_id=scene_id):
+            raise api_error(400, "planning_marker_scope_mismatch", "Planning marker is not active or scope-compatible")
+        _add_merged_row(planning, marker, explicit=True, inclusion_reasons=planning_inclusion, also_default=planning_default_ids)
+    if payload.include_scoped_defaults.planning:
+        for marker in db.scalars(select(PlanningMarker).where(PlanningMarker.campaign_id == campaign_id).order_by(PlanningMarker.updated_at.desc(), PlanningMarker.id)):
+            if _active_planning_marker(marker, now=now) and _planning_scope_compatible(marker, scope_kind=payload.scope_kind, session_id=session_id, scene_id=scene_id):
+                _add_merged_row(planning, marker, explicit=False, inclusion_reasons=planning_inclusion, also_default=planning_default_ids)
+            if len(planning) >= int(caps["max_planning"]):
+                break
+    included_memory_ids = {str(getattr(item, "id")) for item in memory_rows}
+    for index, marker in enumerate(planning[: int(caps["max_planning"])]):
+        ref = _merged_source_ref("planning_marker", marker.id, marker.updated_at, session_id=marker.session_id, scene_id=marker.scene_id, status=marker.status)
+        body, truncation = _truncate_merge_text(marker.marker_text)
+        buckets["planning_markers"].append(
+            _merged_item(
+                lane="planning_markers",
+                authority_label="planning_intent",
+                title=marker.title,
+                source_refs=[ref],
+                inclusion_reason=planning_inclusion.get(marker.id, "explicit"),
+                order_index=index,
+                payload={"planning_marker_id": marker.id, "scope_kind": marker.scope_kind, "status": marker.status, "title": marker.title, "marker_text": body, "provenance": _json_load_object(marker.provenance_json), "canon_memory_entry_id": marker.canon_memory_entry_id, "also_matched_default": marker.id in planning_default_ids},
+                content_class="planning_intent",
+                contains_raw_text=True,
+                truncation=truncation,
+            )
+        )
+        included_refs.append(ref)
+        if marker.canon_memory_entry_id and marker.canon_memory_entry_id in included_memory_ids:
+            merge_diagnostics.append(
+                {
+                    "diagnostic_type": "conflict",
+                    "conflict_type": "planning_marker_linked_to_memory",
+                    "involved_refs": [ref, _merged_source_ref("campaign_memory_entry", marker.canon_memory_entry_id)],
+                    "authority_labels": ["planning_intent", "campaign_truth"],
+                    "why_flagged": "Planning marker is explicitly linked to an accepted memory item.",
+                    "confidence": "high",
+                    "resolution_status": "unresolved",
+                }
+            )
+    if len(planning) > int(caps["max_planning"]):
+        overflow_counts["planning_markers"] = len(planning) - int(caps["max_planning"])
+
+    saved_source_ref_keys: set[tuple[str, str]] = set()
+    for item in buckets["saved_adventure_prep"]:
+        item_payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+        payload_refs = item_payload.get("source_refs") if isinstance(item_payload, dict) else []
+        if isinstance(payload_refs, list):
+            for ref in payload_refs:
+                if isinstance(ref, dict):
+                    saved_source_ref_keys.add(_merge_ref_key(ref))
+    for lane in ("campaign_truth_memory", "reviewed_recaps", "planning_markers"):
+        for item in buckets[lane]:
+            item_payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+            refs = item_payload.get("evidence_refs") if isinstance(item_payload, dict) else []
+            if not isinstance(refs, list):
+                refs = item.get("source_refs", []) if isinstance(item.get("source_refs"), list) else []
+            for ref in refs:
+                if isinstance(ref, dict) and _merge_ref_key(ref) in saved_source_ref_keys:
+                    merge_diagnostics.append(
+                        {
+                            "diagnostic_type": "related_refs_review",
+                            "involved_refs": [ref],
+                            "authority_labels": ["adventure_operational_prep", str(item.get("authority_label") or "")],
+                            "why_flagged": "Saved prep and campaign lane share an explicit source/provenance ref.",
+                            "confidence": "medium",
+                            "resolution_status": "unresolved",
+                        }
+                    )
+
+    for index, diagnostic in enumerate(merge_diagnostics[: int(caps["max_merge_diagnostics"])]):
+        buckets["merge_diagnostics"].append(
+            _merged_item(
+                lane="merge_diagnostics",
+                authority_label="diagnostic_only",
+                title=str(diagnostic.get("conflict_type") or diagnostic.get("diagnostic_type") or "diagnostic"),
+                source_refs=[ref for ref in diagnostic.get("involved_refs", []) if isinstance(ref, dict)],
+                inclusion_reason="merge_diagnostic",
+                order_index=index,
+                payload=diagnostic,
+                content_class="diagnostic_only",
+            )
+        )
+    if len(merge_diagnostics) > int(caps["max_merge_diagnostics"]):
+        overflow_counts["merge_diagnostics"] = len(merge_diagnostics) - int(caps["max_merge_diagnostics"])
+    for index, diagnostic in enumerate(excluded_diagnostics[: int(caps["max_excluded_diagnostics"])]):
+        buckets["excluded_diagnostics"].append(
+            _merged_item(
+                lane="excluded_diagnostics",
+                authority_label="diagnostic_only",
+                title=str(diagnostic.get("code") or "excluded"),
+                source_refs=[],
+                inclusion_reason="excluded_diagnostic",
+                order_index=index,
+                payload=diagnostic,
+                content_class="diagnostic_only",
+            )
+        )
+    if len(excluded_diagnostics) > int(caps["max_excluded_diagnostics"]):
+        overflow_counts["excluded_diagnostics"] = len(excluded_diagnostics) - int(caps["max_excluded_diagnostics"])
+
+    lane_hashes = {lane: _prep_semantic_hash(items) for lane, items in buckets.items()}
+    budget_summary = {
+        "policy_version": PREP_MERGED_CONTEXT_PACKET_POLICY_VERSION,
+        "caps_version": PREP_MERGED_CONTEXT_PACKET_CAPS_VERSION,
+        "caps": caps,
+        "included_counts": {lane: len(items) for lane, items in buckets.items()},
+        "overflow_counts": overflow_counts,
+    }
+    provenance_summary = {
+        "versions": {
+            "schema_version": PREP_MERGED_CONTEXT_PACKET_SCHEMA_VERSION,
+            "policy_version": PREP_MERGED_CONTEXT_PACKET_POLICY_VERSION,
+            "caps_version": PREP_MERGED_CONTEXT_PACKET_CAPS_VERSION,
+        },
+        "source": {"source_id": source.id, "campaign_id": campaign_id, "title": source.title, "lifecycle_status": source.lifecycle_status, "import_revision": source.import_revision, "source_hash": source.source_hash},
+        "selection": selection,
+        "lane_hashes": lane_hashes,
+    }
+    packet = {
+        "packet_kind": PREP_MERGED_CONTEXT_PACKET_KIND,
+        "schema_version": PREP_MERGED_CONTEXT_PACKET_SCHEMA_VERSION,
+        "policy_version": PREP_MERGED_CONTEXT_PACKET_POLICY_VERSION,
+        "caps_version": PREP_MERGED_CONTEXT_PACKET_CAPS_VERSION,
+        "scope": scope,
+        "buckets": buckets,
+        "budget_summary": budget_summary,
+        "provenance_summary": provenance_summary,
+    }
+    input_refs["included_refs"] = included_refs
+    input_refs["excluded_refs"] = excluded_diagnostics
+    scope_hash = _prep_semantic_hash({"scope": scope, "versions": provenance_summary["versions"]})
+    selection_hash = _prep_semantic_hash({"selection": selection, "scope_hash": scope_hash})
+    packet_hash = _prep_semantic_hash({"packet": packet, "input_refs": input_refs, "merge_diagnostics": merge_diagnostics, "excluded_diagnostics": excluded_diagnostics})
+    return {
+        "source": source,
+        "session_id": session_id,
+        "scene_id": scene_id,
+        "scope_hash": scope_hash,
+        "selection_hash": selection_hash,
+        "packet_hash": packet_hash,
+        "lane_hashes": lane_hashes,
+        "packet": packet,
+        "input_refs": input_refs,
+        "included_refs": included_refs,
+        "merge_diagnostics": merge_diagnostics,
+        "excluded_diagnostics": excluded_diagnostics,
+        "safe_diagnostic_counts": _prep_safe_diagnostic_counts([*merge_diagnostics, *excluded_diagnostics]),
+    }
+
+
+def _mark_prep_merged_context_packets_stale_for_source(db: Session, *, source_id: str) -> None:
+    db.execute(
+        update(PrepMergedContextPacket)
+        .where(PrepMergedContextPacket.source_id == source_id, PrepMergedContextPacket.status == "previewed")
+        .values(status="stale", updated_at=utc_now_z())
+    )
+
+
+def _mark_prep_merged_context_packets_stale_for_ref(db: Session, *, ref_id: str) -> None:
+    db.execute(
+        update(PrepMergedContextPacket)
+        .where(PrepMergedContextPacket.packet_json.like(f"%{ref_id}%"), PrepMergedContextPacket.status == "previewed")
+        .values(status="stale", updated_at=utc_now_z())
+    )
+
+
+def _mark_prep_merged_context_packets_stale_for_session(db: Session, *, campaign_id: str, session_id: str) -> None:
+    db.execute(
+        update(PrepMergedContextPacket)
+        .where(
+            PrepMergedContextPacket.campaign_id == campaign_id,
+            PrepMergedContextPacket.session_id == session_id,
+            PrepMergedContextPacket.status == "previewed",
+        )
+        .values(status="stale", updated_at=utc_now_z())
+    )
+
+
+def _redact_prep_merged_context_note_items(db: Session, *, note_id: str, reason: str) -> None:
+    packets = list(db.scalars(select(PrepMergedContextPacket).where(PrepMergedContextPacket.packet_json.like(f"%{note_id}%"))))
+    now = utc_now_z()
+    for packet in packets:
+        packet_payload = _json_load_object(packet.packet_json)
+        changed = False
+        buckets = packet_payload.get("buckets")
+        if isinstance(buckets, dict):
+            note_items = buckets.get("gm_private_notes")
+            if isinstance(note_items, list):
+                for item in note_items:
+                    if not isinstance(item, dict):
+                        continue
+                    source_refs = item.get("source_refs")
+                    if not isinstance(source_refs, list) or not any(isinstance(ref, dict) and ref.get("kind") == "note" and ref.get("id") == note_id for ref in source_refs):
+                        continue
+                    item["title"] = "Redacted note"
+                    item["contains_raw_text"] = False
+                    warnings = item.get("warnings") if isinstance(item.get("warnings"), list) else []
+                    item["warnings"] = [*warnings, "note_payload_redacted"]
+                    item_payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+                    item["payload"] = {
+                        "note_id": note_id,
+                        "redacted": True,
+                        "redaction_reason": reason,
+                        "original_payload_hash": _prep_semantic_hash(item_payload),
+                    }
+                    changed = True
+        if not changed:
+            continue
+        if packet.original_packet_hash is None:
+            packet.original_packet_hash = packet.packet_hash
+        packet.packet_json = _prep_canonical_json(packet_payload)
+        packet.current_redacted_packet_hash = _prep_semantic_hash(packet_payload)
+        reasons = [str(item) for item in _json_load_array(packet.redaction_reasons_json)]
+        if reason not in reasons:
+            reasons.append(reason)
+        packet.redaction_reasons_json = _prep_canonical_json(reasons)
+        packet.redacted = True
+        packet.redacted_at = now
+        if packet.status == "previewed":
+            packet.status = "stale"
+        packet.updated_at = now
+
+
+def _prep_merged_packet_derived_state(db: Session, packet: PrepMergedContextPacket) -> dict[str, object]:
+    stale_reasons: list[str] = []
+    if packet.schema_version != PREP_MERGED_CONTEXT_PACKET_SCHEMA_VERSION:
+        stale_reasons.append("merged_packet_schema_version_changed")
+    if packet.policy_version != PREP_MERGED_CONTEXT_PACKET_POLICY_VERSION:
+        stale_reasons.append("merged_packet_policy_version_changed")
+    if packet.caps_version != PREP_MERGED_CONTEXT_PACKET_CAPS_VERSION:
+        stale_reasons.append("merged_packet_caps_version_changed")
+    source = db.get(AdventureSource, packet.source_id)
+    if source is None:
+        stale_reasons.append("adventure_source_unavailable")
+    elif source.lifecycle_status != "established":
+        stale_reasons.append("adventure_source_not_established")
+    if packet.status == "stale":
+        stale_reasons.append("persisted_stale_marker")
+    if packet.status == "discarded":
+        stale_reasons.append("packet_discarded")
+    if packet.redacted:
+        stale_reasons.append("packet_redacted")
+    for ref in _json_load_array(packet.included_refs_json):
+        if not isinstance(ref, dict):
+            continue
+        kind = str(ref.get("kind") or "")
+        ref_id = str(ref.get("id") or "")
+        revision = ref.get("revision")
+        if kind == "prep_merge_scope":
+            continue
+        model = {
+            "saved_prep_block": SavedPrepBlock,
+            "campaign_memory_entry": CampaignMemoryEntry,
+            "session_recap": SessionRecap,
+            "session_transcript_event": SessionTranscriptEvent,
+            "note": Note,
+            "planning_marker": PlanningMarker,
+        }.get(kind)
+        row = db.get(model, ref_id) if model and ref_id else None
+        if row is None:
+            stale_reasons.append(f"{kind}_missing")
+            continue
+        current_revision = getattr(row, "updated_at", None)
+        if revision is not None and current_revision != revision:
+            stale_reasons.append(f"{kind}_changed")
+        if kind == "saved_prep_block":
+            saved = row
+            if saved.status != "active":
+                stale_reasons.append("saved_prep_block_not_active")
+            stale_reasons.extend(f"saved_prep_{warning}" for warning in _saved_prep_lineage_warnings_for_merge(db, saved))
+        elif kind == "note" and row.recall_status == "archived":
+            stale_reasons.append("note_archived")
+        elif kind == "planning_marker" and not _active_planning_marker(row, now=utc_now_z()):
+            stale_reasons.append("planning_marker_not_active")
+        elif kind == "session_transcript_event":
+            correction = db.scalar(select(SessionTranscriptEvent).where(SessionTranscriptEvent.corrects_event_id == ref_id).limit(1))
+            if correction is not None:
+                stale_reasons.append("session_transcript_event_corrected")
+    stale = any(reason != "packet_discarded" for reason in stale_reasons)
+    return {
+        "stale": stale,
+        "usable_for_6b4": packet.status == "previewed" and not stale_reasons and not packet.redacted,
+        "stale_reasons": sorted(set(stale_reasons)),
+    }
+
+
+def _prep_merged_packet_summary_out(db: Session, packet: PrepMergedContextPacket) -> PrepMergedContextPacketSummaryOut:
+    state = _prep_merged_packet_derived_state(db, packet)
+    packet_payload = _json_load_object(packet.packet_json)
+    return PrepMergedContextPacketSummaryOut(
+        id=packet.id,
+        campaign_id=packet.campaign_id,
+        source_id=packet.source_id,
+        session_id=packet.session_id,
+        scene_id=packet.scene_id,
+        packet_kind=packet.packet_kind,
+        scope_kind=packet.scope_kind,
+        status=packet.status,
+        packet_hash=packet.packet_hash,
+        scope_hash=packet.scope_hash,
+        selection_hash=packet.selection_hash,
+        lane_hashes=_json_load_object(packet.lane_hashes_json),
+        schema_version=packet.schema_version,
+        policy_version=packet.policy_version,
+        caps_version=packet.caps_version,
+        stale=bool(state["stale"]),
+        usable_for_6b4=bool(state["usable_for_6b4"]),
+        stale_reasons=[str(item) for item in state["stale_reasons"]],
+        redacted=packet.redacted,
+        original_packet_hash=packet.original_packet_hash,
+        current_redacted_packet_hash=packet.current_redacted_packet_hash,
+        redaction_reasons=[str(item) for item in _json_load_array(packet.redaction_reasons_json)],
+        safe_diagnostic_counts=_json_load_object(packet.safe_diagnostic_counts_json),
+        budget_summary=packet_payload.get("budget_summary") if isinstance(packet_payload.get("budget_summary"), dict) else {},
+        created_by=packet.created_by,
+        updated_by=packet.updated_by,
+        created_at=packet.created_at,
+        updated_at=packet.updated_at,
+    )
+
+
+def _prep_merged_packet_detail_out(db: Session, packet: PrepMergedContextPacket) -> PrepMergedContextPacketDetailOut:
+    summary = _prep_merged_packet_summary_out(db, packet)
+    return PrepMergedContextPacketDetailOut(
+        **summary.model_dump(),
+        packet=_json_load_object(packet.packet_json),
+        input_refs=_json_load_object(packet.input_refs_json),
+        included_refs=[item for item in _json_load_array(packet.included_refs_json) if isinstance(item, dict)],
+        merge_diagnostics=[item for item in _json_load_array(packet.merge_diagnostics_json) if isinstance(item, dict)],
+        excluded_diagnostics=[item for item in _json_load_array(packet.excluded_diagnostics_json) if isinstance(item, dict)],
+    )
 
 
 def _mark_prep_context_packets_stale(db: Session, *, source_id: str) -> None:
@@ -6052,6 +6996,7 @@ def patch_note(note_id: UUID, payload: NotePatch, db: DbSession) -> NoteOut:
     with db.begin():
         note = _require_note(db, note_id)
         data = payload.model_dump(exclude_unset=True)
+        redact_merged_packets = any(key in data for key in ("title", "private_body", "session_id", "scene_id", "recall_status"))
         if "session_id" in data or "scene_id" in data or "asset_id" in data:
             session_id, scene_id, asset_id = _validate_note_links(
                 db,
@@ -6075,6 +7020,8 @@ def patch_note(note_id: UUID, payload: NotePatch, db: DbSession) -> NoteOut:
         if "recall_status" in data and data["recall_status"] is not None:
             note.recall_status = _require_note_recall_status(str(data["recall_status"]))
         note.updated_at = utc_now_z()
+        if redact_merged_packets:
+            _redact_prep_merged_context_note_items(db, note_id=note.id, reason="note_payload_changed")
     return _note_out(note)
 
 
@@ -6301,6 +7248,7 @@ def patch_adventure_source(campaign_id: UUID, source_id: UUID, payload: Adventur
             db.flush()
             _mark_adventure_spine_stale(db, source_id=source.id)
             _mark_prep_context_packets_stale(db, source_id=source.id)
+            _mark_prep_merged_context_packets_stale_for_source(db, source_id=source.id)
             rebuild_campaign_corpus(db, source.campaign_id)
     return _adventure_source_out(source)
 
@@ -6321,6 +7269,7 @@ def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request
         db.execute(delete(PrepDraftPacket).where(PrepDraftPacket.source_id == source.id))
         db.execute(delete(PrepDraftGenerationRun).where(PrepDraftGenerationRun.source_id == source.id))
         db.execute(delete(PrepDraftProviderConfirmation).where(PrepDraftProviderConfirmation.source_id == source.id))
+        db.execute(delete(PrepMergedContextPacket).where(PrepMergedContextPacket.source_id == source.id))
         db.execute(delete(AdventureDependencyCard).where(AdventureDependencyCard.source_id == source.id))
         db.execute(delete(AdventureDependencyGenerationScope).where(AdventureDependencyGenerationScope.source_id == source.id))
         db.execute(delete(AdventureSpineArtifact).where(AdventureSpineArtifact.source_id == source.id))
@@ -6587,6 +7536,189 @@ def patch_prep_context_packet(
         packet.updated_by = actor
         packet.updated_at = utc_now_z()
     return _prep_packet_summary_out(db, packet)
+
+
+@router.post(
+    "/api/campaigns/{campaign_id}/prep-merged-context-packets/preview",
+    response_model=PrepMergedContextPacketDetailOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_prep_merged_context_packet_preview(
+    campaign_id: UUID,
+    payload: PrepMergedContextPacketCreate,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> PrepMergedContextPacketDetailOut:
+    actor = _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        built = _build_prep_merged_context_packet_payload(db, campaign_id=str(campaign_id), payload=payload)
+        source = built["source"]
+        now = utc_now_z()
+        packet = PrepMergedContextPacket(
+            id=_new_id(),
+            campaign_id=str(campaign_id),
+            source_id=source.id,
+            session_id=built["session_id"],
+            scene_id=built["scene_id"],
+            packet_kind=PREP_MERGED_CONTEXT_PACKET_KIND,
+            scope_kind=payload.scope_kind,
+            status="previewed",
+            packet_hash=str(built["packet_hash"]),
+            scope_hash=str(built["scope_hash"]),
+            selection_hash=str(built["selection_hash"]),
+            lane_hashes_json=_prep_canonical_json(built["lane_hashes"]),
+            schema_version=PREP_MERGED_CONTEXT_PACKET_SCHEMA_VERSION,
+            policy_version=PREP_MERGED_CONTEXT_PACKET_POLICY_VERSION,
+            caps_version=PREP_MERGED_CONTEXT_PACKET_CAPS_VERSION,
+            packet_json=_prep_canonical_json(built["packet"]),
+            input_refs_json=_prep_canonical_json(built["input_refs"]),
+            included_refs_json=_prep_canonical_json(built["included_refs"]),
+            merge_diagnostics_json=_prep_canonical_json(built["merge_diagnostics"]),
+            excluded_diagnostics_json=_prep_canonical_json(built["excluded_diagnostics"]),
+            safe_diagnostic_counts_json=_prep_canonical_json(built["safe_diagnostic_counts"]),
+            created_by=actor,
+            updated_by=actor,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(packet)
+        db.flush()
+    return _prep_merged_packet_detail_out(db, packet)
+
+
+@router.post(
+    "/api/campaigns/{campaign_id}/prep-merged-context-packets/latest-match",
+    response_model=PrepMergedContextPacketSummaryOut,
+)
+def get_latest_matching_prep_merged_context_packet(
+    campaign_id: UUID,
+    payload: PrepMergedContextPacketCreate,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> PrepMergedContextPacketSummaryOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    built = _build_prep_merged_context_packet_payload(db, campaign_id=str(campaign_id), payload=payload)
+    source = built["source"]
+    packet = db.scalar(
+        select(PrepMergedContextPacket)
+        .where(
+            PrepMergedContextPacket.campaign_id == str(campaign_id),
+            PrepMergedContextPacket.source_id == source.id,
+            PrepMergedContextPacket.scope_hash == str(built["scope_hash"]),
+            PrepMergedContextPacket.selection_hash == str(built["selection_hash"]),
+            PrepMergedContextPacket.status != "discarded",
+        )
+        .order_by(PrepMergedContextPacket.created_at.desc(), PrepMergedContextPacket.id.desc())
+        .limit(1)
+    )
+    if packet is None:
+        raise api_error(404, "prep_merged_context_packet_not_found", "Merged prep context packet preview not found")
+    return _prep_merged_packet_summary_out(db, packet)
+
+
+@router.get(
+    "/api/campaigns/{campaign_id}/adventure-sources/{source_id}/prep-merged-context-packets/latest",
+    response_model=PrepMergedContextPacketSummaryOut,
+)
+def get_latest_prep_merged_context_packet(
+    campaign_id: UUID,
+    source_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    scope_kind: str,
+    session_id: UUID | None = None,
+    scene_id: UUID | None = None,
+) -> PrepMergedContextPacketSummaryOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    source = _require_adventure_source(db, source_id, campaign_id)
+    pseudo_payload = PrepMergedContextPacketCreate(
+        source_id=source_id,
+        scope_kind=scope_kind,
+        session_id=session_id,
+        scene_id=scene_id,
+        saved_prep_block_ids=[UUID(int=0)],
+    )
+    _, resolved_session_id, resolved_scene_id, scope = _prep_merged_scope_payload(db, campaign_id=str(campaign_id), payload=pseudo_payload)
+    scope_hash = _prep_semantic_hash(
+        {
+            "scope": scope,
+            "versions": {
+                "schema_version": PREP_MERGED_CONTEXT_PACKET_SCHEMA_VERSION,
+                "policy_version": PREP_MERGED_CONTEXT_PACKET_POLICY_VERSION,
+                "caps_version": PREP_MERGED_CONTEXT_PACKET_CAPS_VERSION,
+            },
+        }
+    )
+    packet = db.scalar(
+        select(PrepMergedContextPacket)
+        .where(
+            PrepMergedContextPacket.campaign_id == source.campaign_id,
+            PrepMergedContextPacket.source_id == source.id,
+            PrepMergedContextPacket.scope_kind == scope_kind,
+            PrepMergedContextPacket.session_id.is_(None) if resolved_session_id is None else PrepMergedContextPacket.session_id == resolved_session_id,
+            PrepMergedContextPacket.scene_id.is_(None) if resolved_scene_id is None else PrepMergedContextPacket.scene_id == resolved_scene_id,
+            PrepMergedContextPacket.scope_hash == scope_hash,
+            PrepMergedContextPacket.status != "discarded",
+        )
+        .order_by(PrepMergedContextPacket.created_at.desc(), PrepMergedContextPacket.id.desc())
+        .limit(1)
+    )
+    if packet is None:
+        raise api_error(404, "prep_merged_context_packet_not_found", "Merged prep context packet preview not found")
+    return _prep_merged_packet_summary_out(db, packet)
+
+
+@router.get("/api/campaigns/{campaign_id}/prep-merged-context-packets/{packet_id}", response_model=PrepMergedContextPacketDetailOut)
+def get_prep_merged_context_packet(
+    campaign_id: UUID,
+    packet_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    include_discarded: bool = False,
+) -> PrepMergedContextPacketDetailOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    packet = db.get(PrepMergedContextPacket, str(packet_id))
+    if packet is None or packet.campaign_id != str(campaign_id):
+        raise api_error(404, "prep_merged_context_packet_not_found", "Merged prep context packet preview not found")
+    if packet.status == "discarded" and not include_discarded:
+        raise api_error(404, "prep_merged_context_packet_discarded", "Discarded merged prep context packet requires explicit detail access")
+    return _prep_merged_packet_detail_out(db, packet)
+
+
+@router.patch("/api/campaigns/{campaign_id}/prep-merged-context-packets/{packet_id}", response_model=PrepMergedContextPacketSummaryOut)
+def patch_prep_merged_context_packet(
+    campaign_id: UUID,
+    packet_id: UUID,
+    payload: PrepMergedContextPacketPatch,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> PrepMergedContextPacketSummaryOut:
+    actor = _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    if payload.status != "discarded":
+        raise api_error(400, "invalid_prep_merged_context_packet_status", "6B-3 only allows discarding merged prep context packet previews")
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        packet = db.get(PrepMergedContextPacket, str(packet_id))
+        if packet is None or packet.campaign_id != str(campaign_id):
+            raise api_error(404, "prep_merged_context_packet_not_found", "Merged prep context packet preview not found")
+        packet.status = "discarded"
+        packet.updated_by = actor
+        packet.updated_at = utc_now_z()
+    return _prep_merged_packet_summary_out(db, packet)
 
 
 @router.patch("/api/campaigns/{campaign_id}/adventure-sections/{section_id}/progress", response_model=AdventureProgressOverlayOut)

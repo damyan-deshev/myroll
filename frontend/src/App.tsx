@@ -82,6 +82,8 @@ import type {
   Note,
   PlayerDisplayState,
   PrepContextPacketDetail,
+  PrepMergedContextPacketDetail,
+  PrepMergedContextSelection,
   PrepDraftBlock,
   PrepDraftPacket,
   SavedPrepBlock,
@@ -3164,6 +3166,18 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const [draftBlockEdits, setDraftBlockEdits] = useState<Record<string, { title: string; body_markdown: string }>>({});
   const [selectedDraftBlockIds, setSelectedDraftBlockIds] = useState<Record<string, boolean>>({});
   const [showArchivedSavedPrep, setShowArchivedSavedPrep] = useState(false);
+  const [selectedMergedPacketId, setSelectedMergedPacketId] = useState<string | null>(null);
+  const [mergeScopeKind, setMergeScopeKind] = useState<"campaign" | "session" | "scene">("campaign");
+  const [mergeIncludeRecaps, setMergeIncludeRecaps] = useState(false);
+  const [mergeIncludeTranscript, setMergeIncludeTranscript] = useState(false);
+  const [mergeIncludeNotes, setMergeIncludeNotes] = useState(false);
+  const [mergeIncludePlanning, setMergeIncludePlanning] = useState(false);
+  const [mergeIncludeStaleSavedPrep, setMergeIncludeStaleSavedPrep] = useState(false);
+  const [selectedMergeSavedPrepIds, setSelectedMergeSavedPrepIds] = useState<Record<string, boolean>>({});
+  const [selectedMergeMemoryIds, setSelectedMergeMemoryIds] = useState<Record<string, boolean>>({});
+  const [selectedMergeRecapIds, setSelectedMergeRecapIds] = useState<Record<string, boolean>>({});
+  const [selectedMergeNoteIds, setSelectedMergeNoteIds] = useState<Record<string, boolean>>({});
+  const [selectedMergePlanningIds, setSelectedMergePlanningIds] = useState<Record<string, boolean>>({});
 
   const sourcesQuery = useQuery({
     queryKey: ["adventure-sources", props.selectedCampaignId],
@@ -3248,6 +3262,50 @@ export function AdventureWidget(props: SharedWidgetProps) {
     retry: false,
     gcTime: 0
   });
+  const mergeScopeSessionId = mergeScopeKind === "campaign" ? null : props.selectedSessionId;
+  const mergeScopeSceneId = mergeScopeKind === "scene" ? props.selectedSceneId : null;
+  const mergeScopeValid =
+    mergeScopeKind === "campaign" ||
+    (mergeScopeKind === "session" && Boolean(props.selectedSessionId)) ||
+    (mergeScopeKind === "scene" && Boolean(props.selectedSceneId));
+  const mergeMemoryQuery = useQuery({
+    queryKey: ["memory-entries", props.selectedCampaignId, mergeScopeKind === "campaign" ? null : props.selectedSessionId],
+    queryFn: () => api.memoryEntries(props.selectedCampaignId!, mergeScopeKind === "campaign" ? null : props.selectedSessionId),
+    enabled: Boolean(props.selectedCampaignId),
+    retry: false
+  });
+  const mergeRecapsQuery = useQuery({
+    queryKey: ["session-recaps", props.selectedCampaignId, mergeScopeKind === "campaign" ? null : props.selectedSessionId],
+    queryFn: () => api.sessionRecaps(props.selectedCampaignId!, mergeScopeKind === "campaign" ? null : props.selectedSessionId),
+    enabled: Boolean(props.selectedCampaignId && (mergeScopeKind === "campaign" || props.selectedSessionId)),
+    retry: false
+  });
+  const mergeNotesQuery = useQuery({
+    queryKey: ["notes", props.selectedCampaignId],
+    queryFn: () => api.notes(props.selectedCampaignId!),
+    enabled: Boolean(props.selectedCampaignId),
+    retry: false
+  });
+  const mergePlanningQuery = useQuery({
+    queryKey: ["planning-markers", props.selectedCampaignId],
+    queryFn: () => api.planningMarkers(props.selectedCampaignId!),
+    enabled: Boolean(props.selectedCampaignId),
+    retry: false
+  });
+  const mergedLatestByScopeQuery = useQuery({
+    queryKey: ["prep-merged-context-latest", props.selectedCampaignId, selectedSource?.id, mergeScopeKind, mergeScopeSessionId, mergeScopeSceneId],
+    queryFn: () => api.latestPrepMergedContextPacket(props.selectedCampaignId!, selectedSource!.id, mergeScopeKind, mergeScopeSessionId, mergeScopeSceneId),
+    enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established" && mergeScopeValid),
+    retry: false,
+    gcTime: 0
+  });
+  const mergedPacketDetailQuery = useQuery({
+    queryKey: ["prep-merged-context-detail", props.selectedCampaignId, selectedMergedPacketId],
+    queryFn: () => api.prepMergedContextPacket(props.selectedCampaignId!, selectedMergedPacketId!),
+    enabled: Boolean(props.selectedCampaignId && selectedMergedPacketId),
+    retry: false,
+    gcTime: 0
+  });
 
   useEffect(() => {
     if (!selectedSource && sourcesQuery.data?.sources[0]) {
@@ -3262,6 +3320,12 @@ export function AdventureWidget(props: SharedWidgetProps) {
     setSelectedPrepDraftId(null);
     setDraftBlockEdits({});
     setSelectedDraftBlockIds({});
+    setSelectedMergedPacketId(null);
+    setSelectedMergeSavedPrepIds({});
+    setSelectedMergeMemoryIds({});
+    setSelectedMergeRecapIds({});
+    setSelectedMergeNoteIds({});
+    setSelectedMergePlanningIds({});
     setSearchText("");
   }, [selectedSource?.id]);
 
@@ -3276,6 +3340,12 @@ export function AdventureWidget(props: SharedWidgetProps) {
     if (selectedSectionId && sections.some((section) => section.id === selectedSectionId)) return;
     setSelectedSectionId(sections[0]?.id ?? null);
   }, [selectedSectionId, sourceQuery.data]);
+
+  function invalidateMergedContextPackets() {
+    void queryClient.invalidateQueries({
+      predicate: (query) => typeof query.queryKey[0] === "string" && query.queryKey[0].startsWith("prep-merged-context")
+    });
+  }
 
   const uploadSource = useMutation({
     mutationFn: () => api.importAdventureSourceUpload(props.selectedCampaignId!, { file: importFile!, title: importTitle }),
@@ -3298,6 +3368,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, source.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, source.id] });
       void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, source.id] });
+      invalidateMergedContextPackets();
     }
   });
   const deleteSource = useMutation({
@@ -3311,6 +3382,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       queryClient.removeQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, deletedId] });
       queryClient.removeQueries({ queryKey: ["prep-context-packet-detail", props.selectedCampaignId] });
       queryClient.removeQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, deletedId] });
+      queryClient.removeQueries({ predicate: (query) => typeof query.queryKey[0] === "string" && query.queryKey[0].startsWith("prep-merged-context") });
       void queryClient.invalidateQueries({ queryKey: ["adventure-sources", props.selectedCampaignId] });
     }
   });
@@ -3325,6 +3397,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, section.source_id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, section.source_id] });
       void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, section.source_id] });
+      invalidateMergedContextPackets();
     }
   });
   const generateSpine = useMutation({
@@ -3379,6 +3452,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+      invalidateMergedContextPackets();
     }
   });
   const patchDependencyCard = useMutation({
@@ -3389,6 +3463,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+      invalidateMergedContextPackets();
     }
   });
   const patchProgress = useMutation({
@@ -3407,6 +3482,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+      invalidateMergedContextPackets();
     }
   });
   const upsertProgressPin = useMutation({
@@ -3416,6 +3492,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+      invalidateMergedContextPackets();
     }
   });
   const deleteProgressPin = useMutation({
@@ -3425,6 +3502,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+      invalidateMergedContextPackets();
     }
   });
   const buildPrepPacket = useMutation({
@@ -3506,12 +3584,36 @@ export function AdventureWidget(props: SharedWidgetProps) {
       setSelectedDraftBlockIds({});
       void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-draft-detail", props.selectedCampaignId, selectedPrepDraftId] });
+      invalidateMergedContextPackets();
     }
   });
   const archiveSavedPrepBlock = useMutation({
     mutationFn: (savedBlock: SavedPrepBlock) => api.archiveSavedPrepBlock(props.selectedCampaignId!, savedBlock.id),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+      invalidateMergedContextPackets();
+    }
+  });
+  const buildMergedPrepPacket = useMutation({
+    mutationFn: (payload: PrepMergedContextSelection) => api.createPrepMergedContextPacketPreview(props.selectedCampaignId!, payload),
+    onSuccess: (packet) => {
+      setSelectedMergedPacketId(packet.id);
+      queryClient.setQueryData(["prep-merged-context-detail", props.selectedCampaignId, packet.id], packet);
+      invalidateMergedContextPackets();
+    }
+  });
+  const findLatestMatchingMergedPrepPacket = useMutation({
+    mutationFn: (payload: PrepMergedContextSelection) => api.latestMatchingPrepMergedContextPacket(props.selectedCampaignId!, payload),
+    onSuccess: (packet) => {
+      setSelectedMergedPacketId(packet.id);
+      void queryClient.invalidateQueries({ queryKey: ["prep-merged-context-detail", props.selectedCampaignId, packet.id] });
+    }
+  });
+  const discardMergedPrepPacket = useMutation({
+    mutationFn: (packetId: string) => api.discardPrepMergedContextPacket(props.selectedCampaignId!, packetId),
+    onSuccess: () => {
+      setSelectedMergedPacketId(null);
+      invalidateMergedContextPackets();
     }
   });
 
@@ -3550,6 +3652,14 @@ export function AdventureWidget(props: SharedWidgetProps) {
     patchPrepDraftBlock.error ??
     savePrepDraftBlocks.error ??
     archiveSavedPrepBlock.error ??
+    buildMergedPrepPacket.error ??
+    findLatestMatchingMergedPrepPacket.error ??
+    discardMergedPrepPacket.error ??
+    mergedPacketDetailQuery.error ??
+    mergeMemoryQuery.error ??
+    mergeRecapsQuery.error ??
+    mergeNotesQuery.error ??
+    mergePlanningQuery.error ??
     savedPrepBlocksQuery.error ??
     deleteSource.error;
 
@@ -3637,6 +3747,50 @@ export function AdventureWidget(props: SharedWidgetProps) {
     savePrepDraftBlocks.mutate(blocks);
   }
 
+  function selectedIds(state: Record<string, boolean>): string[] {
+    return Object.entries(state)
+      .filter(([, selected]) => selected)
+      .map(([id]) => id);
+  }
+
+  function mergeSelectionPayload(): PrepMergedContextSelection | null {
+    if (!selectedSource || !mergeScopeValid) return null;
+    const savedIds = savedPrepBlocks
+      .filter((saved) => saved.status === "active" && selectedMergeSavedPrepIds[saved.id])
+      .map((saved) => saved.id);
+    if (!savedIds.length) return null;
+    return {
+      source_id: selectedSource.id,
+      scope_kind: mergeScopeKind,
+      session_id: mergeScopeSessionId,
+      scene_id: mergeScopeSceneId,
+      saved_prep_block_ids: savedIds,
+      memory_ids: selectedIds(selectedMergeMemoryIds),
+      recap_ids: selectedIds(selectedMergeRecapIds),
+      planning_marker_ids: selectedIds(selectedMergePlanningIds),
+      note_ids: selectedIds(selectedMergeNoteIds),
+      include_scoped_defaults: {
+        recaps: mergeIncludeRecaps,
+        transcript: mergeIncludeTranscript,
+        notes: mergeIncludeNotes,
+        planning: mergeIncludePlanning
+      },
+      include_stale_saved_prep: mergeIncludeStaleSavedPrep
+    };
+  }
+
+  function buildMergedPreview() {
+    const payload = mergeSelectionPayload();
+    if (!payload) return;
+    buildMergedPrepPacket.mutate(payload);
+  }
+
+  function findLatestMatchingMergedPreview() {
+    const payload = mergeSelectionPayload();
+    if (!payload) return;
+    findLatestMatchingMergedPrepPacket.mutate(payload);
+  }
+
   function dependencyAnchorLabel(anchor: Record<string, unknown>): string {
     const label = typeof anchor.label === "string" && anchor.label.trim() ? anchor.label.trim() : "";
     const sections = Array.isArray(anchor.section_ids) ? anchor.section_ids.length : 0;
@@ -3679,6 +3833,27 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const prepDraftDetail: PrepDraftPacket | undefined = prepDraftDetailQuery.data;
   const selectedSaveBlocks = (prepDraftDetail?.blocks ?? []).filter((block) => selectedDraftBlockIds[block.id] && block.status !== "dismissed");
   const savedPrepBlocks = savedPrepBlocksQuery.data?.saved_prep_blocks ?? [];
+  const selectedMergedSavedPrepCount = savedPrepBlocks.filter((saved) => saved.status === "active" && selectedMergeSavedPrepIds[saved.id]).length;
+  const mergeMemoryChoices = mergeMemoryQuery.data?.entries ?? [];
+  const mergeRecapChoices = mergeRecapsQuery.data?.recaps ?? [];
+  const mergeNoteChoices = (mergeNotesQuery.data?.notes ?? []).filter((note) => {
+    if (note.recall_status === "archived") return false;
+    if (mergeScopeKind === "scene") return note.scene_id === props.selectedSceneId;
+    if (mergeScopeKind === "session") return note.session_id === props.selectedSessionId;
+    return true;
+  });
+  const nowMs = Date.now();
+  const mergePlanningChoices = (mergePlanningQuery.data?.planning_markers ?? []).filter((marker) => {
+    if (marker.status !== "active") return false;
+    if (marker.expires_at && Date.parse(marker.expires_at) <= nowMs) return false;
+    if (mergeScopeKind === "scene") return marker.scope_kind === "campaign" || marker.scene_id === props.selectedSceneId || marker.session_id === props.selectedSessionId;
+    if (mergeScopeKind === "session") return marker.scope_kind === "campaign" || marker.session_id === props.selectedSessionId;
+    return marker.scope_kind === "campaign";
+  });
+  const latestMergedPacket = mergedLatestByScopeQuery.data;
+  const mergedPacketDetail: PrepMergedContextPacketDetail | undefined = mergedPacketDetailQuery.data;
+  const mergedBuckets: Record<string, Array<Record<string, unknown>>> = mergedPacketDetail?.packet.buckets ?? {};
+  const mergeCanBuild = Boolean(selectedSource && mergeScopeValid && selectedMergedSavedPrepCount);
 
   return (
     <div className="adventure-widget">
@@ -4350,7 +4525,15 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                        {savedPrepBlocks.map((saved) => (
 	                          <div key={saved.id} className="spine-summary-card">
 	                            <div className="section-heading">
-	                              <strong>{saved.saved_prep_type.replace(/_/g, " ")}</strong>
+	                              <label className="inline-check">
+	                                <input
+	                                  type="checkbox"
+	                                  checked={Boolean(selectedMergeSavedPrepIds[saved.id])}
+	                                  onChange={(event) => setSelectedMergeSavedPrepIds((old) => ({ ...old, [saved.id]: event.target.checked }))}
+	                                  disabled={saved.status !== "active"}
+	                                />
+	                                <strong>{saved.saved_prep_type.replace(/_/g, " ")}</strong>
+	                              </label>
 	                              <span className="badge-row">
 	                                <StatusBadge label={saved.status} tone={saved.status === "active" ? "ok" : "warn"} />
 	                                <StatusBadge label={`draft v${saved.draft_block_edit_version}`} />
@@ -4376,6 +4559,182 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                    ) : (
 	                      <EmptyText text="No saved private prep snapshots for this source." />
 	                    )}
+	                  </div>
+	                  <div className="spine-summary-card">
+	                    <div className="section-heading">
+	                      <strong>GM-Private Prep Context Merge Preview</strong>
+	                      <span className="badge-row">
+	                        <StatusBadge label="GM-private" tone="warn" />
+	                        <StatusBadge label="merge is not reconciliation" tone="warn" />
+	                        {latestMergedPacket ? <StatusBadge label={latestMergedPacket.usable_for_6b4 ? "usable preview" : latestMergedPacket.redacted ? "redacted" : latestMergedPacket.stale ? "stale" : latestMergedPacket.status} tone={latestMergedPacket.usable_for_6b4 ? "ok" : "warn"} /> : null}
+	                      </span>
+	                    </div>
+	                    <p className="muted-block">This merges selected saved adventure prep with explicitly selected or narrowly scoped campaign lanes. It does not draft, resolve conflicts, update canon, or publish.</p>
+	                    <div className="inline-form">
+	                      <label>
+	                        <span>Scope</span>
+	                        <select value={mergeScopeKind} onChange={(event) => setMergeScopeKind(event.target.value as "campaign" | "session" | "scene")}>
+	                          <option value="campaign">Campaign</option>
+	                          <option value="session" disabled={!props.selectedSessionId}>Session</option>
+	                          <option value="scene" disabled={!props.selectedSceneId}>Scene</option>
+	                        </select>
+	                      </label>
+	                      <label className="inline-check">
+	                        <input type="checkbox" checked={mergeIncludeRecaps} onChange={(event) => setMergeIncludeRecaps(event.target.checked)} />
+	                        <span>Scoped recaps</span>
+	                      </label>
+	                      <label className="inline-check">
+	                        <input type="checkbox" checked={mergeIncludeTranscript} onChange={(event) => setMergeIncludeTranscript(event.target.checked)} disabled={mergeScopeKind === "campaign"} />
+	                        <span>Transcript projection</span>
+	                      </label>
+	                      <label className="inline-check">
+	                        <input type="checkbox" checked={mergeIncludeNotes} onChange={(event) => setMergeIncludeNotes(event.target.checked)} disabled={mergeScopeKind === "campaign"} />
+	                        <span>Scoped notes</span>
+	                      </label>
+	                      <label className="inline-check">
+	                        <input type="checkbox" checked={mergeIncludePlanning} onChange={(event) => setMergeIncludePlanning(event.target.checked)} />
+	                        <span>Active planning</span>
+	                      </label>
+	                      <label className="inline-check">
+	                        <input type="checkbox" checked={mergeIncludeStaleSavedPrep} onChange={(event) => setMergeIncludeStaleSavedPrep(event.target.checked)} />
+	                        <span>Allow stale saved prep with warnings</span>
+	                      </label>
+	                    </div>
+	                    <div className="spine-status-grid">
+	                      <div className="spine-summary-card">
+	                        <strong>Explicit accepted memory</strong>
+	                        <small>Accepted memory is explicit-only in v1.</small>
+	                        {mergeMemoryChoices.slice(0, 6).map((entry) => (
+	                          <label key={entry.id} className="inline-check">
+	                            <input
+	                              type="checkbox"
+	                              checked={Boolean(selectedMergeMemoryIds[entry.id])}
+	                              onChange={(event) => setSelectedMergeMemoryIds((old) => ({ ...old, [entry.id]: event.target.checked }))}
+	                            />
+	                            <span>{entry.title}</span>
+	                          </label>
+	                        ))}
+	                        {mergeMemoryChoices.length > 6 ? <small>{mergeMemoryChoices.length - 6} additional memory entries not shown.</small> : null}
+	                      </div>
+	                      <div className="spine-summary-card">
+	                        <strong>Explicit recaps</strong>
+	                        {mergeRecapChoices.slice(0, 6).map((recap) => (
+	                          <label key={recap.id} className="inline-check">
+	                            <input
+	                              type="checkbox"
+	                              checked={Boolean(selectedMergeRecapIds[recap.id])}
+	                              onChange={(event) => setSelectedMergeRecapIds((old) => ({ ...old, [recap.id]: event.target.checked }))}
+	                            />
+	                            <span>{recap.title}</span>
+	                          </label>
+	                        ))}
+	                        {mergeRecapChoices.length > 6 ? <small>{mergeRecapChoices.length - 6} additional recaps not shown.</small> : null}
+	                      </div>
+	                      <div className="spine-summary-card">
+	                        <strong>Explicit GM notes</strong>
+	                        {mergeNoteChoices.slice(0, 6).map((note) => (
+	                          <label key={note.id} className="inline-check">
+	                            <input
+	                              type="checkbox"
+	                              checked={Boolean(selectedMergeNoteIds[note.id])}
+	                              onChange={(event) => setSelectedMergeNoteIds((old) => ({ ...old, [note.id]: event.target.checked }))}
+	                            />
+	                            <span>{note.title}</span>
+	                          </label>
+	                        ))}
+	                        {mergeNoteChoices.length > 6 ? <small>{mergeNoteChoices.length - 6} additional notes not shown.</small> : null}
+	                      </div>
+	                      <div className="spine-summary-card">
+	                        <strong>Explicit planning markers</strong>
+	                        {mergePlanningChoices.slice(0, 6).map((marker) => (
+	                          <label key={marker.id} className="inline-check">
+	                            <input
+	                              type="checkbox"
+	                              checked={Boolean(selectedMergePlanningIds[marker.id])}
+	                              onChange={(event) => setSelectedMergePlanningIds((old) => ({ ...old, [marker.id]: event.target.checked }))}
+	                            />
+	                            <span>{marker.title}</span>
+	                          </label>
+	                        ))}
+	                        {mergePlanningChoices.length > 6 ? <small>{mergePlanningChoices.length - 6} additional active markers not shown.</small> : null}
+	                      </div>
+	                    </div>
+	                    <div className="token-actions">
+	                      <button onClick={buildMergedPreview} disabled={!mergeCanBuild || buildMergedPrepPacket.isPending}>
+	                        Build merge preview
+	                      </button>
+	                      <button onClick={findLatestMatchingMergedPreview} disabled={!mergeCanBuild || findLatestMatchingMergedPrepPacket.isPending}>
+	                        Find latest matching selection
+	                      </button>
+	                      {latestMergedPacket ? (
+	                        <button onClick={() => setSelectedMergedPacketId(latestMergedPacket.id)} disabled={mergedPacketDetailQuery.isFetching}>
+	                          View latest for scope
+	                        </button>
+	                      ) : null}
+	                      {mergedPacketDetail ? (
+	                        <button onClick={() => discardMergedPrepPacket.mutate(mergedPacketDetail.id)} disabled={discardMergedPrepPacket.isPending || mergedPacketDetail.status === "discarded"}>
+	                          Discard merge preview
+	                        </button>
+	                      ) : null}
+	                    </div>
+	                    {!mergeCanBuild ? <small>Select at least one active saved prep block and a valid scope to build a merge preview.</small> : null}
+	                    {mergedLatestByScopeQuery.error instanceof ApiError && mergedLatestByScopeQuery.error.code !== "prep_merged_context_packet_not_found" ? (
+	                      <ErrorLine error={mergedLatestByScopeQuery.error} />
+	                    ) : null}
+	                    {latestMergedPacket ? (
+	                      <div className="spine-summary-card">
+	                        <div className="badge-row">
+	                          <StatusBadge label={`status ${latestMergedPacket.status}`} tone={latestMergedPacket.status === "previewed" ? "ok" : "warn"} />
+	                          <StatusBadge label={`packet ${String(latestMergedPacket.packet_hash ?? "").slice(0, 10) || "pending"}`} />
+	                          <StatusBadge label={`scope ${String(latestMergedPacket.scope_hash ?? "").slice(0, 10) || "pending"}`} />
+	                          <StatusBadge label={`selection ${String(latestMergedPacket.selection_hash ?? "").slice(0, 10) || "pending"}`} />
+	                          {latestMergedPacket.redacted ? <StatusBadge label="redacted" tone="warn" /> : null}
+	                        </div>
+	                        {(latestMergedPacket.stale_reasons ?? []).length ? <small>Stale reasons: {latestMergedPacket.stale_reasons.join(", ")}</small> : <small>Latest merged preview is current for this scope.</small>}
+	                      </div>
+	                    ) : (
+	                      <EmptyText text="No merged prep context preview exists for this scope yet." />
+	                    )}
+	                    {mergedPacketDetail ? (
+	                      <div className="spine-status-grid">
+	                        {Object.entries(mergedBuckets).map(([bucket, items]) => (
+	                          <div key={bucket} className="spine-summary-card">
+	                            <div className="section-heading">
+	                              <strong>{bucket.replace(/_/g, " ")}</strong>
+	                              <StatusBadge label={`${items.length}`} />
+	                            </div>
+	                            {items.slice(0, 6).map((item) => {
+	                              const payload = item.payload && typeof item.payload === "object" ? (item.payload as Record<string, unknown>) : {};
+	                              const warnings = Array.isArray(item.warnings) ? item.warnings.map((warning) => packetScalar(warning)).filter(Boolean) : [];
+	                              return (
+	                                <div key={packetScalar(item.merged_packet_item_id)} className="warning-card">
+	                                  <FileText size={15} />
+	                                  <span>
+	                                    {packetItemTitle(item)} · {packetScalar(item.authority_label)}
+	                                    {packetScalar(payload.title) ? ` · ${packetScalar(payload.title)}` : ""}
+	                                    {warnings.length ? ` · warnings: ${warnings.join(", ")}` : ""}
+	                                  </span>
+	                                </div>
+	                              );
+	                            })}
+	                            {items.length > 6 ? <small>{items.length - 6} additional items in this lane.</small> : null}
+	                          </div>
+	                        ))}
+	                        <div className="spine-summary-card">
+	                          <strong>Budget summary</strong>
+	                          <pre className="json-preview">{JSON.stringify(mergedPacketDetail.packet.budget_summary ?? {}, null, 2)}</pre>
+	                        </div>
+	                        <div className="spine-summary-card">
+	                          <strong>Merge diagnostics</strong>
+	                          <small>{mergedPacketDetail.merge_diagnostics.length} unresolved diagnostics.</small>
+	                          {(mergedPacketDetail.merge_diagnostics ?? []).slice(0, 6).map((diagnostic, index) => (
+	                            <p key={`${packetScalar(diagnostic.diagnostic_type)}-${index}`}>
+	                              {packetScalar(diagnostic.diagnostic_type)} · {packetScalar(diagnostic.conflict_type) || packetScalar(diagnostic.why_flagged)}
+	                            </p>
+	                          ))}
+	                        </div>
+	                      </div>
+	                    ) : null}
 	                  </div>
 	                </div>
 	              </div>

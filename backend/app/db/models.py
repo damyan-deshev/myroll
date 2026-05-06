@@ -1371,6 +1371,77 @@ class SavedPrepBlock(Base):
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class PrepMergedContextPacket(Base):
+    __tablename__ = "prep_merged_context_packets"
+    __table_args__ = (
+        CheckConstraint(
+            "packet_kind in ('prep_merged_context_preview')",
+            name="ck_prep_merged_context_packets_kind",
+        ),
+        CheckConstraint(
+            "scope_kind in ('campaign', 'session', 'scene')",
+            name="ck_prep_merged_context_packets_scope_kind",
+        ),
+        CheckConstraint(
+            "status in ('previewed', 'stale', 'discarded')",
+            name="ck_prep_merged_context_packets_status",
+        ),
+        Index(
+            "ix_prep_merged_context_packets_campaign_source_scope",
+            "campaign_id",
+            "source_id",
+            "scope_kind",
+            "session_id",
+            "scene_id",
+            "status",
+            "created_at",
+        ),
+        Index(
+            "ix_prep_merged_context_packets_selection",
+            "campaign_id",
+            "source_id",
+            "scope_hash",
+            "selection_hash",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.id", ondelete="SET NULL"), index=True)
+    scene_id: Mapped[str | None] = mapped_column(ForeignKey("scenes.id", ondelete="SET NULL"), index=True)
+    packet_kind: Mapped[str] = mapped_column(default="prep_merged_context_preview", nullable=False, index=True)
+    scope_kind: Mapped[str] = mapped_column(nullable=False, index=True)
+    status: Mapped[str] = mapped_column(default="previewed", nullable=False, index=True)
+    packet_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    scope_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    selection_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    lane_hashes_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    schema_version: Mapped[str] = mapped_column(nullable=False)
+    policy_version: Mapped[str] = mapped_column(nullable=False)
+    caps_version: Mapped[str] = mapped_column(nullable=False)
+    packet_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    input_refs_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    included_refs_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    merge_diagnostics_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    excluded_diagnostics_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    safe_diagnostic_counts_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    redacted: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
+    original_packet_hash: Mapped[str | None] = mapped_column(index=True)
+    current_redacted_packet_hash: Mapped[str | None] = mapped_column(index=True)
+    redacted_at: Mapped[str | None] = mapped_column()
+    redaction_reasons_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    created_by: Mapped[str | None] = mapped_column()
+    updated_by: Mapped[str | None] = mapped_column()
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
 class SessionOrderCounter(Base):
     __tablename__ = "session_order_counters"
 

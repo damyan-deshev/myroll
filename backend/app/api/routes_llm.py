@@ -78,6 +78,8 @@ from backend.app.time import utc_now_z
 from backend.app.api.routes import (
     _json_load_array as _prep_json_load_array,
     _json_load_object as _prep_json_load_object,
+    _mark_prep_merged_context_packets_stale_for_ref,
+    _mark_prep_merged_context_packets_stale_for_session,
     _prep_packet_derived_state,
 )
 
@@ -2443,6 +2445,9 @@ def _assert_no_adventure_refs(source_refs: list[dict[str, object]]) -> None:
         or ref.get("kind") == "prep_draft_packet"
         or ref.get("kind") == "prep_draft_block"
         or ref.get("kind") == "saved_prep_block"
+        or ref.get("kind") == "prep_merged_context_packet"
+        or ref.get("kind") == "prep_merged_context_packet_item"
+        or ref.get("kind") == "prep_merged_context_diagnostic"
         for ref in source_refs
     ):
         raise api_error(400, "adventure_source_not_allowed_in_provider_context", "Adventure-as-written sources cannot enter provider context packages in this slice")
@@ -5006,6 +5011,7 @@ def create_transcript_event(campaign_id: UUID, payload: TranscriptEventCreate, d
             event_type="live_dm_note",
             source=payload.source or "typed",
         )
+        _mark_prep_merged_context_packets_stale_for_session(db, campaign_id=str(campaign_id), session_id=session.id)
     return _event_out(event)
 
 
@@ -5027,6 +5033,8 @@ def correct_transcript_event(event_id: UUID, payload: TranscriptCorrectionCreate
             source="gm_correction",
             corrects_event_id=original.id,
         )
+        _mark_prep_merged_context_packets_stale_for_ref(db, ref_id=original.id)
+        _mark_prep_merged_context_packets_stale_for_session(db, campaign_id=original.campaign_id, session_id=original.session_id)
     return _event_out(event)
 
 
@@ -8874,6 +8882,7 @@ def save_session_recap(campaign_id: UUID, payload: SaveRecapIn, db: DbSession) -
         )
         db.add(recap)
         db.flush()
+        _mark_prep_merged_context_packets_stale_for_session(db, campaign_id=str(campaign_id), session_id=session.id)
         _upsert_search_index(
             db,
             campaign_id=str(campaign_id),
@@ -8928,6 +8937,7 @@ def patch_session_recap_public_safety(recap_id: UUID, payload: PublicSafetyPatch
         if recap.campaign_id != str(payload.campaign_id):
             raise api_error(404, "session_recap_not_found", "Session recap not found")
         _apply_public_safety_patch(db, recap, payload)
+        _mark_prep_merged_context_packets_stale_for_ref(db, ref_id=recap.id)
     return _recap_out(recap)
 
 
@@ -8940,6 +8950,7 @@ def patch_memory_entry_public_safety(entry_id: UUID, payload: PublicSafetyPatchI
         if entry.campaign_id != str(payload.campaign_id):
             raise api_error(404, "memory_entry_not_found", "Memory entry not found")
         _apply_public_safety_patch(db, entry, payload)
+        _mark_prep_merged_context_packets_stale_for_ref(db, ref_id=entry.id)
     return _memory_entry_out(entry)
 
 
@@ -9203,6 +9214,7 @@ def patch_planning_marker(marker_id: UUID, payload: PlanningMarkerPatchIn, db: D
         if "expires_at" in data:
             marker.expires_at = str(data["expires_at"]) if data["expires_at"] else None
         marker.updated_at = now
+        _mark_prep_merged_context_packets_stale_for_ref(db, ref_id=marker.id)
     return _marker_out(marker)
 
 
@@ -9212,6 +9224,7 @@ def expire_planning_marker(marker_id: UUID, db: DbSession) -> PlanningMarkerOut:
         marker = _require_planning_marker(db, marker_id)
         marker.status = "expired"
         marker.updated_at = utc_now_z()
+        _mark_prep_merged_context_packets_stale_for_ref(db, ref_id=marker.id)
     return _marker_out(marker)
 
 
@@ -9221,6 +9234,7 @@ def discard_planning_marker(marker_id: UUID, db: DbSession) -> PlanningMarkerOut
         marker = _require_planning_marker(db, marker_id)
         marker.status = "discarded"
         marker.updated_at = utc_now_z()
+        _mark_prep_merged_context_packets_stale_for_ref(db, ref_id=marker.id)
     return _marker_out(marker)
 
 
