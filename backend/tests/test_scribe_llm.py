@@ -43,6 +43,9 @@ def test_provider_context_guard_rejects_adventure_progress_refs():
         "adventure_progress_pin",
         "adventure_progress_eligibility",
         "adventure_dependency_jit_selection",
+        "prep_context_packet",
+        "prep_context_packet_item",
+        "prep_context_packet_diagnostic",
     ]
     for kind in forbidden_kinds:
         try:

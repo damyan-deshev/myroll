@@ -542,6 +542,42 @@ export type AdventureProgressResponse = {
   updated_at: string;
 };
 
+export type PrepContextPacketSummary = {
+  id: string;
+  campaign_id: string;
+  source_id: string;
+  packet_kind: "prep_context_preview" | string;
+  status: "previewed" | "stale" | "discarded" | string;
+  packet_hash: string;
+  eligibility_window_hash: string;
+  schema_version: string;
+  eligibility_policy_version: string;
+  window_schema_version: string;
+  policy_version: string;
+  caps_version: string;
+  stale: boolean;
+  usable_for_6b1: boolean;
+  stale_reasons: string[];
+  safe_diagnostic_counts: Record<string, unknown>;
+  budget_summary: Record<string, unknown>;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PrepContextPacketDetail = PrepContextPacketSummary & {
+  packet: {
+    buckets?: Record<string, Array<Record<string, unknown>>>;
+    budget_summary?: Record<string, unknown>;
+    provenance_summary?: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+  input_refs: Record<string, unknown>;
+  included_refs: Array<Record<string, unknown>>;
+  excluded_diagnostics: Array<Record<string, unknown>>;
+};
+
 export type PublicSnippet = {
   id: string;
   campaign_id: string;

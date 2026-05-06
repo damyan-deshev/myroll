@@ -38,6 +38,7 @@ from backend.app.db.models import (
     PartyTrackerField,
     PartyTrackerMember,
     PlayerDisplayRuntime,
+    PrepContextPacket,
     PublicSnippet,
     SceneMap,
     SceneMapFogMask,
@@ -230,7 +231,7 @@ def test_health_reports_db_ok_and_z_timestamp(seeded_settings):
     body = response.json()
     assert body["status"] == "ok"
     assert body["db"] == "ok"
-    assert body["schema_version"] == "20260505_0025"
+    assert body["schema_version"] == "20260506_0026"
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
     assert body["time"].endswith("Z")
@@ -267,7 +268,7 @@ def test_meta_reports_seed_and_schema(seeded_settings):
     body = response.json()
     assert body["app"] == "myroll"
     assert body["version"] == "dev"
-    assert body["schema_version"] == "20260505_0025"
+    assert body["schema_version"] == "20260506_0026"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
@@ -295,7 +296,7 @@ def test_storage_status_reports_shortened_paths_and_artifacts(seeded_settings):
     assert body["latest_backup"]["created_at"].endswith("Z")
     assert body["latest_export"]["archive_name"].endswith(".export.tar.gz")
     assert body["latest_export"]["download_url"].startswith("/api/storage/exports/")
-    assert body["schema_version"] == "20260505_0025"
+    assert body["schema_version"] == "20260506_0026"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["private_demo_name_map_active"] is False
 
@@ -1908,6 +1909,104 @@ def test_adventure_progress_eligibility_categories(migrated_settings):
     stale_rows = {item["section_id"]: item for item in stale_progress["eligibility_window"]["stale_progress_sections"]}
     assert gate["id"] in stale_rows
     assert "progress_stale_after_source_change" in stale_rows[gate["id"]]["exclusion_reasons"]
+
+
+def test_prep_context_packet_preview_is_gm_private_hashable_and_purged(migrated_settings):
+    client = _client(migrated_settings)
+    campaign = _create_campaign(client, "Prep Packet Campaign")
+    other_campaign = _create_campaign(client, "Other Prep Packet Campaign")
+    source, sections = _import_review_establish_adventure(client, campaign["id"])
+    gate, vault, road, blocked_room = sections
+
+    assert client.patch(f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/progress", json={"stage": "current"}).status_code == 200
+    assert client.post(f"/api/campaigns/{campaign['id']}/adventure-sections/{vault['id']}/pins", json={"pin_type": "pinned_next"}).status_code == 200
+    assert client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{road['id']}/progress",
+        json={"stage": "reached", "modified": True},
+    ).status_code == 200
+    assert client.patch(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{blocked_room['id']}/progress",
+        json={"stage": "reached", "blocked": True},
+    ).status_code == 200
+    assert client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sections/{blocked_room['id']}/pins",
+        json={"pin_type": "manually_relevant"},
+    ).status_code == 200
+
+    player = client.post(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/prep-context-packets/preview",
+        headers={"x-myroll-role": "player"},
+    )
+    created = client.post(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/prep-context-packets/preview")
+    second = client.post(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/prep-context-packets/preview")
+
+    assert player.status_code == 403
+    assert created.status_code == 201
+    assert created.headers["cache-control"] == "no-store"
+    assert second.status_code == 201
+    packet = created.json()
+    second_packet = second.json()
+    assert packet["packet_hash"] == second_packet["packet_hash"]
+    assert packet["eligibility_window_hash"] == second_packet["eligibility_window_hash"]
+    assert packet["usable_for_6b1"] is True
+    assert packet["stale"] is False
+    packet_payload = json.dumps(packet["packet"], ensure_ascii=False)
+    assert "The brass gate introduces" in packet_payload
+    assert "The silver seal opens" in packet_payload
+    assert "The road is optional connective tissue" not in packet_payload
+    assert "The room may be changed at the table" not in packet_payload
+    assert "blocked_review_required" in packet_payload
+    first_item_ids = [
+        item["packet_item_id"]
+        for items in packet["packet"]["buckets"].values()
+        for item in items
+        if isinstance(item, dict)
+    ]
+    second_item_ids = [
+        item["packet_item_id"]
+        for items in second_packet["packet"]["buckets"].values()
+        for item in items
+        if isinstance(item, dict)
+    ]
+    assert first_item_ids == second_item_ids
+    assert all(not item_id.endswith(":0") for item_id in first_item_ids)
+
+    latest = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/prep-context-packets/latest")
+    detail = client.get(f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}")
+    cross = client.get(f"/api/campaigns/{other_campaign['id']}/prep-context-packets/{packet['id']}")
+    player_detail = client.get(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}",
+        headers={"x-myroll-role": "player"},
+    )
+    assert latest.status_code == 200
+    assert latest.headers["cache-control"] == "no-store"
+    assert "packet" not in latest.json()
+    assert detail.status_code == 200
+    assert cross.status_code == 404
+    assert player_detail.status_code == 403
+
+    assert client.patch(f"/api/campaigns/{campaign['id']}/adventure-sections/{gate['id']}/progress", json={"modified": True}).status_code == 200
+    stale_latest = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/prep-context-packets/latest")
+    assert stale_latest.status_code == 200
+    assert stale_latest.json()["usable_for_6b1"] is False
+    assert stale_latest.json()["stale"] is True
+    assert stale_latest.json()["stale_reasons"]
+
+    discard = client.patch(f"/api/campaigns/{campaign['id']}/prep-context-packets/{second_packet['id']}", json={"status": "discarded"})
+    hidden_discarded = client.get(f"/api/campaigns/{campaign['id']}/prep-context-packets/{second_packet['id']}")
+    explicit_discarded = client.get(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{second_packet['id']}",
+        params={"include_discarded": "true"},
+    )
+    assert discard.status_code == 200
+    assert hidden_discarded.status_code == 404
+    assert explicit_discarded.status_code == 200
+    assert explicit_discarded.json()["usable_for_6b1"] is False
+
+    deleted = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}")
+    assert deleted.status_code == 204
+    with get_engine(migrated_settings).connect() as connection:
+        assert connection.execute(select(PrepContextPacket).where(PrepContextPacket.source_id == source["id"])).first() is None
 
 
 def test_adventure_progress_jit_dependency_cards_are_scoped_and_non_mutating(migrated_settings):

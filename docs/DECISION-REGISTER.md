@@ -1024,3 +1024,22 @@ Consequences:
 - JIT Dependency Cards surface only when their anchors overlap sections with `foresight_anchor_eligible=true`, under strict caps and deterministic ranking. Surfacing a card does not mutate card status, intent, stale state, timestamps, or audit.
 - Progress overlays, pins, events, reasons, eligibility diagnostics, and JIT selections are GM-private operational data. They are excluded from public/player APIs, generic debug/history, provider context builders, canon recall, memory-candidate evidence, and player display.
 - Scribe-assisted progress suggestions, campaign-canon comparison, divergence detection, entity linking, and 6B prep packet generation are deferred.
+
+## DR-066: Prep Context Packets Are Previewed Inputs, Not Prep Output
+
+Decision: LLM-6B-0 persists GM-private prep context packet previews as deterministic assembly artifacts built from the current Adventure eligibility window.
+
+Rationale:
+- 6B drafting must use the exact scoped material the GM previewed. Rebuilding an equivalent-looking window later would make preview a theater prop rather than a contract.
+- Packet assembly is the first consumer of Adventure Progress, Spine, and Dependency Cards, so it must prove locality, provenance, caps, and exclusions before any provider prose is allowed.
+- Raw eligible adventure text can appear in a packet, which makes packet storage a second privacy-sensitive layer that must follow Adventure Source purge and cache rules.
+
+Consequences:
+- Packet APIs are GM/owner-only, campaign/source-scoped, and `Cache-Control: no-store`. Same-campaign players and cross-campaign access are rejected.
+- `prep_context_packets` may store full GM-private packet detail, including raw eligible adventure text and full excluded diagnostics. Source delete/purge removes packet rows/content. Discarding hides/deactivates a packet but is not privacy deletion.
+- Packet assembly uses the eligibility window as its only adventure locality input. It does not perform global adventure search, call a provider, render a prompt, create prep notes, mutate progress/canon/memory, or expose player-safe output.
+- Packet buckets separate clean raw adventure text, blocked/review-required metadata, progress metadata, JIT Adventure Foresight, diagnostics, budget summary, and provenance. Blocked/review-required sections never enter the clean raw prep bucket in this slice.
+- Every item has a stable packet item ID and a content class such as `raw_adventure_text`, `blocked_review_required`, `dependency_foresight`, or `diagnostic_only`.
+- `packet_hash` is computed from canonical full semantic packet content after caps/truncation, including full GM-private diagnostics, provenance, exclusions, ordering, and budget decisions. Creation actor/timestamps are excluded from semantic hashes.
+- Query-time hash mismatch wins over persisted status. Every packet response reports derived stale state, stale reasons, and `usable_for_6b1`; stale or discarded packets cannot be used by future draft/provider paths.
+- Provider/context builders reject prep packet, packet item, and packet diagnostic refs in 6B-0. 6B-1 must explicitly unlock provider use through exact persisted packet IDs.

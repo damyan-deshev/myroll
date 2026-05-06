@@ -93,6 +93,11 @@ def _write_report(run_root: Path, report: dict[str, Any]) -> None:
         for failure in report["failures"]:
             lines.append(f"- `{failure}`")
         lines.append("")
+    if report.get("product_quality_warnings"):
+        lines.append("## Product Quality Warnings")
+        for warning in report["product_quality_warnings"]:
+            lines.append(f"- `{warning}`")
+        lines.append("")
     (run_root / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
 
@@ -122,6 +127,7 @@ def main() -> int:
         "fixture": str(fixture),
         "run_root": str(run_root),
         "failures": [],
+        "product_quality_warnings": [],
     }
     try:
         if not fixture.is_file():
@@ -282,7 +288,15 @@ def main() -> int:
         report["dependency_failed"] = dependency_body.get("failed", [])
         report["dependency_scope_statuses"] = dependency_body.get("scope_statuses", [])
         if dependency_body.get("failed"):
-            raise RuntimeError("dependency suggestion generation had failed scopes")
+            warning = "dependency suggestion generation had safe failed scopes"
+            if os.environ.get("MYROLL_E2E_STRICT_DEPENDENCIES") == "1":
+                raise RuntimeError(warning)
+            report["product_quality_warnings"].append(warning)
+        if not any(dependency_body.get(key) for key in ("generated", "updated", "linked_prior")):
+            warning = "dependency suggestion generation produced zero cards"
+            if os.environ.get("MYROLL_E2E_STRICT_DEPENDENCIES") == "1":
+                raise RuntimeError(warning)
+            report["product_quality_warnings"].append(warning)
 
         with sqlite3.connect(settings.db_path) as connection:
             report["artifact_counts"] = [

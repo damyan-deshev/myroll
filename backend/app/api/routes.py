@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 import json
+import hashlib
 import math
 import re
 from datetime import timedelta
@@ -47,6 +48,7 @@ from backend.app.db.models import (
     PartyTrackerField,
     PartyTrackerMember,
     PlayerDisplayRuntime,
+    PrepContextPacket,
     PublicSnippet,
     Scene,
     SceneContext,
@@ -140,6 +142,25 @@ ADVENTURE_PROGRESS_STAGES = {"unreached", "reached", "current", "cleared", "skip
 ADVENTURE_PROGRESS_FLAGS = ("modified", "blocked", "progress_needs_review")
 ADVENTURE_PROGRESS_PIN_TYPES = {"pinned_next", "manually_relevant"}
 ADVENTURE_JIT_REVIEWED_INTENTS = {"preserve", "adapt", "defer"}
+PREP_CONTEXT_PACKET_SCHEMA_VERSION = "prep_context_packet_schema_v1"
+PREP_CONTEXT_ELIGIBILITY_POLICY_VERSION = "adventure_progress_eligibility_policy_v1"
+PREP_CONTEXT_WINDOW_SCHEMA_VERSION = "adventure_progress_window_schema_v1"
+PREP_CONTEXT_PACKET_POLICY_VERSION = "prep_context_packet_policy_v1"
+PREP_CONTEXT_PACKET_CAPS_VERSION = "prep_context_packet_caps_v1"
+PREP_CONTEXT_PACKET_KIND = "prep_context_preview"
+PREP_CONTEXT_PACKET_CAPS = {
+    "max_raw_sections": 6,
+    "max_raw_section_chars": 6000,
+    "max_total_raw_chars": 24000,
+    "max_pinned_next_raw_sections": 3,
+    "max_manually_relevant_raw_sections": 3,
+    "max_review_required_items": 6,
+    "max_progress_metadata_items": 8,
+    "max_dependency_cards": 8,
+    "max_suggested_dependency_cards": 3,
+    "max_optional_foreshadowing_cards": 2,
+    "max_excluded_diagnostics": 20,
+}
 HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 FIELD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -1199,6 +1220,46 @@ class AdventureProgressPinIn(BaseModel):
     @classmethod
     def trim_values(cls, value: object) -> object:
         return _trim_optional(value) if value is not None else value
+
+
+class PrepContextPacketSummaryOut(BaseModel):
+    id: str
+    campaign_id: str
+    source_id: str
+    packet_kind: str
+    status: str
+    packet_hash: str
+    eligibility_window_hash: str
+    schema_version: str
+    eligibility_policy_version: str
+    window_schema_version: str
+    policy_version: str
+    caps_version: str
+    stale: bool
+    usable_for_6b1: bool
+    stale_reasons: list[str]
+    safe_diagnostic_counts: dict[str, object]
+    budget_summary: dict[str, object]
+    created_by: str | None = None
+    updated_by: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class PrepContextPacketDetailOut(PrepContextPacketSummaryOut):
+    packet: dict[str, object]
+    input_refs: dict[str, object]
+    included_refs: list[dict[str, object]]
+    excluded_diagnostics: list[dict[str, object]]
+
+
+class PrepContextPacketPatch(BaseModel):
+    status: str = Field(max_length=40)
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def trim_status(cls, value: object) -> object:
+        return _trim_required(value)
 
 
 class NoteCreate(BaseModel):
@@ -2503,6 +2564,642 @@ def _adventure_progress_response(db: Session, *, source: AdventureSource) -> Adv
             ],
         ),
         updated_at=updated_at,
+    )
+
+
+def _prep_canonical_json(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _prep_semantic_hash(value: object) -> str:
+    return hashlib.sha256(_prep_canonical_json(value).encode("utf-8")).hexdigest()
+
+
+def _prep_section_ref(section: AdventureSourceSection | None, *, section_id: str | None = None) -> dict[str, object]:
+    if section is None:
+        return {
+            "kind": "adventure_section",
+            "section_id": str(section_id or ""),
+            "available": False,
+        }
+    return {
+        "kind": "adventure_section",
+        "source_id": section.source_id,
+        "section_id": section.id,
+        "import_revision": section.import_revision,
+        "body_hash": section.body_hash,
+        "order_index": section.order_index,
+        "heading_path": _json_load_list(section.heading_path_json),
+        "review_status": section.review_status,
+        "block_type": section.block_type,
+    }
+
+
+def _prep_candidate_ref(
+    candidate: AdventureEligibilitySectionOut,
+    section: AdventureSourceSection | None,
+) -> dict[str, object]:
+    return {
+        **_prep_section_ref(section, section_id=candidate.section_id),
+        "stage": candidate.stage,
+        "pins": list(candidate.pins),
+        "flags": dict(candidate.flags),
+        "raw_text_eligible": candidate.raw_text_eligible,
+        "metadata_only": candidate.metadata_only,
+        "blocked_review_required": candidate.blocked_review_required,
+        "diagnostic_only": candidate.diagnostic_only,
+        "foresight_anchor_eligible": candidate.foresight_anchor_eligible,
+        "stale_progress": candidate.stale_progress,
+        "inclusion_reasons": list(candidate.inclusion_reasons),
+        "exclusion_reasons": list(candidate.exclusion_reasons),
+    }
+
+
+def _prep_item_id(bucket: str, content_class: str, source_refs: list[dict[str, object]], order_payload: dict[str, object]) -> str:
+    digest = _prep_semantic_hash(
+        {
+            "bucket": bucket,
+            "content_class": content_class,
+            "source_refs": source_refs,
+            "order": order_payload,
+        }
+    )[:20]
+    return f"pci_{digest}"
+
+
+def _truncate_packet_text(text_value: str, *, per_item_cap: int, remaining_total: int) -> tuple[str, dict[str, object]]:
+    original_count = len(text_value)
+    cap = max(0, min(per_item_cap, remaining_total))
+    if original_count <= cap:
+        return text_value, {
+            "truncated": False,
+            "original_char_count": original_count,
+            "included_char_count": original_count,
+            "reason": None,
+            "boundary_type": "none",
+        }
+    if cap <= 0:
+        return "", {
+            "truncated": True,
+            "original_char_count": original_count,
+            "included_char_count": 0,
+            "reason": "packet_raw_text_budget_exhausted",
+            "boundary_type": "char",
+        }
+    boundary_type = "char"
+    cutoff = cap
+    paragraph_cutoff = text_value.rfind("\n\n", 0, cap + 1)
+    if paragraph_cutoff >= max(200, int(cap * 0.55)):
+        cutoff = paragraph_cutoff
+        boundary_type = "paragraph"
+    else:
+        line_cutoff = text_value.rfind("\n", 0, cap + 1)
+        if line_cutoff >= max(200, int(cap * 0.65)):
+            cutoff = line_cutoff
+            boundary_type = "block"
+    included = text_value[:cutoff].rstrip()
+    return included, {
+        "truncated": True,
+        "original_char_count": original_count,
+        "included_char_count": len(included),
+        "reason": "packet_raw_text_cap",
+        "boundary_type": boundary_type,
+    }
+
+
+def _prep_packet_item(
+    *,
+    bucket: str,
+    content_class: str,
+    title: str,
+    source_refs: list[dict[str, object]],
+    inclusion_reason: str,
+    eligibility_category: str,
+    order_index: int,
+    contains_raw_text: bool,
+    payload: dict[str, object],
+    truncation: dict[str, object] | None = None,
+    warnings: list[str] | None = None,
+) -> dict[str, object]:
+    order_payload = {"order_index": order_index, "title": title, "payload_hash": _prep_semantic_hash(payload)}
+    return {
+        "packet_item_id": _prep_item_id(bucket, content_class, source_refs, order_payload),
+        "bucket": bucket,
+        "content_class": content_class,
+        "title": title,
+        "source_refs": source_refs,
+        "inclusion_reason": inclusion_reason,
+        "eligibility_category": eligibility_category,
+        "order_index": order_index,
+        "contains_raw_text": contains_raw_text,
+        "truncation": truncation
+        or {
+            "truncated": False,
+            "original_char_count": 0,
+            "included_char_count": 0,
+            "reason": None,
+            "boundary_type": "none",
+        },
+        "warnings": warnings or [],
+        "payload": payload,
+    }
+
+
+def _prep_dependency_ref(card: AdventureJitDependencyCardOut) -> dict[str, object]:
+    return {
+        "kind": "adventure_dependency_card",
+        "card_id": card.card_id,
+        "generation_scope_key": card.generation_scope_key,
+        "review_status": card.review_status,
+        "intent": card.intent,
+        "direction": card.direction,
+        "suggested_impact": card.suggested_impact,
+        "confidence": card.confidence,
+        "overlap_section_ids": list(card.overlap_section_ids),
+    }
+
+
+def _prep_safe_diagnostic_counts(diagnostics: list[dict[str, object]]) -> dict[str, object]:
+    counts: dict[str, int] = {}
+    for diagnostic in diagnostics:
+        code = str(diagnostic.get("code") or diagnostic.get("reason") or "unknown")
+        counts[code] = counts.get(code, 0) + 1
+    return {"total": len(diagnostics), "by_code": counts}
+
+
+def _bucket_raw_candidates(window: AdventureProgressWindowOut) -> dict[str, list[AdventureEligibilitySectionOut]]:
+    current: list[AdventureEligibilitySectionOut] = []
+    pinned_next: list[AdventureEligibilitySectionOut] = []
+    manually_relevant: list[AdventureEligibilitySectionOut] = []
+    seen: set[str] = set()
+    for candidate in window.local_sections:
+        pins = set(candidate.pins)
+        if candidate.stage == "current":
+            current.append(candidate)
+            seen.add(candidate.section_id)
+        elif "pinned_next" in pins:
+            pinned_next.append(candidate)
+            seen.add(candidate.section_id)
+        elif "manually_relevant" in pins:
+            manually_relevant.append(candidate)
+            seen.add(candidate.section_id)
+    for candidate in window.local_sections:
+        if candidate.section_id not in seen and "pinned_next" in set(candidate.pins):
+            pinned_next.append(candidate)
+            seen.add(candidate.section_id)
+        if candidate.section_id not in seen and "manually_relevant" in set(candidate.pins):
+            manually_relevant.append(candidate)
+            seen.add(candidate.section_id)
+    return {
+        "current_sections": current,
+        "pinned_next_sections": pinned_next,
+        "manually_relevant_sections": manually_relevant,
+    }
+
+
+def _build_prep_context_packet_payload(db: Session, *, source: AdventureSource) -> dict[str, object]:
+    progress = _adventure_progress_response(db, source=source)
+    window = progress.eligibility_window
+    sections = list(
+        db.scalars(
+            select(AdventureSourceSection)
+            .where(AdventureSourceSection.source_id == source.id)
+            .order_by(AdventureSourceSection.order_index, AdventureSourceSection.id)
+        )
+    )
+    section_by_id = {section.id: section for section in sections}
+    caps = dict(PREP_CONTEXT_PACKET_CAPS)
+    bucket_items: dict[str, list[dict[str, object]]] = {
+        "current_sections": [],
+        "pinned_next_sections": [],
+        "manually_relevant_sections": [],
+        "review_required_sections": [],
+        "progress_metadata": [],
+        "jit_adventure_foresight": [],
+        "excluded_diagnostics": [],
+    }
+    included_refs: list[dict[str, object]] = []
+    omitted_refs: list[dict[str, object]] = []
+    overflow_counts: dict[str, int] = {
+        "raw_sections": 0,
+        "pinned_next_sections": 0,
+        "manually_relevant_sections": 0,
+        "review_required_sections": 0,
+        "progress_metadata": 0,
+        "jit_adventure_foresight": 0,
+        "excluded_diagnostics": 0,
+    }
+    truncation_count = 0
+    total_raw_chars = 0
+    raw_sections_included = 0
+
+    raw_buckets = _bucket_raw_candidates(window)
+    for bucket in ("current_sections", "pinned_next_sections", "manually_relevant_sections"):
+        bucket_cap = None
+        if bucket == "pinned_next_sections":
+            bucket_cap = int(caps["max_pinned_next_raw_sections"])
+        elif bucket == "manually_relevant_sections":
+            bucket_cap = int(caps["max_manually_relevant_raw_sections"])
+        bucket_count = 0
+        for candidate in raw_buckets[bucket]:
+            section = section_by_id.get(candidate.section_id)
+            ref = _prep_candidate_ref(candidate, section)
+            if section is None:
+                omitted_refs.append({**ref, "omission_reason": "section_unavailable"})
+                overflow_counts["raw_sections"] += 1
+                continue
+            if raw_sections_included >= int(caps["max_raw_sections"]):
+                omitted_refs.append({**ref, "omission_reason": "packet_raw_section_cap"})
+                overflow_counts["raw_sections"] += 1
+                continue
+            if bucket_cap is not None and bucket_count >= bucket_cap:
+                omitted_refs.append({**ref, "omission_reason": f"packet_{bucket}_cap"})
+                overflow_counts[bucket] += 1
+                continue
+            remaining = int(caps["max_total_raw_chars"]) - total_raw_chars
+            body, truncation = _truncate_packet_text(
+                section.body,
+                per_item_cap=int(caps["max_raw_section_chars"]),
+                remaining_total=remaining,
+            )
+            if not body and section.body:
+                omitted_refs.append({**ref, "omission_reason": "packet_raw_text_budget_exhausted"})
+                overflow_counts["raw_sections"] += 1
+                continue
+            total_raw_chars += len(body)
+            raw_sections_included += 1
+            bucket_count += 1
+            if truncation.get("truncated"):
+                truncation_count += 1
+            item = _prep_packet_item(
+                bucket=bucket,
+                content_class="raw_adventure_text",
+                title=candidate.heading,
+                source_refs=[ref],
+                inclusion_reason=(candidate.inclusion_reasons[0] if candidate.inclusion_reasons else bucket),
+                eligibility_category="raw_text_eligible",
+                order_index=section.order_index,
+                contains_raw_text=True,
+                truncation=truncation,
+                payload={
+                    "section_id": section.id,
+                    "heading": candidate.heading,
+                    "heading_path": candidate.heading_path,
+                    "body": body,
+                    "source_revision": section.import_revision,
+                    "body_hash": section.body_hash,
+                },
+            )
+            bucket_items[bucket].append(item)
+            included_refs.append(ref)
+
+    for index, candidate in enumerate(window.review_required_sections):
+        section = section_by_id.get(candidate.section_id)
+        ref = _prep_candidate_ref(candidate, section)
+        if len(bucket_items["review_required_sections"]) >= int(caps["max_review_required_items"]):
+            omitted_refs.append({**ref, "omission_reason": "packet_review_required_cap"})
+            overflow_counts["review_required_sections"] += 1
+            continue
+        item = _prep_packet_item(
+            bucket="review_required_sections",
+            content_class="blocked_review_required",
+            title=candidate.heading,
+            source_refs=[ref],
+            inclusion_reason=(candidate.inclusion_reasons[0] if candidate.inclusion_reasons else "review_required"),
+            eligibility_category="blocked_review_required",
+            order_index=section.order_index if section else index,
+            contains_raw_text=False,
+            payload={
+                "section_id": candidate.section_id,
+                "heading": candidate.heading,
+                "heading_path": candidate.heading_path,
+                "reasons": candidate.inclusion_reasons + candidate.exclusion_reasons,
+                "flags": candidate.flags,
+            },
+        )
+        bucket_items["review_required_sections"].append(item)
+        included_refs.append(ref)
+
+    metadata_candidates = [
+        *window.metadata_only_sections,
+        *window.stale_progress_sections,
+        *window.diagnostic_only_sections,
+    ]
+    seen_metadata: set[str] = set()
+    for index, candidate in enumerate(metadata_candidates):
+        if candidate.section_id in seen_metadata:
+            continue
+        seen_metadata.add(candidate.section_id)
+        section = section_by_id.get(candidate.section_id)
+        ref = _prep_candidate_ref(candidate, section)
+        if len(bucket_items["progress_metadata"]) >= int(caps["max_progress_metadata_items"]):
+            omitted_refs.append({**ref, "omission_reason": "packet_progress_metadata_cap"})
+            overflow_counts["progress_metadata"] += 1
+            continue
+        content_class = "diagnostic_only" if candidate.diagnostic_only or candidate.stale_progress else "progress_metadata"
+        item = _prep_packet_item(
+            bucket="progress_metadata",
+            content_class=content_class,
+            title=candidate.heading,
+            source_refs=[ref],
+            inclusion_reason=(candidate.inclusion_reasons[0] if candidate.inclusion_reasons else "progress_metadata"),
+            eligibility_category="metadata_only",
+            order_index=section.order_index if section else index,
+            contains_raw_text=False,
+            payload={
+                "section_id": candidate.section_id,
+                "heading": candidate.heading,
+                "heading_path": candidate.heading_path,
+                "stage": candidate.stage,
+                "pins": candidate.pins,
+                "flags": candidate.flags,
+                "stale_progress": candidate.stale_progress,
+                "reasons": candidate.inclusion_reasons + candidate.exclusion_reasons,
+            },
+        )
+        bucket_items["progress_metadata"].append(item)
+        included_refs.append(ref)
+
+    dependency_counts = {"suggested": 0, "optional": 0}
+    for index, card in enumerate(window.foresight_dependency_cards):
+        ref = _prep_dependency_ref(card)
+        is_suggested = card.review_status == "suggested"
+        is_optional = card.direction == "foreshadows" or card.suggested_impact == "optional"
+        if len(bucket_items["jit_adventure_foresight"]) >= int(caps["max_dependency_cards"]):
+            omitted_refs.append({**ref, "omission_reason": "packet_dependency_card_cap"})
+            overflow_counts["jit_adventure_foresight"] += 1
+            continue
+        if is_suggested and dependency_counts["suggested"] >= int(caps["max_suggested_dependency_cards"]):
+            omitted_refs.append({**ref, "omission_reason": "packet_suggested_dependency_cap"})
+            overflow_counts["jit_adventure_foresight"] += 1
+            continue
+        if is_optional and dependency_counts["optional"] >= int(caps["max_optional_foreshadowing_cards"]):
+            omitted_refs.append({**ref, "omission_reason": "packet_optional_dependency_cap"})
+            overflow_counts["jit_adventure_foresight"] += 1
+            continue
+        item = _prep_packet_item(
+            bucket="jit_adventure_foresight",
+            content_class="dependency_foresight",
+            title=f"{card.direction}: {card.suggested_impact}",
+            source_refs=[ref],
+            inclusion_reason=(card.ranking_reasons[0] if card.ranking_reasons else "jit_dependency_overlap"),
+            eligibility_category="advisory_foresight",
+            order_index=index,
+            contains_raw_text=False,
+            payload={
+                "label": "JIT Adventure Foresight",
+                "card_id": card.card_id,
+                "review_status": card.review_status,
+                "intent": card.intent,
+                "suggested_impact": card.suggested_impact,
+                "confidence": card.confidence,
+                "direction": card.direction,
+                "source_anchor": card.source_anchor,
+                "target_anchor": card.target_anchor,
+                "explanation": card.explanation,
+                "gm_question": card.gm_question,
+                "overlap_type": card.overlap_type,
+                "overlap_section_ids": card.overlap_section_ids,
+            },
+            warnings=["suggested_impact_is_not_gm_intent"] if card.review_status == "suggested" else [],
+        )
+        bucket_items["jit_adventure_foresight"].append(item)
+        included_refs.append(ref)
+        if is_suggested:
+            dependency_counts["suggested"] += 1
+        if is_optional:
+            dependency_counts["optional"] += 1
+
+    full_diagnostics: list[dict[str, object]] = []
+    for candidate in window.excluded_sections:
+        section = section_by_id.get(candidate.section_id)
+        full_diagnostics.append(
+            {
+                "code": "section_excluded_from_prep_context_packet",
+                "section": _prep_candidate_ref(candidate, section),
+                "reasons": candidate.exclusion_reasons,
+            }
+        )
+    for ref in omitted_refs:
+        full_diagnostics.append({"code": "packet_cap_omission", "ref": ref, "reason": ref.get("omission_reason")})
+    for diagnostic in window.diagnostics:
+        full_diagnostics.append({"code": str(diagnostic.get("code") or "progress_window_diagnostic"), "diagnostic": diagnostic})
+    for index, diagnostic in enumerate(full_diagnostics):
+        if len(bucket_items["excluded_diagnostics"]) >= int(caps["max_excluded_diagnostics"]):
+            overflow_counts["excluded_diagnostics"] += 1
+            continue
+        source_refs = [diagnostic["ref"]] if isinstance(diagnostic.get("ref"), dict) else []
+        item = _prep_packet_item(
+            bucket="excluded_diagnostics",
+            content_class="diagnostic_only",
+            title=str(diagnostic.get("code") or "diagnostic"),
+            source_refs=source_refs,
+            inclusion_reason="gm_private_excluded_diagnostic",
+            eligibility_category="diagnostic_only",
+            order_index=index,
+            contains_raw_text=False,
+            payload=diagnostic,
+        )
+        bucket_items["excluded_diagnostics"].append(item)
+
+    budget_summary: dict[str, object] = {
+        "policy_version": PREP_CONTEXT_PACKET_POLICY_VERSION,
+        "caps_version": PREP_CONTEXT_PACKET_CAPS_VERSION,
+        "caps": caps,
+        "included_counts": {bucket: len(items) for bucket, items in bucket_items.items()},
+        "overflow_counts": overflow_counts,
+        "raw_text": {
+            "included_sections": raw_sections_included,
+            "included_chars": total_raw_chars,
+            "truncated_items": truncation_count,
+        },
+    }
+    provenance_summary: dict[str, object] = {
+        "source": {
+            "source_id": source.id,
+            "campaign_id": source.campaign_id,
+            "title": source.title,
+            "lifecycle_status": source.lifecycle_status,
+            "import_revision": source.import_revision,
+            "source_hash": source.source_hash,
+        },
+        "versions": {
+            "schema_version": PREP_CONTEXT_PACKET_SCHEMA_VERSION,
+            "eligibility_policy_version": PREP_CONTEXT_ELIGIBILITY_POLICY_VERSION,
+            "window_schema_version": PREP_CONTEXT_WINDOW_SCHEMA_VERSION,
+            "policy_version": PREP_CONTEXT_PACKET_POLICY_VERSION,
+            "caps_version": PREP_CONTEXT_PACKET_CAPS_VERSION,
+        },
+        "content_classes": [
+            "raw_adventure_text",
+            "adventure_metadata",
+            "blocked_review_required",
+            "dependency_foresight",
+            "progress_metadata",
+            "diagnostic_only",
+        ],
+    }
+    input_refs: dict[str, object] = {
+        "eligibility_window_input_refs": [
+            _prep_candidate_ref(candidate, section_by_id.get(candidate.section_id))
+            for candidate in [
+                *window.local_sections,
+                *window.review_required_sections,
+                *window.metadata_only_sections,
+                *window.diagnostic_only_sections,
+                *window.stale_progress_sections,
+                *window.excluded_sections,
+            ]
+        ],
+        "jit_dependency_refs": [_prep_dependency_ref(card) for card in window.foresight_dependency_cards],
+        "included_refs": included_refs,
+        "excluded_refs": [
+            _prep_candidate_ref(candidate, section_by_id.get(candidate.section_id)) for candidate in window.excluded_sections
+        ],
+        "omitted_by_caps": omitted_refs,
+        "policy_reasons": {
+            "assembly_source": "adventure_progress_eligibility_window_only",
+            "no_global_adventure_search": True,
+            "blocked_review_required_is_metadata_only": True,
+        },
+    }
+    eligibility_hash_payload = {
+        "versions": provenance_summary["versions"],
+        "jit_policy": {
+            "ranking_and_caps": "adventure_progress_jit_v1",
+            "packet_dependency_caps": {
+                "max_dependency_cards": caps["max_dependency_cards"],
+                "max_suggested_dependency_cards": caps["max_suggested_dependency_cards"],
+                "max_optional_foreshadowing_cards": caps["max_optional_foreshadowing_cards"],
+            },
+        },
+        "category_rules": {
+            "raw_text_requires_raw_text_eligible": True,
+            "blocked_review_required_metadata_only": True,
+            "foresight_uses_jit_window": True,
+        },
+        "input_refs": input_refs,
+        "overflow_counts": overflow_counts,
+        "ordering": {
+            "raw_bucket_order": ["current_sections", "pinned_next_sections", "manually_relevant_sections"],
+            "section_order": "adventure_source_sections.order_index",
+            "dependency_order": "progress_window_jit_order",
+        },
+    }
+    packet = {
+        "packet_kind": PREP_CONTEXT_PACKET_KIND,
+        "schema_version": PREP_CONTEXT_PACKET_SCHEMA_VERSION,
+        "policy_version": PREP_CONTEXT_PACKET_POLICY_VERSION,
+        "caps_version": PREP_CONTEXT_PACKET_CAPS_VERSION,
+        "source": provenance_summary["source"],
+        "buckets": bucket_items,
+        "budget_summary": budget_summary,
+        "provenance_summary": provenance_summary,
+    }
+    eligibility_window_hash = _prep_semantic_hash(eligibility_hash_payload)
+    packet_hash = _prep_semantic_hash(
+        {
+            "packet": packet,
+            "input_refs": input_refs,
+            "excluded_diagnostics": full_diagnostics,
+        }
+    )
+    return {
+        "packet": packet,
+        "input_refs": input_refs,
+        "included_refs": included_refs,
+        "excluded_diagnostics": full_diagnostics,
+        "safe_diagnostic_counts": _prep_safe_diagnostic_counts(full_diagnostics),
+        "eligibility_window_hash": eligibility_window_hash,
+        "packet_hash": packet_hash,
+    }
+
+
+def _mark_prep_context_packets_stale(db: Session, *, source_id: str) -> None:
+    db.execute(
+        update(PrepContextPacket)
+        .where(PrepContextPacket.source_id == source_id, PrepContextPacket.status == "previewed")
+        .values(status="stale", updated_at=utc_now_z())
+    )
+
+
+def _prep_packet_derived_state(
+    db: Session,
+    packet: PrepContextPacket,
+    *,
+    recomputed: dict[str, object] | None = None,
+) -> dict[str, object]:
+    stale_reasons: list[str] = []
+    source = db.get(AdventureSource, packet.source_id)
+    if source is None:
+        stale_reasons.append("adventure_source_unavailable")
+    else:
+        if source.lifecycle_status != "established":
+            stale_reasons.append("adventure_source_not_established")
+        try:
+            current = recomputed or _build_prep_context_packet_payload(db, source=source)
+            if str(current.get("eligibility_window_hash")) != packet.eligibility_window_hash:
+                stale_reasons.append("eligibility_window_hash_mismatch")
+            if str(current.get("packet_hash")) != packet.packet_hash:
+                stale_reasons.append("packet_hash_mismatch")
+        except Exception:
+            stale_reasons.append("packet_recompute_failed")
+    if packet.status == "stale":
+        stale_reasons.append("persisted_stale_marker")
+    if packet.status == "discarded":
+        stale_reasons.append("packet_discarded")
+    stale = any(reason != "packet_discarded" for reason in stale_reasons)
+    usable = packet.status == "previewed" and not stale_reasons
+    return {"stale": stale, "usable_for_6b1": usable, "stale_reasons": sorted(set(stale_reasons))}
+
+
+def _prep_packet_summary_out(
+    db: Session,
+    packet: PrepContextPacket,
+    *,
+    recomputed: dict[str, object] | None = None,
+) -> PrepContextPacketSummaryOut:
+    derived = _prep_packet_derived_state(db, packet, recomputed=recomputed)
+    packet_payload = _json_load_object(packet.packet_json)
+    budget_summary = packet_payload.get("budget_summary")
+    return PrepContextPacketSummaryOut(
+        id=packet.id,
+        campaign_id=packet.campaign_id,
+        source_id=packet.source_id,
+        packet_kind=packet.packet_kind,
+        status=packet.status,
+        packet_hash=packet.packet_hash,
+        eligibility_window_hash=packet.eligibility_window_hash,
+        schema_version=packet.schema_version,
+        eligibility_policy_version=packet.eligibility_policy_version,
+        window_schema_version=packet.window_schema_version,
+        policy_version=packet.policy_version,
+        caps_version=packet.caps_version,
+        stale=bool(derived["stale"]),
+        usable_for_6b1=bool(derived["usable_for_6b1"]),
+        stale_reasons=list(derived["stale_reasons"]),
+        safe_diagnostic_counts=_json_load_object(packet.safe_diagnostic_counts_json),
+        budget_summary=budget_summary if isinstance(budget_summary, dict) else {},
+        created_by=packet.created_by,
+        updated_by=packet.updated_by,
+        created_at=packet.created_at,
+        updated_at=packet.updated_at,
+    )
+
+
+def _prep_packet_detail_out(
+    db: Session,
+    packet: PrepContextPacket,
+    *,
+    recomputed: dict[str, object] | None = None,
+) -> PrepContextPacketDetailOut:
+    summary = _prep_packet_summary_out(db, packet, recomputed=recomputed)
+    return PrepContextPacketDetailOut(
+        **summary.model_dump(),
+        packet=_json_load_object(packet.packet_json),
+        input_refs=_json_load_object(packet.input_refs_json),
+        included_refs=[item for item in _json_load_array(packet.included_refs_json) if isinstance(item, dict)],
+        excluded_diagnostics=[item for item in _json_load_array(packet.excluded_diagnostics_json) if isinstance(item, dict)],
     )
 
 
@@ -5580,6 +6277,7 @@ def patch_adventure_source(campaign_id: UUID, source_id: UUID, payload: Adventur
         if lifecycle_changed:
             db.flush()
             _mark_adventure_spine_stale(db, source_id=source.id)
+            _mark_prep_context_packets_stale(db, source_id=source.id)
             rebuild_campaign_corpus(db, source.campaign_id)
     return _adventure_source_out(source)
 
@@ -5598,6 +6296,7 @@ def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request
         db.execute(delete(AdventureDependencyCard).where(AdventureDependencyCard.source_id == source.id))
         db.execute(delete(AdventureDependencyGenerationScope).where(AdventureDependencyGenerationScope.source_id == source.id))
         db.execute(delete(AdventureSpineArtifact).where(AdventureSpineArtifact.source_id == source.id))
+        db.execute(delete(PrepContextPacket).where(PrepContextPacket.source_id == source.id))
         db.execute(delete(AdventureProgressEvent).where(AdventureProgressEvent.source_id == source.id))
         db.execute(delete(AdventureProgressPin).where(AdventureProgressPin.source_id == source.id))
         db.execute(delete(AdventureProgressOverlay).where(AdventureProgressOverlay.source_id == source.id))
@@ -5725,6 +6424,7 @@ def patch_adventure_section(campaign_id: UUID, section_id: UUID, payload: Advent
         if review_changed:
             db.flush()
             _mark_adventure_spine_stale(db, section_id=section.id)
+            _mark_prep_context_packets_stale(db, source_id=section.source_id)
             rebuild_campaign_corpus(db, section.campaign_id)
     return _adventure_section_summary_out(db, section)
 
@@ -5736,6 +6436,129 @@ def get_adventure_progress(campaign_id: UUID, source_id: UUID, request: Request,
     _require_campaign(db, campaign_id)
     source = _require_adventure_source(db, source_id, campaign_id)
     return _adventure_progress_response(db, source=source)
+
+
+@router.post(
+    "/api/campaigns/{campaign_id}/adventure-sources/{source_id}/prep-context-packets/preview",
+    response_model=PrepContextPacketDetailOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_prep_context_packet_preview(
+    campaign_id: UUID,
+    source_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> PrepContextPacketDetailOut:
+    actor = _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        source = _require_adventure_source(db, source_id, campaign_id)
+        if source.lifecycle_status != "established":
+            raise api_error(409, "adventure_source_not_established", "Prep context packet preview requires an established Adventure Source")
+        built = _build_prep_context_packet_payload(db, source=source)
+        now = utc_now_z()
+        packet = PrepContextPacket(
+            id=_new_id(),
+            campaign_id=source.campaign_id,
+            source_id=source.id,
+            packet_kind=PREP_CONTEXT_PACKET_KIND,
+            status="previewed",
+            packet_hash=str(built["packet_hash"]),
+            eligibility_window_hash=str(built["eligibility_window_hash"]),
+            schema_version=PREP_CONTEXT_PACKET_SCHEMA_VERSION,
+            eligibility_policy_version=PREP_CONTEXT_ELIGIBILITY_POLICY_VERSION,
+            window_schema_version=PREP_CONTEXT_WINDOW_SCHEMA_VERSION,
+            policy_version=PREP_CONTEXT_PACKET_POLICY_VERSION,
+            caps_version=PREP_CONTEXT_PACKET_CAPS_VERSION,
+            packet_json=_prep_canonical_json(built["packet"]),
+            input_refs_json=_prep_canonical_json(built["input_refs"]),
+            included_refs_json=_prep_canonical_json(built["included_refs"]),
+            excluded_diagnostics_json=_prep_canonical_json(built["excluded_diagnostics"]),
+            safe_diagnostic_counts_json=_prep_canonical_json(built["safe_diagnostic_counts"]),
+            created_by=actor,
+            updated_by=actor,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(packet)
+        db.flush()
+    return _prep_packet_detail_out(db, packet, recomputed=built)
+
+
+@router.get(
+    "/api/campaigns/{campaign_id}/adventure-sources/{source_id}/prep-context-packets/latest",
+    response_model=PrepContextPacketSummaryOut,
+)
+def get_latest_prep_context_packet(
+    campaign_id: UUID,
+    source_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> PrepContextPacketSummaryOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    source = _require_adventure_source(db, source_id, campaign_id)
+    packet = db.scalar(
+        select(PrepContextPacket)
+        .where(
+            PrepContextPacket.campaign_id == source.campaign_id,
+            PrepContextPacket.source_id == source.id,
+            PrepContextPacket.status != "discarded",
+        )
+        .order_by(PrepContextPacket.created_at.desc(), PrepContextPacket.id.desc())
+        .limit(1)
+    )
+    if packet is None:
+        raise api_error(404, "prep_context_packet_not_found", "Prep context packet preview not found")
+    return _prep_packet_summary_out(db, packet)
+
+
+@router.get("/api/campaigns/{campaign_id}/prep-context-packets/{packet_id}", response_model=PrepContextPacketDetailOut)
+def get_prep_context_packet(
+    campaign_id: UUID,
+    packet_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    include_discarded: bool = False,
+) -> PrepContextPacketDetailOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    packet = db.get(PrepContextPacket, str(packet_id))
+    if packet is None or packet.campaign_id != str(campaign_id):
+        raise api_error(404, "prep_context_packet_not_found", "Prep context packet preview not found")
+    if packet.status == "discarded" and not include_discarded:
+        raise api_error(404, "prep_context_packet_discarded", "Discarded prep context packet requires explicit detail access")
+    return _prep_packet_detail_out(db, packet)
+
+
+@router.patch("/api/campaigns/{campaign_id}/prep-context-packets/{packet_id}", response_model=PrepContextPacketSummaryOut)
+def patch_prep_context_packet(
+    campaign_id: UUID,
+    packet_id: UUID,
+    payload: PrepContextPacketPatch,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> PrepContextPacketSummaryOut:
+    actor = _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    if payload.status != "discarded":
+        raise api_error(400, "invalid_prep_context_packet_status", "6B-0 only allows discarding prep context packet previews")
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        packet = db.get(PrepContextPacket, str(packet_id))
+        if packet is None or packet.campaign_id != str(campaign_id):
+            raise api_error(404, "prep_context_packet_not_found", "Prep context packet preview not found")
+        packet.status = "discarded"
+        packet.updated_by = actor
+        packet.updated_at = utc_now_z()
+    return _prep_packet_summary_out(db, packet)
 
 
 @router.patch("/api/campaigns/{campaign_id}/adventure-sections/{section_id}/progress", response_model=AdventureProgressOverlayOut)
@@ -5786,6 +6609,7 @@ def patch_adventure_progress(
             now=now,
             overlay_id=overlay.id,
         )
+        _mark_prep_context_packets_stale(db, source_id=section.source_id)
     return _progress_overlay_out(overlay, section)
 
 
@@ -5844,6 +6668,7 @@ def upsert_adventure_progress_pin(
             now=now,
             pin_id=pin.id,
         )
+        _mark_prep_context_packets_stale(db, source_id=section.source_id)
     return _progress_pin_out(pin)
 
 
@@ -5884,6 +6709,7 @@ def delete_adventure_progress_pin(
                 now=now,
                 pin_id=None,
             )
+            _mark_prep_context_packets_stale(db, source_id=section.source_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

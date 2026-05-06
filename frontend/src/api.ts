@@ -56,6 +56,8 @@ import type {
   Note,
   NotesResponse,
   PlayerDisplayState,
+  PrepContextPacketDetail,
+  PrepContextPacketSummary,
   PublicSnippet,
   PublicSnippetsResponse,
   PublicSafetyWarningScanResult,
@@ -329,6 +331,21 @@ export const api = {
     }),
   deleteAdventureProgressPin: (campaignId: string, sectionId: string, pinType: "pinned_next" | "manually_relevant") =>
     request<void>(`/api/campaigns/${campaignId}/adventure-sections/${sectionId}/pins/${pinType}`, { method: "DELETE" }),
+  createPrepContextPacketPreview: (campaignId: string, sourceId: string) =>
+    request<PrepContextPacketDetail>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}/prep-context-packets/preview`, {
+      method: "POST"
+    }),
+  latestPrepContextPacket: (campaignId: string, sourceId: string) =>
+    request<PrepContextPacketSummary>(`/api/campaigns/${campaignId}/adventure-sources/${sourceId}/prep-context-packets/latest`),
+  prepContextPacket: (campaignId: string, packetId: string, includeDiscarded = false) =>
+    request<PrepContextPacketDetail>(
+      `/api/campaigns/${campaignId}/prep-context-packets/${packetId}${includeDiscarded ? "?include_discarded=true" : ""}`
+    ),
+  discardPrepContextPacket: (campaignId: string, packetId: string) =>
+    request<PrepContextPacketSummary>(`/api/campaigns/${campaignId}/prep-context-packets/${packetId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "discarded" })
+    }),
   publicSnippets: (campaignId: string) => request<PublicSnippetsResponse>(`/api/campaigns/${campaignId}/public-snippets`),
   createPublicSnippet: (
     campaignId: string,

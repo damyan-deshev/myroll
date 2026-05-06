@@ -40,6 +40,7 @@ from backend.app.db.models import (
     MemoryCandidate,
     Note,
     PlanningMarker,
+    PrepContextPacket,
     ProposalOption,
     ProposalSet,
     PublicSnippet,
@@ -2185,9 +2186,20 @@ def _assert_no_adventure_refs(source_refs: list[dict[str, object]]) -> None:
         or ref.get("kind") == "adventure_progress_pin"
         or ref.get("kind") == "adventure_progress_eligibility"
         or ref.get("kind") == "adventure_dependency_jit_selection"
+        or ref.get("kind") == "prep_context_packet"
+        or ref.get("kind") == "prep_context_packet_item"
+        or ref.get("kind") == "prep_context_packet_diagnostic"
         for ref in source_refs
     ):
         raise api_error(400, "adventure_source_not_allowed_in_provider_context", "Adventure-as-written sources cannot enter provider context packages in this slice")
+
+
+def _mark_prep_context_packets_stale_for_source(db: Session, *, source_id: str) -> None:
+    db.execute(
+        update(PrepContextPacket)
+        .where(PrepContextPacket.source_id == source_id, PrepContextPacket.status == "previewed")
+        .values(status="stale", updated_at=utc_now_z())
+    )
 
 
 def _context_out(package: LlmContextPackage) -> ContextPackageOut:
@@ -6691,6 +6703,8 @@ def generate_adventure_dependency_suggestions(
                     input_records=list(item["records"]),  # type: ignore[arg-type]
                 )
                 new_cards, updated_cards, linked_cards = _record_dependency_cards(db, source=source_obj, scope=scope, run_id=run.id, cards=cards)
+                if new_cards or updated_cards or linked_cards:
+                    _mark_prep_context_packets_stale_for_source(db, source_id=source_obj.id)
                 generated_out.extend(_dependency_card_out(card, source=source_obj) for card in new_cards)
                 updated_out.extend(_dependency_card_out(card, source=source_obj) for card in updated_cards)
                 linked_out.extend(_dependency_card_out(card, source=source_obj) for card in linked_cards)
@@ -6789,6 +6803,7 @@ def patch_adventure_dependency_card(
                 raise api_error(409, "stale_adventure_dependency_card", "Stale Dependency Cards must be regenerated before setting intent")
             card.intent = intent_value
         card.updated_at = now
+        _mark_prep_context_packets_stale_for_source(db, source_id=card.source_id)
     return _dependency_card_out(card, source=source)
 
 

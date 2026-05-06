@@ -81,6 +81,7 @@ import type {
   MemoryCandidate,
   Note,
   PlayerDisplayState,
+  PrepContextPacketDetail,
   PlanningMarker,
   PartyLayout,
   PartyTrackerConfig,
@@ -3155,6 +3156,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const [sourceTitle, setSourceTitle] = useState("");
   const [searchText, setSearchText] = useState("");
   const [spineProviderId, setSpineProviderId] = useState<string | null>(null);
+  const [selectedPrepPacketId, setSelectedPrepPacketId] = useState<string | null>(null);
 
   const sourcesQuery = useQuery({
     queryKey: ["adventure-sources", props.selectedCampaignId],
@@ -3203,6 +3205,20 @@ export function AdventureWidget(props: SharedWidgetProps) {
     enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established"),
     gcTime: 0
   });
+  const prepPacketLatestQuery = useQuery({
+    queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id],
+    queryFn: () => api.latestPrepContextPacket(props.selectedCampaignId!, selectedSource!.id),
+    enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established"),
+    retry: false,
+    gcTime: 0
+  });
+  const prepPacketDetailQuery = useQuery({
+    queryKey: ["prep-context-packet-detail", props.selectedCampaignId, selectedPrepPacketId],
+    queryFn: () => api.prepContextPacket(props.selectedCampaignId!, selectedPrepPacketId!),
+    enabled: Boolean(props.selectedCampaignId && selectedPrepPacketId),
+    retry: false,
+    gcTime: 0
+  });
 
   useEffect(() => {
     if (!selectedSource && sourcesQuery.data?.sources[0]) {
@@ -3213,6 +3229,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
   useEffect(() => {
     setSourceTitle(selectedSource?.title ?? "");
     setSelectedSectionId(null);
+    setSelectedPrepPacketId(null);
     setSearchText("");
   }, [selectedSource?.id]);
 
@@ -3247,6 +3264,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       );
       void queryClient.invalidateQueries({ queryKey: ["adventure-source", props.selectedCampaignId, source.id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, source.id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, source.id] });
     }
   });
   const deleteSource = useMutation({
@@ -3257,6 +3275,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
       setSelectedSectionId(null);
       queryClient.removeQueries({ queryKey: ["adventure-source", props.selectedCampaignId, deletedId] });
       queryClient.removeQueries({ queryKey: ["adventure-section"] });
+      queryClient.removeQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, deletedId] });
+      queryClient.removeQueries({ queryKey: ["prep-context-packet-detail", props.selectedCampaignId] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-sources", props.selectedCampaignId] });
     }
   });
@@ -3269,6 +3289,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-section", props.selectedCampaignId, section.id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, section.source_id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, section.source_id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, section.source_id] });
     }
   });
   const generateSpine = useMutation({
@@ -3321,6 +3342,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const patchDependencyCard = useMutation({
@@ -3329,6 +3351,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const patchProgress = useMutation({
@@ -3345,6 +3368,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     }) => api.patchAdventureProgress(props.selectedCampaignId!, payload.sectionId, payload.patch),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const upsertProgressPin = useMutation({
@@ -3352,6 +3376,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       api.upsertAdventureProgressPin(props.selectedCampaignId!, payload.sectionId, { pin_type: payload.pin_type }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const deleteProgressPin = useMutation({
@@ -3359,6 +3384,30 @@ export function AdventureWidget(props: SharedWidgetProps) {
       api.deleteAdventureProgressPin(props.selectedCampaignId!, payload.sectionId, payload.pin_type),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const buildPrepPacket = useMutation({
+    mutationFn: () => api.createPrepContextPacketPreview(props.selectedCampaignId!, selectedSource!.id),
+    onSuccess: (packet) => {
+      setSelectedPrepPacketId(packet.id);
+      queryClient.setQueryData(["prep-context-packet-detail", props.selectedCampaignId, packet.id], packet);
+      queryClient.setQueryData(["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id], {
+        ...packet,
+        packet: undefined,
+        input_refs: undefined,
+        included_refs: undefined,
+        excluded_diagnostics: undefined
+      });
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const discardPrepPacket = useMutation({
+    mutationFn: (packetId: string) => api.discardPrepContextPacket(props.selectedCampaignId!, packetId),
+    onSuccess: () => {
+      setSelectedPrepPacketId(null);
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-detail", props.selectedCampaignId] });
     }
   });
 
@@ -3388,6 +3437,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
     patchProgress.error ??
     upsertProgressPin.error ??
     deleteProgressPin.error ??
+    buildPrepPacket.error ??
+    discardPrepPacket.error ??
     deleteSource.error;
 
   function generateSectionSummaries(sectionIds?: string[]) {
@@ -3474,6 +3525,23 @@ export function AdventureWidget(props: SharedWidgetProps) {
   function jitAnchorLabel(card: AdventureJitDependencyCard, side: "source_anchor" | "target_anchor"): string {
     return dependencyAnchorLabel(card[side]);
   }
+
+  function packetScalar(value: unknown): string {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+    if (Array.isArray(value)) return value.map((item) => packetScalar(item)).filter(Boolean).join(", ");
+    return "";
+  }
+
+  function packetItemTitle(item: Record<string, unknown>): string {
+    const title = packetScalar(item.title);
+    const contentClass = packetScalar(item.content_class);
+    return title || contentClass || packetScalar(item.packet_item_id) || "Packet item";
+  }
+
+  const latestPrepPacket = prepPacketLatestQuery.data;
+  const prepPacketDetail: PrepContextPacketDetail | undefined = prepPacketDetailQuery.data;
+  const prepBuckets: Record<string, Array<Record<string, unknown>>> = prepPacketDetail?.packet.buckets ?? {};
 
   return (
     <div className="adventure-widget">
@@ -3914,6 +3982,94 @@ export function AdventureWidget(props: SharedWidgetProps) {
                     </div>
                   ))}
                 </div>
+              </div>
+              <div className="dependency-harness">
+                <div className="section-heading">
+                  <strong>Prep Context Packet Preview</strong>
+                  <span className="badge-row">
+                    <StatusBadge label="GM-private" tone="warn" />
+                    <StatusBadge label="no provider call" tone="ok" />
+                    {latestPrepPacket ? (
+                      <StatusBadge
+                        label={latestPrepPacket.usable_for_6b1 ? "usable snapshot" : latestPrepPacket.stale ? "stale snapshot" : latestPrepPacket.status}
+                        tone={latestPrepPacket.usable_for_6b1 ? "ok" : "warn"}
+                      />
+                    ) : null}
+                  </span>
+                </div>
+                <p className="muted-block">This is a scoped packet preview only. It does not draft prep, render a prompt, publish, or change canon.</p>
+                <div className="token-actions">
+                  <button onClick={() => buildPrepPacket.mutate()} disabled={buildPrepPacket.isPending || selectedSource.lifecycle_status !== "established"}>
+                    Build preview packet
+                  </button>
+                  {latestPrepPacket ? (
+                    <button onClick={() => setSelectedPrepPacketId(latestPrepPacket.id)} disabled={prepPacketDetailQuery.isFetching}>
+                      View latest detail
+                    </button>
+                  ) : null}
+                  {prepPacketDetail ? (
+                    <button onClick={() => discardPrepPacket.mutate(prepPacketDetail.id)} disabled={discardPrepPacket.isPending || prepPacketDetail.status === "discarded"}>
+                      Discard preview
+                    </button>
+                  ) : null}
+                </div>
+                {prepPacketLatestQuery.error instanceof ApiError && prepPacketLatestQuery.error.code !== "prep_context_packet_not_found" ? (
+                  <ErrorLine error={prepPacketLatestQuery.error} />
+                ) : null}
+                {latestPrepPacket ? (
+                  <div className="spine-summary-card">
+                    <div className="badge-row">
+                      <StatusBadge label={`status ${latestPrepPacket.status}`} tone={latestPrepPacket.status === "previewed" ? "ok" : "warn"} />
+                      <StatusBadge label={`packet ${String(latestPrepPacket.packet_hash ?? "").slice(0, 10) || "pending"}`} />
+                      <StatusBadge label={`window ${String(latestPrepPacket.eligibility_window_hash ?? "").slice(0, 10) || "pending"}`} />
+                    </div>
+                    {(latestPrepPacket.stale_reasons ?? []).length ? (
+                      <small>Stale reasons: {latestPrepPacket.stale_reasons.join(", ")}</small>
+                    ) : (
+                      <small>Latest packet is current against the eligibility window.</small>
+                    )}
+                  </div>
+                ) : (
+                  <EmptyText text="No prep context packet preview has been built for this source." />
+                )}
+                {prepPacketDetail ? (
+                  <div className="spine-status-grid">
+                    {Object.entries(prepBuckets).map(([bucket, items]) => (
+                      <div key={bucket} className="spine-summary-card">
+                        <div className="section-heading">
+                          <strong>{bucket.replace(/_/g, " ")}</strong>
+                          <StatusBadge label={`${items.length}`} />
+                        </div>
+                        {items.slice(0, 6).map((item) => {
+                          const payload = item.payload && typeof item.payload === "object" ? (item.payload as Record<string, unknown>) : {};
+                          const truncation = item.truncation && typeof item.truncation === "object" ? (item.truncation as Record<string, unknown>) : {};
+                          return (
+                            <div key={packetScalar(item.packet_item_id)} className="warning-card">
+                              <FileText size={15} />
+                              <span>
+                                {packetItemTitle(item)} · {packetScalar(item.content_class)}
+                                {packetScalar(payload.heading) ? ` · ${packetScalar(payload.heading)}` : ""}
+                                {truncation.truncated ? ` · truncated ${packetScalar(truncation.boundary_type)}` : ""}
+                              </span>
+                            </div>
+                          );
+                        })}
+                        {items.length > 6 ? <small>{items.length - 6} additional items in this bucket.</small> : null}
+                      </div>
+                    ))}
+                    <div className="spine-summary-card">
+                      <strong>Budget summary</strong>
+                      <pre className="json-preview">{JSON.stringify(prepPacketDetail.packet.budget_summary ?? {}, null, 2)}</pre>
+                    </div>
+                    <div className="spine-summary-card">
+                      <strong>Full excluded diagnostics</strong>
+                      <small>{prepPacketDetail.excluded_diagnostics.length} GM-private diagnostics in detail.</small>
+                      {(prepPacketDetail.excluded_diagnostics ?? []).slice(0, 5).map((diagnostic, index) => (
+                        <p key={`${packetScalar(diagnostic.code)}-${index}`}>{packetScalar(diagnostic.code) || "diagnostic"}</p>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : null}

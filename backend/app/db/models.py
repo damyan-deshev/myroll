@@ -1088,6 +1088,48 @@ class AdventureDependencyCard(Base):
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class PrepContextPacket(Base):
+    __tablename__ = "prep_context_packets"
+    __table_args__ = (
+        CheckConstraint(
+            "packet_kind in ('prep_context_preview')",
+            name="ck_prep_context_packets_kind",
+        ),
+        CheckConstraint(
+            "status in ('previewed', 'stale', 'discarded')",
+            name="ck_prep_context_packets_status",
+        ),
+        Index("ix_prep_context_packets_campaign_source_status", "campaign_id", "source_id", "status"),
+        Index("ix_prep_context_packets_latest", "campaign_id", "source_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    packet_kind: Mapped[str] = mapped_column(default="prep_context_preview", nullable=False, index=True)
+    status: Mapped[str] = mapped_column(default="previewed", nullable=False, index=True)
+    packet_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    eligibility_window_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    schema_version: Mapped[str] = mapped_column(nullable=False)
+    eligibility_policy_version: Mapped[str] = mapped_column(nullable=False)
+    window_schema_version: Mapped[str] = mapped_column(nullable=False)
+    policy_version: Mapped[str] = mapped_column(nullable=False)
+    caps_version: Mapped[str] = mapped_column(nullable=False)
+    packet_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    input_refs_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    included_refs_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    excluded_diagnostics_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    safe_diagnostic_counts_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    created_by: Mapped[str | None] = mapped_column()
+    updated_by: Mapped[str | None] = mapped_column()
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
 class SessionOrderCounter(Base):
     __tablename__ = "session_order_counters"
 

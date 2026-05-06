@@ -885,6 +885,19 @@ textarea {
   background: #18150e;
 }
 
+.json-preview {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0;
+  border: 1px solid #253139;
+  border-radius: 6px;
+  padding: 8px;
+  background: #0b0f11;
+  color: #b9c5cc;
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
 .danger-button {
   border-color: #7d463e;
   color: #ffcbc5;
