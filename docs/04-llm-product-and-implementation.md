@@ -52,6 +52,33 @@ Documentation contract:
 - if a proposed next slice is not documented, first classify it as a documentation update or a new candidate pending decision;
 - committed docs are the planning contract, not conversational memory.
 
+### 0.1 Delivered Capability Map
+
+Use this map as the current global delivery inventory before proposing more LLM work.
+
+| Area | Delivered | Still missing / deferred |
+| --- | --- | --- |
+| Capture and recap | Live DM notes, transcript correction, reviewed recap generation, saved recaps, memory-candidate extraction, one schema-repair attempt, real-provider journey coverage. | Audio capture/transcription, live summarization during play, automatic entity/object patching. |
+| Canon and memory | Targetless Memory Inbox, `Accept into Memory`, accepted campaign memory entries, planning-marker canonization bridge only when later played evidence supports the memory. | Direct proposal-body canonization, broad entity/state patch apply, manual relinking UI, autonomous canon updates. |
+| Recall and context | Corpus-backed Scribe cards, SQLite FTS5 recall, alias expansion, reviewed context packages, prompt rendering from the same admissibility bundle. | Vectors/embeddings, semantic graph edges, full Evidence Board UX, incremental corpus updater. |
+| Planning and proposals | Branch proposals, proposal options, GM-selected planning markers, active-marker context eligibility, rejection/supersession hygiene. | Converting saved prep into planning markers, proposal-history FTS by default, object patches from proposals. |
+| Player-safe output | Public-safe context preview, player-safe recap/snippet drafts, deterministic warning scan, exact-content ack, explicit public snippet creation, player-display boundary checks. | Player-safe derivatives from saved prep/session prep, export/handout flows from prep, LLM-assisted leak adjudication. |
+| Adventure support | Markdown Adventure Source import, lifecycle, Spine Harness, rollups, Dependency Cards, progress overlay, eligibility window, prep context packet preview. | Docling/PDF/OCR pipeline, automatic progress suggestions, entity-linked divergence detection, adventure-to-campaign reconciliation. |
+| Adventure prep | Adventure prep draft blocks from exact prep packets, saved adventure prep snapshots, citation/provenance checks, source purge/redaction. | Direct save to Notes; campaign-aware drafting that bypasses merged-packet contracts is intentionally not supported. |
+| Campaign-aware session prep | Merged prep context preview, session prep draft blocks from exact merged packets, saved session prep snapshots with lane authority/provenance. | Run sheet arrangement, player-safe derivatives, planning-marker apply, divergence/adaptation workflow, first-class object draft/update flows. |
+
+### 0.2 Current Roadmap Decision Gates
+
+Next LLM work must choose one documented gate:
+
+1. **GM run-table usability:** arrange active saved session prep into a GM-private run sheet. This is deterministic organization, not generation or truth mutation.
+2. **Prep apply actions:** turn reviewed saved prep into planning markers, public-safe drafts, or object drafts through explicit GM operations. Each apply path needs its own boundary.
+3. **Divergence/adaptation:** compare adventure expectations against accepted campaign truth and draft adaptation choices without resolving conflicts automatically.
+4. **Object workflow:** build or update first-class NPC/faction/location/quest primitives before letting LLM output populate them.
+5. **Retrieval infrastructure:** add vectors or evidence-board visualization only if current FTS/context previews are insufficient.
+
+Do not start implementation from a candidate label alone. A candidate becomes implementable only after this file or the Decision Register names the slice, input artifact, output artifact, authority boundary, and prohibited consumers.
+
 Current implementation entry points are intentionally small:
 
 - `/gm` contains the compact Scribe live surface plus expandable GM-private inspection/review controls.
@@ -315,13 +342,13 @@ Examples:
 Canon Lane is normally eligible for context and retrieval.
 
 Canon writes happen only through explicit GM actions:
-- approve memory candidate;
-- edit and approve memory candidate;
+- accept or edit-and-accept a memory candidate into campaign memory;
 - create/update entity;
-- save private note;
-- save session recap;
-- canonize selected proposal;
+- save a reviewed session recap;
+- canonize a selected proposal only through later played evidence and accepted memory;
 - link fact to scene/session/entity.
+
+Private Notes, saved adventure prep, and saved session prep are GM-private working material by default. They do not become Canon Lane merely because the GM saved them.
 
 ### 3.2 Prep / Planning Lane
 
@@ -2076,24 +2103,20 @@ Apply:
 ### 9.2 `session.prep_next`
 
 Job:
-- prepare a next-session packet from prior canon.
+- prepare GM-private next-session prep from exact reviewed prep artifacts.
 
 Inputs:
-- campaign memory;
-- last session summary;
-- unresolved threads;
-- party state;
-- active planning markers.
+- shipped path: exact `prep_context_packet` for adventure-only prep, then exact `prep_merged_context_packet` for campaign-aware prep;
+- accepted memory and played evidence only through explicit merged-packet lanes;
+- reviewed recaps, GM notes, transcript projections, planning markers, and saved adventure prep only when included by the merged-packet selection policy.
 
 Output:
-- private prep draft;
-- optional proposal set for possible scene directions;
-- optional planning marker drafts.
+- shipped path: editable GM-private draft blocks, then explicit saved adventure/session prep snapshots;
+- all blocks carry citation/provenance and authority labels appropriate to their source lane.
 
 Apply:
-- save private note;
-- create planning markers;
-- create player-safe recap draft.
+- shipped: save selected exact draft block versions as GM-private saved prep snapshots;
+- not shipped: save to Notes, create planning markers, create player-safe drafts, create/update campaign objects, resolve divergences, or mutate canon/memory/progress.
 
 ### 9.3 `session.extract_canon_candidates`
 
@@ -2695,7 +2718,7 @@ Shipped v1 limitations:
 ### LLM-6a: Adventure Import, Spine, And Progress Cursor
 
 Status:
-- planned.
+- shipped through Adventure Source Import, Spine Harness, Adventure Spine Rollups, Dependency Cards, Progress Cursor, and Prep Eligibility.
 
 Goal:
 - establish adventure-as-written as a GM-private, non-canon foresight layer so prep can adapt written modules to actual table canon.
@@ -3100,57 +3123,72 @@ Retention controls:
 - manual purge action: delete prompt/response bodies for a campaign while keeping audit metadata;
 - purge/export redaction must preserve enough metadata for debugging task kind, status, provider profile label, model ID, timing, token counts, and error code.
 
-## 14. Open Decisions
+## 14. Open LLM Decisions
 
-1. Should provider profiles be global local settings or campaign-scoped records?
-   - Recommended v1: global local settings with run history campaign-scoped.
+The original provider harness, memory table, non-streaming, built-in prompt, proposal sibling, and Quick NPC separation decisions have been resolved in the shipped spine. Current open decisions are:
 
-2. Should streaming be supported in the first provider harness?
-   - Recommended v1: non-streaming first; add streaming only after run persistence and cancellation semantics are clean.
+1. **Run sheet arrangement.** Should saved session prep get a GM-private ordered/grouped run sheet artifact before any public/apply workflow?
+   - Recommended next planning candidate: yes, because it consumes saved prep deterministically without opening provider, Notes, canon, memory, or player-safe pathways.
 
-3. Should memory candidates apply into a new dedicated `campaign_memory_entries` table or into notes/entities first?
-   - Recommended v1: use a dedicated memory table for approved atomic facts, plus optional target patches for entities/notes.
+2. **Saved prep apply actions.** Which explicit apply path comes first: planning marker, player-safe draft, first-class object draft, or Note-like private prep?
+   - Recommended default: do not choose by convenience. Each path needs a separate decision because each enters a different downstream surface.
 
-4. Should prompt templates be editable by the GM?
-   - Recommended v1: built-in templates only, with a freeform GM instruction field per run.
+3. **Divergence/adaptation workflow.** When should Myroll compare adventure expectations against accepted campaign truth and propose adaptations?
+   - Recommended default: after merged packet and saved session prep are stable, and before any player-safe derivative from prep.
 
-5. Should selected proposal options automatically reject siblings?
-   - Decision for v1: selecting one option auto-supersedes sibling proposed options. It does not mark them rejected, and a restore action remains possible from proposal history.
+4. **Object primitives.** Which GM-owned object records need to exist before LLM drafts can populate them?
+   - Recommended default: build manual object workflows first, then let LLM prefill or suggest updates.
 
-6. Should Quick NPC promotion integrate with LLM immediately?
-   - Recommended v1: no. Quick NPC stays static/local. LLM may later help expand a promoted NPC after it is a campaign entity.
+5. **Evidence Board and vector retrieval.** Are current FTS recall and context previews insufficient enough to justify new retrieval infrastructure?
+   - Recommended default: defer until specific recall failures are observed and captured in tests.
 
-## 15. First Build Recommendation
+6. **Provider/runtime architecture debt.** When should `routes_llm.py` be split into domain modules and shared provider helpers?
+   - Recommended default: before the next large provider-consuming feature, especially if it adds another draft/generation family.
 
-Build the smallest useful vertical path:
+## 15. Current Build Recommendation
 
-```text
-PRE-LLM live capture
-  -> LLM-0a minimal provider harness
-  -> LLM-0b context preview
-  -> LLM-0c Build Session Recap
-  -> LLM-0d Memory Inbox
-  -> LLM-1 Exact Recall
-```
-
-This proves the product's differentiating loop:
+The shipped spine already proves the original differentiating loop:
 
 ```text
-Capture what happened.
-Build a private recap.
-Review candidate facts.
-Accept memory.
-Recall it later with citations.
+capture played events
+  -> build reviewed recap
+  -> accept memory
+  -> recall accepted memory
+  -> generate branch/planning options
+  -> import adventure-as-written
+  -> build Adventure Foresight and progress eligibility
+  -> preview exact prep packets
+  -> draft and save adventure/session prep snapshots
 ```
 
-Then add creative planning:
+The next implementation should not be selected from memory. Choose one of these documented tracks:
 
 ```text
-LLM-2 branch proposals and planning markers
-  -> ask for several possible directions
-  -> choose one
-  -> carry only that selected planning direction forward
-  -> do not pollute canon or future context with rejected branches
+Track A: Run-table usability
+  saved session prep snapshots
+  -> GM-private run sheet arrangement
+  -> no provider, no public, no truth mutation
+
+Track B: Apply boundary
+  saved prep snapshot
+  -> one explicit apply target
+  -> planning marker OR player-safe draft OR object draft
+
+Track C: Adaptation intelligence
+  merged prep context + accepted truth
+  -> unresolved divergence/adaptation draft
+  -> no automatic resolution
+
+Track D: Architecture hardening
+  split LLM route/services
+  -> reduce copy-paste generation/draft families
+  -> keep behavior unchanged
 ```
 
-Do not let `LLM-2` branch proposals leapfrog `LLM-0c` and `LLM-0d`. The first useful product proof is memory, then recall; creative branching comes after the Scribe spine works.
+Before implementing any track, add or update a Decision Register entry naming:
+- input artifact;
+- output artifact;
+- authority boundary;
+- forbidden consumers;
+- purge/redaction behavior;
+- exact test acceptance.

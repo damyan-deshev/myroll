@@ -1156,6 +1156,20 @@ Detailed build specification:
 - `docs/04-llm-product-and-implementation.md` is the implementation-facing spec for this area.
 - Treat this roadmap section as the umbrella and guardrail summary; the detailed PRE-LLM through LLM-6B slice breakdown lives in the dedicated LLM document and Decision Register.
 
+LLM delivery ledger:
+- **Delivered core loop:** live capture -> recap draft -> Memory Inbox -> accepted memory -> recall.
+- **Delivered planning loop:** branch proposals -> GM-selected planning markers -> later played evidence can canonize through accepted memory.
+- **Delivered player-safe loop:** public-safe context -> draft -> warning scan/ack -> explicit public snippet/player display.
+- **Delivered adventure loop:** Adventure Source -> Spine/rollups -> Dependency Cards -> progress eligibility -> prep context packet.
+- **Delivered prep loop:** prep packet -> adventure prep draft -> saved adventure prep -> merged campaign-aware packet -> session prep draft -> saved session prep.
+- **Not delivered yet:** run sheets, prep-to-planning apply, prep-to-player-safe derivatives, divergence/adaptation workflows, object draft/update workflows, vectors, streaming, audio, autonomous entity mutation.
+
+LLM roadmap order is now decision-gated:
+- **Track A, run-table usability:** GM-private run sheet arrangement from active saved session prep. This is the lowest-risk next prep consumer because it is deterministic and does not call providers or mutate truth.
+- **Track B, explicit apply actions:** one saved-prep apply path at a time, such as planning marker, player-safe draft, or object draft. Do not bundle these together.
+- **Track C, divergence/adaptation:** campaign truth vs adventure expectation comparison with unresolved adaptation drafts, not automatic conflict resolution.
+- **Track D, architecture hardening:** split LLM route/services and shared provider/draft helpers before adding another large provider-consuming family.
+
 Product decision:
 - Myroll's LLM value is not "AI writes the campaign"; it is campaign-aware GM assistance for NPC roleplay, settlements, politics/factions, quest boards, character-building hooks, creative options, session summaries, and continuity checks.
 - A compact timestamped Live DM Notes capture surface is part of the golden path for useful recaps: it lets the GM type, paste, or dictate short private table events during play.

@@ -1119,3 +1119,16 @@ Consequences:
 - Saved session prep stores provenance to the draft, generation run, merged packet, cited merged packet items, authority labels, warnings, and source refs.
 - Saved session prep is absent from Notes APIs, recall, memory candidates, canon APIs, provider context, public/player APIs, and generic debug/history.
 - Draft edits after save mark lineage as changed but do not mutate the saved snapshot. Redaction or invalid provenance makes lineage unusable or purges content through the shared redaction path.
+
+## DR-072: LLM Roadmap Decisions Are Documentation-Gated
+
+Decision: Future LLM implementation slices must be selected from the implementation spec and Decision Register, or first be documented as a new candidate/decision before implementation.
+
+Rationale:
+- The LLM-6B chain evolved faster than the umbrella roadmap, which made it easy to plan from conversational memory rather than committed product boundaries.
+- Prep, recall, Notes, player-safe, planning, canon, and provider paths have different authority and privacy consequences, so informal "what is next" selection is not safe enough.
+
+Consequences:
+- Before implementing a new LLM slice, docs must name the input artifact, output artifact, authority boundary, prohibited consumers, purge/redaction behavior, and acceptance tests.
+- Candidate ideas such as run sheets, player-safe prep derivatives, planning-marker apply actions, divergence/adaptation, and object draft workflows remain candidates until documented as committed slices.
+- A conversation may propose a candidate, but committed docs define the implementation contract.
