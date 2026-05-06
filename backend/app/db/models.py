@@ -1313,6 +1313,64 @@ class PrepDraftBlock(Base):
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class SavedPrepBlock(Base):
+    __tablename__ = "saved_prep_blocks"
+    __table_args__ = (
+        CheckConstraint("status in ('active', 'archived')", name="ck_saved_prep_blocks_status"),
+        CheckConstraint(
+            "saved_prep_type in ('adventure_note', 'review_warning', 'dependency_note', 'foreshadowing_note', 'gm_question', 'speculative_note')",
+            name="ck_saved_prep_blocks_type",
+        ),
+        CheckConstraint(
+            "original_block_type in ('adventure_as_written', 'blocked_review_note', 'dependency_warning', 'foreshadowing_opportunity', 'gm_question', 'speculative_prep')",
+            name="ck_saved_prep_blocks_original_type",
+        ),
+        CheckConstraint(
+            "original_stance in ('adventure_expectation', 'review_warning', 'possible_prep_idea', 'gm_question')",
+            name="ck_saved_prep_blocks_original_stance",
+        ),
+        UniqueConstraint("draft_block_id", "draft_block_edit_version", name="uq_saved_prep_blocks_draft_block_version"),
+        Index("ix_saved_prep_blocks_campaign_source", "campaign_id", "source_id", "status", "created_at"),
+        Index("ix_saved_prep_blocks_draft_block", "draft_block_id", "draft_block_edit_version"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    packet_id: Mapped[str] = mapped_column(
+        ForeignKey("prep_context_packets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    packet_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    draft_id: Mapped[str] = mapped_column(
+        ForeignKey("prep_draft_packets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    draft_block_id: Mapped[str] = mapped_column(
+        ForeignKey("prep_draft_blocks.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    draft_block_edit_version: Mapped[int] = mapped_column(nullable=False)
+    draft_block_content_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    saved_title: Mapped[str] = mapped_column(Text, nullable=False)
+    saved_body_markdown: Mapped[str] = mapped_column(Text, nullable=False)
+    saved_prep_type: Mapped[str] = mapped_column(nullable=False, index=True)
+    original_block_type: Mapped[str] = mapped_column(nullable=False, index=True)
+    original_stance: Mapped[str] = mapped_column(nullable=False)
+    packet_item_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    source_refs_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    derived_flags_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    status: Mapped[str] = mapped_column(default="active", nullable=False, index=True)
+    saved_by: Mapped[str | None] = mapped_column()
+    saved_at: Mapped[str] = mapped_column(nullable=False)
+    archived_by: Mapped[str | None] = mapped_column()
+    archived_at: Mapped[str | None] = mapped_column()
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
 class SessionOrderCounter(Base):
     __tablename__ = "session_order_counters"
 

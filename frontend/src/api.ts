@@ -65,6 +65,8 @@ import type {
   PublicSnippet,
   PublicSnippetsResponse,
   PublicSafetyWarningScanResult,
+  SavedPrepBlock,
+  SavedPrepBlocksResponse,
   PartyTrackerConfig,
   PlanningMarker,
   PlanningMarkersResponse,
@@ -368,6 +370,26 @@ export const api = {
     request<PrepDraftBlock>(`/api/campaigns/${campaignId}/prep-draft-blocks/${blockId}`, {
       method: "PATCH",
       body: JSON.stringify(payload)
+    }),
+  savePrepDraftBlocks: (
+    campaignId: string,
+    draftId: string,
+    payload: { blocks: Array<{ block_id: string; edit_version: number; content_hash: string }> }
+  ) =>
+    request<SavedPrepBlocksResponse>(`/api/campaigns/${campaignId}/prep-drafts/${draftId}/saved-prep-blocks`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  savedPrepBlocks: (campaignId: string, sourceId: string, includeArchived = false) =>
+    request<SavedPrepBlocksResponse>(
+      `/api/campaigns/${campaignId}/adventure-sources/${sourceId}/saved-prep-blocks${includeArchived ? "?include_archived=true" : ""}`
+    ),
+  savedPrepBlock: (campaignId: string, savedBlockId: string) =>
+    request<SavedPrepBlock>(`/api/campaigns/${campaignId}/saved-prep-blocks/${savedBlockId}`),
+  archiveSavedPrepBlock: (campaignId: string, savedBlockId: string) =>
+    request<SavedPrepBlock>(`/api/campaigns/${campaignId}/saved-prep-blocks/${savedBlockId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "archived" })
     }),
   publicSnippets: (campaignId: string) => request<PublicSnippetsResponse>(`/api/campaigns/${campaignId}/public-snippets`),
   createPublicSnippet: (

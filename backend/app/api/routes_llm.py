@@ -48,6 +48,7 @@ from backend.app.db.models import (
     ProposalOption,
     ProposalSet,
     PublicSnippet,
+    SavedPrepBlock,
     Scene,
     ScribeSearchIndex,
     SessionRecap,
@@ -139,6 +140,15 @@ PREP_DRAFT_BLOCK_STANCES = {
     "gm_question": "gm_question",
     "speculative_prep": "possible_prep_idea",
 }
+SAVED_PREP_TYPE_BY_DRAFT_TYPE = {
+    "adventure_as_written": "adventure_note",
+    "blocked_review_note": "review_warning",
+    "dependency_warning": "dependency_note",
+    "foreshadowing_opportunity": "foreshadowing_note",
+    "gm_question": "gm_question",
+    "speculative_prep": "speculative_note",
+}
+SAVED_PREP_WARNING_TYPES = {"review_warning", "dependency_note", "speculative_note"}
 PREP_DRAFT_BLOCK_CAPS = {
     "total": 10,
     "dependency_warning": 3,
@@ -806,6 +816,7 @@ class PrepDraftBlockOut(BaseModel):
     warnings: list[dict[str, object]]
     status: str
     edit_version: int
+    current_content_hash: str
     edited_by: str | None = None
     edited_at: str | None = None
     dismissed_by: str | None = None
@@ -887,6 +898,76 @@ class PrepDraftBlockPatch(BaseModel):
     @classmethod
     def trim_values(cls, value: object) -> object:
         return _trim_optional(value)
+
+
+class SavedPrepBlockSelectionIn(BaseModel):
+    block_id: UUID
+    edit_version: int = Field(ge=1)
+    content_hash: str = Field(min_length=32, max_length=128)
+
+    @field_validator("content_hash", mode="before")
+    @classmethod
+    def trim_hash(cls, value: object) -> object:
+        return _trim_required(value)
+
+
+class SavedPrepBlocksCreateIn(BaseModel):
+    blocks: list[SavedPrepBlockSelectionIn] = Field(min_length=1, max_length=20)
+
+
+class SavedPrepBlockLineageOut(BaseModel):
+    source_state: str
+    packet_state: str
+    draft_status: str
+    draft_block_status: str
+    draft_block_current_edit_version: int | None = None
+    draft_block_current_content_hash: str | None = None
+    source_established: bool
+    lineage_stale: bool
+    warnings: list[str]
+
+
+class SavedPrepBlockOut(BaseModel):
+    id: str
+    campaign_id: str
+    source_id: str
+    packet_id: str
+    packet_hash: str
+    draft_id: str
+    draft_block_id: str
+    draft_block_edit_version: int
+    draft_block_content_hash: str
+    saved_title: str
+    saved_body_markdown: str
+    saved_prep_type: str
+    original_block_type: str
+    original_stance: str
+    packet_item_ids: list[str]
+    source_refs: list[dict[str, object]]
+    warnings: list[dict[str, object]]
+    derived_flags: dict[str, object]
+    status: str
+    lineage: SavedPrepBlockLineageOut
+    saved_by: str | None = None
+    saved_at: str
+    archived_by: str | None = None
+    archived_at: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class SavedPrepBlocksOut(BaseModel):
+    saved_prep_blocks: list[SavedPrepBlockOut]
+    updated_at: str
+
+
+class SavedPrepBlockPatch(BaseModel):
+    status: str = Field(max_length=40)
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def trim_status(cls, value: object) -> object:
+        return _trim_required(value)
 
 
 class BuildRecapIn(BaseModel):
@@ -2361,6 +2442,7 @@ def _assert_no_adventure_refs(source_refs: list[dict[str, object]]) -> None:
         or ref.get("kind") == "prep_context_packet_diagnostic"
         or ref.get("kind") == "prep_draft_packet"
         or ref.get("kind") == "prep_draft_block"
+        or ref.get("kind") == "saved_prep_block"
         for ref in source_refs
     ):
         raise api_error(400, "adventure_source_not_allowed_in_provider_context", "Adventure-as-written sources cannot enter provider context packages in this slice")
@@ -7001,6 +7083,20 @@ def _prep_draft_semantic_hash(value: object) -> str:
     return hashlib.sha256(_json_dump(value).encode("utf-8")).hexdigest()
 
 
+def _prep_draft_block_content_hash(block: PrepDraftBlock) -> str:
+    return _prep_draft_semantic_hash(
+        {
+            "currentTitle": block.current_title,
+            "currentBodyMarkdown": block.current_body_markdown,
+            "blockType": block.block_type,
+            "stance": block.stance,
+            "packetItemIds": [str(item) for item in _json_load(block.packet_item_ids_json, [])],
+            "warnings": [item for item in _json_load(block.warnings_json, []) if isinstance(item, dict)],
+            "editVersion": block.edit_version,
+        }
+    )
+
+
 def _prep_draft_generation_run_out(run: PrepDraftGenerationRun | None, *, packet: PrepContextPacket | None = None) -> PrepDraftGenerationRunOut | None:
     if run is None:
         return None
@@ -7064,6 +7160,7 @@ def _prep_draft_block_out(block: PrepDraftBlock) -> PrepDraftBlockOut:
         warnings=[item for item in _json_load(block.warnings_json, []) if isinstance(item, dict)],
         status=block.status,
         edit_version=block.edit_version,
+        current_content_hash=_prep_draft_block_content_hash(block),
         edited_by=block.edited_by,
         edited_at=block.edited_at,
         dismissed_by=block.dismissed_by,
@@ -7114,11 +7211,231 @@ def _prep_draft_packet_out(db: Session, draft: PrepDraftPacket, *, include_block
     )
 
 
+def _saved_prep_lineage(db: Session, saved: SavedPrepBlock) -> SavedPrepBlockLineageOut:
+    warnings: list[str] = []
+    source = db.get(AdventureSource, saved.source_id)
+    source_state = source.lifecycle_status if source is not None else "deleted"
+    source_established = bool(source and source.lifecycle_status == "established")
+    if not source_established:
+        warnings.append("source_not_established")
+
+    packet = db.get(PrepContextPacket, saved.packet_id)
+    if packet is None:
+        packet_state = "deleted"
+        warnings.append("prep_context_packet_deleted")
+    else:
+        packet_derived = _prep_packet_derived_state(db, packet)
+        if packet.status == "discarded":
+            packet_state = "discarded"
+            warnings.append("prep_context_packet_discarded")
+        elif bool(packet_derived.get("stale")):
+            packet_state = "stale"
+            warnings.extend(str(item) for item in packet_derived.get("stale_reasons", []))
+        else:
+            packet_state = packet.status
+
+    draft = db.get(PrepDraftPacket, saved.draft_id)
+    draft_status = draft.status if draft is not None else "deleted"
+    if draft is None:
+        warnings.append("prep_draft_deleted")
+    elif draft.status == "discarded":
+        warnings.append("prep_draft_discarded")
+
+    block = db.get(PrepDraftBlock, saved.draft_block_id)
+    block_status = block.status if block is not None else "deleted"
+    current_edit_version: int | None = None
+    current_hash: str | None = None
+    if block is None:
+        warnings.append("prep_draft_block_deleted")
+    else:
+        current_edit_version = block.edit_version
+        current_hash = _prep_draft_block_content_hash(block)
+        if block.status == "dismissed":
+            warnings.append("prep_draft_block_dismissed")
+        if block.edit_version != saved.draft_block_edit_version or current_hash != saved.draft_block_content_hash:
+            warnings.append("prep_draft_block_changed_after_save")
+
+    deduped = list(dict.fromkeys(warnings))
+    return SavedPrepBlockLineageOut(
+        source_state=source_state,
+        packet_state=packet_state,
+        draft_status=draft_status,
+        draft_block_status=block_status,
+        draft_block_current_edit_version=current_edit_version,
+        draft_block_current_content_hash=current_hash,
+        source_established=source_established,
+        lineage_stale=bool(deduped),
+        warnings=deduped,
+    )
+
+
+def _saved_prep_block_out(db: Session, saved: SavedPrepBlock) -> SavedPrepBlockOut:
+    return SavedPrepBlockOut(
+        id=saved.id,
+        campaign_id=saved.campaign_id,
+        source_id=saved.source_id,
+        packet_id=saved.packet_id,
+        packet_hash=saved.packet_hash,
+        draft_id=saved.draft_id,
+        draft_block_id=saved.draft_block_id,
+        draft_block_edit_version=saved.draft_block_edit_version,
+        draft_block_content_hash=saved.draft_block_content_hash,
+        saved_title=saved.saved_title,
+        saved_body_markdown=saved.saved_body_markdown,
+        saved_prep_type=saved.saved_prep_type,
+        original_block_type=saved.original_block_type,
+        original_stance=saved.original_stance,
+        packet_item_ids=[str(item) for item in _json_load(saved.packet_item_ids_json, [])],
+        source_refs=[item for item in _json_load(saved.source_refs_json, []) if isinstance(item, dict)],
+        warnings=[item for item in _json_load(saved.warnings_json, []) if isinstance(item, dict)],
+        derived_flags=_json_load(saved.derived_flags_json, {}),
+        status=saved.status,
+        lineage=_saved_prep_lineage(db, saved),
+        saved_by=saved.saved_by,
+        saved_at=saved.saved_at,
+        archived_by=saved.archived_by,
+        archived_at=saved.archived_at,
+        created_at=saved.created_at,
+        updated_at=saved.updated_at,
+    )
+
+
+def _saved_prep_warning_items(block: PrepDraftBlock, saved_prep_type: str) -> list[dict[str, object]]:
+    warnings = [item for item in _json_load(block.warnings_json, []) if isinstance(item, dict)]
+    if block.block_type == "blocked_review_note":
+        warnings.append({"code": "review_required_not_clean_prep"})
+    if saved_prep_type in SAVED_PREP_WARNING_TYPES:
+        warnings.append({"code": "saved_prep_not_clean_adventure_prep"})
+    return [item for item in _dedupe_warning_items(warnings) if isinstance(item, dict)]
+
+
+def _ensure_saved_prep_source_refs(block: PrepDraftBlock) -> tuple[list[str], list[dict[str, object]]]:
+    packet_item_ids = [str(item) for item in _json_load(block.packet_item_ids_json, []) if str(item)]
+    source_refs = [item for item in _json_load(block.source_refs_json, []) if isinstance(item, dict)]
+    if not packet_item_ids or not source_refs:
+        raise api_error(409, "saved_prep_invalid_provenance", "Saved prep requires intact draft block provenance")
+    return packet_item_ids, source_refs
+
+
+def _create_saved_prep_blocks(
+    db: Session,
+    *,
+    draft: PrepDraftPacket,
+    selections: list[SavedPrepBlockSelectionIn],
+    actor: str,
+) -> list[SavedPrepBlock]:
+    if draft.status == "discarded":
+        raise api_error(409, "prep_draft_discarded", "Discarded prep drafts cannot be saved")
+    source = _require_adventure_source(db, draft.source_id, draft.campaign_id)
+    if source.lifecycle_status != "established":
+        raise api_error(409, "adventure_source_not_established", "Saved prep requires an established adventure source")
+    packet = db.get(PrepContextPacket, draft.packet_id)
+    if packet is None:
+        raise api_error(409, "prep_context_packet_missing", "Saved prep requires the originating prep context packet")
+    packet_state = _prep_packet_derived_state(db, packet)
+    if packet.status == "discarded":
+        raise api_error(409, "prep_context_packet_discarded", "Discarded prep context packets cannot be saved as prep")
+    if not bool(packet_state.get("usable_for_6b1")):
+        raise api_error(409, "prep_context_packet_not_usable", "Saved prep requires current usable packet lineage", details={"stale_reasons": packet_state.get("stale_reasons", [])})
+
+    selection_by_block_id: dict[str, SavedPrepBlockSelectionIn] = {}
+    for selection in selections:
+        block_id = str(selection.block_id)
+        if block_id in selection_by_block_id:
+            raise api_error(400, "duplicate_saved_prep_block_selection", "Each draft block can be selected only once")
+        selection_by_block_id[block_id] = selection
+
+    selected_blocks = list(
+        db.scalars(
+            select(PrepDraftBlock)
+            .where(PrepDraftBlock.id.in_(list(selection_by_block_id)), PrepDraftBlock.draft_id == draft.id)
+            .order_by(PrepDraftBlock.block_order, PrepDraftBlock.id)
+        )
+    )
+    if len(selected_blocks) != len(selection_by_block_id):
+        raise api_error(404, "prep_draft_block_not_found", "One or more selected draft blocks were not found")
+
+    existing_rows = list(
+        db.scalars(
+            select(SavedPrepBlock).where(
+                SavedPrepBlock.draft_block_id.in_(list(selection_by_block_id)),
+            )
+        )
+    )
+    existing_by_version = {
+        (row.draft_block_id, row.draft_block_edit_version): row
+        for row in existing_rows
+    }
+    active_by_block = {
+        row.draft_block_id: row
+        for row in existing_rows
+        if row.status == "active"
+    }
+
+    saved_rows: list[SavedPrepBlock] = []
+    now = utc_now_z()
+    for block in selected_blocks:
+        selection = selection_by_block_id[block.id]
+        current_hash = _prep_draft_block_content_hash(block)
+        if block.status == "dismissed":
+            raise api_error(409, "prep_draft_block_dismissed", "Dismissed prep draft blocks cannot be saved")
+        if block.edit_version != selection.edit_version or current_hash != selection.content_hash:
+            raise api_error(409, "prep_draft_block_version_conflict", "Prep draft block changed before save")
+        packet_item_ids, source_refs = _ensure_saved_prep_source_refs(block)
+
+        active_existing = active_by_block.get(block.id)
+        if active_existing is not None and active_existing.draft_block_edit_version != block.edit_version:
+            raise api_error(409, "prep_block_already_saved_different_version", "A different active saved prep version already exists for this draft block")
+        existing_same = existing_by_version.get((block.id, block.edit_version))
+        if existing_same is not None:
+            saved_rows.append(existing_same)
+            continue
+
+        saved_prep_type = SAVED_PREP_TYPE_BY_DRAFT_TYPE[block.block_type]
+        warnings = _saved_prep_warning_items(block, saved_prep_type)
+        derived_flags = {
+            "gmOwnedSnapshot": True,
+            "notCampaignTruth": True,
+            "notEvidence": True,
+            "notPlayerSafe": True,
+            "cleanAdventurePrep": saved_prep_type == "adventure_note",
+        }
+        saved = SavedPrepBlock(
+            id=_new_id(),
+            campaign_id=draft.campaign_id,
+            source_id=draft.source_id,
+            packet_id=draft.packet_id,
+            packet_hash=draft.packet_hash,
+            draft_id=draft.id,
+            draft_block_id=block.id,
+            draft_block_edit_version=block.edit_version,
+            draft_block_content_hash=current_hash,
+            saved_title=block.current_title,
+            saved_body_markdown=block.current_body_markdown,
+            saved_prep_type=saved_prep_type,
+            original_block_type=block.block_type,
+            original_stance=block.stance,
+            packet_item_ids_json=_json_dump(packet_item_ids),
+            source_refs_json=_json_dump(source_refs),
+            warnings_json=_json_dump(warnings),
+            derived_flags_json=_json_dump(derived_flags),
+            status="active",
+            saved_by=actor,
+            saved_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(saved)
+        saved_rows.append(saved)
+    db.flush()
+    return saved_rows
+
+
 def _latest_prep_draft_out(db: Session, packet: PrepContextPacket) -> PrepDraftLatestOut:
     latest_run = db.scalar(
         select(PrepDraftGenerationRun)
         .where(PrepDraftGenerationRun.packet_id == packet.id)
-        .order_by(PrepDraftGenerationRun.created_at.desc(), PrepDraftGenerationRun.id.desc())
+        .order_by(PrepDraftGenerationRun.updated_at.desc(), PrepDraftGenerationRun.created_at.desc(), PrepDraftGenerationRun.id.desc())
         .limit(1)
     )
     latest_draft = db.scalar(
@@ -7806,6 +8123,114 @@ def patch_prep_draft_block(
             block.audit_reason = safe_audit_reason(data["audit_reason"])
         block.updated_at = now
     return _prep_draft_block_out(block)
+
+
+@router.post(
+    "/api/campaigns/{campaign_id}/prep-drafts/{draft_id}/saved-prep-blocks",
+    response_model=SavedPrepBlocksOut,
+)
+def save_prep_draft_blocks(
+    campaign_id: UUID,
+    draft_id: UUID,
+    payload: SavedPrepBlocksCreateIn,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> SavedPrepBlocksOut:
+    actor = _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        with db.begin():
+            _require_campaign(db, campaign_id)
+            draft = db.get(PrepDraftPacket, str(draft_id))
+            if draft is None or draft.campaign_id != str(campaign_id):
+                raise api_error(404, "prep_draft_not_found", "Prep draft not found")
+            saved_rows = _create_saved_prep_blocks(db, draft=draft, selections=payload.blocks, actor=actor)
+    except IntegrityError:
+        if db.in_transaction():
+            db.rollback()
+        with db.begin():
+            _require_campaign(db, campaign_id)
+            draft = db.get(PrepDraftPacket, str(draft_id))
+            if draft is None or draft.campaign_id != str(campaign_id):
+                raise api_error(404, "prep_draft_not_found", "Prep draft not found")
+            saved_rows = _create_saved_prep_blocks(db, draft=draft, selections=payload.blocks, actor=actor)
+    return SavedPrepBlocksOut(
+        saved_prep_blocks=[_saved_prep_block_out(db, row) for row in saved_rows],
+        updated_at=utc_now_z(),
+    )
+
+
+@router.get(
+    "/api/campaigns/{campaign_id}/adventure-sources/{source_id}/saved-prep-blocks",
+    response_model=SavedPrepBlocksOut,
+)
+def list_saved_prep_blocks(
+    campaign_id: UUID,
+    source_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    include_archived: bool = False,
+) -> SavedPrepBlocksOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    source = _require_adventure_source(db, source_id, campaign_id)
+    query = select(SavedPrepBlock).where(
+        SavedPrepBlock.campaign_id == source.campaign_id,
+        SavedPrepBlock.source_id == source.id,
+    )
+    if not include_archived:
+        query = query.where(SavedPrepBlock.status == "active")
+    rows = list(db.scalars(query.order_by(SavedPrepBlock.created_at.desc(), SavedPrepBlock.id.desc())))
+    return SavedPrepBlocksOut(
+        saved_prep_blocks=[_saved_prep_block_out(db, row) for row in rows],
+        updated_at=max((row.updated_at for row in rows), default=utc_now_z()),
+    )
+
+
+@router.get("/api/campaigns/{campaign_id}/saved-prep-blocks/{saved_block_id}", response_model=SavedPrepBlockOut)
+def get_saved_prep_block(
+    campaign_id: UUID,
+    saved_block_id: UUID,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> SavedPrepBlockOut:
+    _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    _require_campaign(db, campaign_id)
+    saved = db.get(SavedPrepBlock, str(saved_block_id))
+    if saved is None or saved.campaign_id != str(campaign_id):
+        raise api_error(404, "saved_prep_block_not_found", "Saved prep block not found")
+    return _saved_prep_block_out(db, saved)
+
+
+@router.patch("/api/campaigns/{campaign_id}/saved-prep-blocks/{saved_block_id}", response_model=SavedPrepBlockOut)
+def patch_saved_prep_block(
+    campaign_id: UUID,
+    saved_block_id: UUID,
+    payload: SavedPrepBlockPatch,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> SavedPrepBlockOut:
+    actor = _require_gm_request(request)
+    response.headers["Cache-Control"] = "no-store"
+    if payload.status != "archived":
+        raise api_error(400, "invalid_saved_prep_block_status", "6B-2 only allows archiving saved prep blocks")
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        saved = db.get(SavedPrepBlock, str(saved_block_id))
+        if saved is None or saved.campaign_id != str(campaign_id):
+            raise api_error(404, "saved_prep_block_not_found", "Saved prep block not found")
+        if saved.status != "archived":
+            now = utc_now_z()
+            saved.status = "archived"
+            saved.archived_by = actor
+            saved.archived_at = now
+            saved.updated_at = now
+    return _saved_prep_block_out(db, saved)
 
 
 @router.get("/api/llm/provider-profiles", response_model=LlmProviderProfilesOut)

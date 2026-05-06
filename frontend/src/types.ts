@@ -614,6 +614,7 @@ export type PrepDraftBlock = {
   warnings: Array<Record<string, unknown>>;
   status: "draft" | "dismissed" | string;
   edit_version: number;
+  current_content_hash: string;
   edited_by: string | null;
   edited_at: string | null;
   dismissed_by: string | null;
@@ -674,6 +675,52 @@ export type PrepDraftGenerateResponse = PrepDraftLatest & {
   provider_profile_hash: string;
   provider_locality: string;
   confirmation_required: boolean;
+};
+
+export type SavedPrepBlockLineage = {
+  source_state: string;
+  packet_state: string;
+  draft_status: string;
+  draft_block_status: string;
+  draft_block_current_edit_version: number | null;
+  draft_block_current_content_hash: string | null;
+  source_established: boolean;
+  lineage_stale: boolean;
+  warnings: string[];
+};
+
+export type SavedPrepBlock = {
+  id: string;
+  campaign_id: string;
+  source_id: string;
+  packet_id: string;
+  packet_hash: string;
+  draft_id: string;
+  draft_block_id: string;
+  draft_block_edit_version: number;
+  draft_block_content_hash: string;
+  saved_title: string;
+  saved_body_markdown: string;
+  saved_prep_type: string;
+  original_block_type: string;
+  original_stance: string;
+  packet_item_ids: string[];
+  source_refs: Array<Record<string, unknown>>;
+  warnings: Array<Record<string, unknown>>;
+  derived_flags: Record<string, unknown>;
+  status: "active" | "archived" | string;
+  lineage: SavedPrepBlockLineage;
+  saved_by: string | null;
+  saved_at: string;
+  archived_by: string | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SavedPrepBlocksResponse = {
+  saved_prep_blocks: SavedPrepBlock[];
+  updated_at: string;
 };
 
 export type PublicSnippet = {

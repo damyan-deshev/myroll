@@ -54,6 +54,7 @@ from backend.app.db.models import (
     PrepDraftProviderConfirmation,
     PrepContextPacket,
     PublicSnippet,
+    SavedPrepBlock,
     Scene,
     SceneContext,
     SceneEntityLink,
@@ -6315,6 +6316,7 @@ def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request
         deletion_correlation_id = _new_id()
         _redact_adventure_foresight_runs_for_source(db, source_id=source.id, deletion_correlation_id=deletion_correlation_id)
         _delete_adventure_source_fts(db, source.id)
+        db.execute(delete(SavedPrepBlock).where(SavedPrepBlock.source_id == source.id))
         db.execute(delete(PrepDraftBlock).where(PrepDraftBlock.source_id == source.id))
         db.execute(delete(PrepDraftPacket).where(PrepDraftPacket.source_id == source.id))
         db.execute(delete(PrepDraftGenerationRun).where(PrepDraftGenerationRun.source_id == source.id))

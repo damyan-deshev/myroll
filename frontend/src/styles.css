@@ -871,7 +871,14 @@ textarea {
 .badge-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .warning-card {

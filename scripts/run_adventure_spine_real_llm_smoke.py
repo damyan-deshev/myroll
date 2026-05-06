@@ -352,6 +352,25 @@ def main() -> int:
         report["prep_draft_block_count"] = len(draft_detail_body.get("blocks", []))
         if not draft_detail_body.get("blocks"):
             raise RuntimeError("prep draft contains no blocks")
+        first_block = draft_detail_body["blocks"][0]
+        saved_prep_body = _post_or_fail(
+            client,
+            report,
+            "saved_prep",
+            f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_detail_body['id']}/saved-prep-blocks",
+            json_body={
+                "blocks": [
+                    {
+                        "block_id": first_block["id"],
+                        "edit_version": first_block["edit_version"],
+                        "content_hash": first_block["current_content_hash"],
+                    }
+                ]
+            },
+        )
+        report["saved_prep_count"] = len(saved_prep_body.get("saved_prep_blocks", []))
+        if report["saved_prep_count"] != 1:
+            raise RuntimeError("saved prep snapshot was not created")
         bodies = "\n".join(str(block.get("current_body_markdown", "")) for block in draft_detail_body.get("blocks", []))
         if re.search(r"\b(the party|players?)\s+(has|have|knows?|cleared|found|killed|learned|revealed)\b", bodies, flags=re.IGNORECASE):
             report["product_quality_warnings"].append("prep draft body may contain played/canon-style claims")
@@ -396,6 +415,10 @@ def main() -> int:
             report["prep_draft_block_counts"] = [
                 {"block_type": row[0], "status": row[1], "count": row[2]}
                 for row in connection.execute("SELECT block_type, status, COUNT(*) FROM prep_draft_blocks GROUP BY block_type, status")
+            ]
+            report["saved_prep_counts"] = [
+                {"saved_prep_type": row[0], "status": row[1], "count": row[2]}
+                for row in connection.execute("SELECT saved_prep_type, status, COUNT(*) FROM saved_prep_blocks GROUP BY saved_prep_type, status")
             ]
             report["prep_draft_full_diagnostic_payload_count"] = connection.execute(
                 "SELECT COUNT(*) FROM llm_runs WHERE task_kind = 'adventure.prep.draft_blocks' AND COALESCE(request_json, '') LIKE ?",

@@ -84,6 +84,7 @@ import type {
   PrepContextPacketDetail,
   PrepDraftBlock,
   PrepDraftPacket,
+  SavedPrepBlock,
   PlanningMarker,
   PartyLayout,
   PartyTrackerConfig,
@@ -3161,6 +3162,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const [selectedPrepPacketId, setSelectedPrepPacketId] = useState<string | null>(null);
   const [selectedPrepDraftId, setSelectedPrepDraftId] = useState<string | null>(null);
   const [draftBlockEdits, setDraftBlockEdits] = useState<Record<string, { title: string; body_markdown: string }>>({});
+  const [selectedDraftBlockIds, setSelectedDraftBlockIds] = useState<Record<string, boolean>>({});
+  const [showArchivedSavedPrep, setShowArchivedSavedPrep] = useState(false);
 
   const sourcesQuery = useQuery({
     queryKey: ["adventure-sources", props.selectedCampaignId],
@@ -3238,6 +3241,13 @@ export function AdventureWidget(props: SharedWidgetProps) {
     retry: false,
     gcTime: 0
   });
+  const savedPrepBlocksQuery = useQuery({
+    queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id, showArchivedSavedPrep],
+    queryFn: () => api.savedPrepBlocks(props.selectedCampaignId!, selectedSource!.id, showArchivedSavedPrep),
+    enabled: Boolean(props.selectedCampaignId && selectedSource?.id && selectedSource.lifecycle_status === "established"),
+    retry: false,
+    gcTime: 0
+  });
 
   useEffect(() => {
     if (!selectedSource && sourcesQuery.data?.sources[0]) {
@@ -3251,6 +3261,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     setSelectedPrepPacketId(null);
     setSelectedPrepDraftId(null);
     setDraftBlockEdits({});
+    setSelectedDraftBlockIds({});
     setSearchText("");
   }, [selectedSource?.id]);
 
@@ -3286,6 +3297,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-source", props.selectedCampaignId, source.id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, source.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, source.id] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, source.id] });
     }
   });
   const deleteSource = useMutation({
@@ -3298,6 +3310,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       queryClient.removeQueries({ queryKey: ["adventure-section"] });
       queryClient.removeQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, deletedId] });
       queryClient.removeQueries({ queryKey: ["prep-context-packet-detail", props.selectedCampaignId] });
+      queryClient.removeQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, deletedId] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-sources", props.selectedCampaignId] });
     }
   });
@@ -3311,6 +3324,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-spine", props.selectedCampaignId, section.source_id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, section.source_id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, section.source_id] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, section.source_id] });
     }
   });
   const generateSpine = useMutation({
@@ -3364,6 +3378,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const patchDependencyCard = useMutation({
@@ -3373,6 +3388,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       void queryClient.invalidateQueries({ queryKey: ["adventure-dependencies", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const patchProgress = useMutation({
@@ -3390,6 +3406,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const upsertProgressPin = useMutation({
@@ -3398,6 +3415,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const deleteProgressPin = useMutation({
@@ -3406,6 +3424,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["adventure-progress", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const buildPrepPacket = useMutation({
@@ -3453,6 +3472,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       setSelectedPrepDraftId(null);
       void queryClient.invalidateQueries({ queryKey: ["prep-draft-latest", props.selectedCampaignId, activePrepPacketId] });
       void queryClient.invalidateQueries({ queryKey: ["prep-draft-detail", props.selectedCampaignId] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
     }
   });
   const patchPrepDraftBlock = useMutation({
@@ -3470,6 +3490,28 @@ export function AdventureWidget(props: SharedWidgetProps) {
       });
       void queryClient.invalidateQueries({ queryKey: ["prep-draft-detail", props.selectedCampaignId, block.draft_id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-draft-latest", props.selectedCampaignId, activePrepPacketId] });
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+    }
+  });
+  const savePrepDraftBlocks = useMutation({
+    mutationFn: (blocks: PrepDraftBlock[]) =>
+      api.savePrepDraftBlocks(props.selectedCampaignId!, selectedPrepDraftId!, {
+        blocks: blocks.map((block) => ({
+          block_id: block.id,
+          edit_version: block.edit_version,
+          content_hash: block.current_content_hash
+        }))
+      }),
+    onSuccess: () => {
+      setSelectedDraftBlockIds({});
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-draft-detail", props.selectedCampaignId, selectedPrepDraftId] });
+    }
+  });
+  const archiveSavedPrepBlock = useMutation({
+    mutationFn: (savedBlock: SavedPrepBlock) => api.archiveSavedPrepBlock(props.selectedCampaignId!, savedBlock.id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, selectedSource?.id] });
     }
   });
 
@@ -3506,6 +3548,9 @@ export function AdventureWidget(props: SharedWidgetProps) {
     generatePrepDraft.error ??
     discardPrepDraft.error ??
     patchPrepDraftBlock.error ??
+    savePrepDraftBlocks.error ??
+    archiveSavedPrepBlock.error ??
+    savedPrepBlocksQuery.error ??
     deleteSource.error;
 
   function generateSectionSummaries(sectionIds?: string[]) {
@@ -3584,6 +3629,14 @@ export function AdventureWidget(props: SharedWidgetProps) {
     generatePrepDraft.mutate({ confirm_provider_send: true });
   }
 
+  function saveSelectedPrepBlocks() {
+    const draft = prepDraftDetailQuery.data;
+    if (!draft || !draft.usable_for_future_save) return;
+    const blocks = draft.blocks.filter((block) => selectedDraftBlockIds[block.id] && block.status !== "dismissed");
+    if (!blocks.length) return;
+    savePrepDraftBlocks.mutate(blocks);
+  }
+
   function dependencyAnchorLabel(anchor: Record<string, unknown>): string {
     const label = typeof anchor.label === "string" && anchor.label.trim() ? anchor.label.trim() : "";
     const sections = Array.isArray(anchor.section_ids) ? anchor.section_ids.length : 0;
@@ -3624,6 +3677,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const prepBuckets: Record<string, Array<Record<string, unknown>>> = prepPacketDetail?.packet.buckets ?? {};
   const latestPrepDraft = prepDraftLatestQuery.data;
   const prepDraftDetail: PrepDraftPacket | undefined = prepDraftDetailQuery.data;
+  const selectedSaveBlocks = (prepDraftDetail?.blocks ?? []).filter((block) => selectedDraftBlockIds[block.id] && block.status !== "dismissed");
+  const savedPrepBlocks = savedPrepBlocksQuery.data?.saved_prep_blocks ?? [];
 
   return (
     <div className="adventure-widget">
@@ -4179,6 +4234,14 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                        Discard draft
 	                      </button>
 	                    ) : null}
+	                    {prepDraftDetail ? (
+	                      <button
+	                        onClick={() => saveSelectedPrepBlocks()}
+	                        disabled={!prepDraftDetail.usable_for_future_save || !selectedSaveBlocks.length || savePrepDraftBlocks.isPending}
+	                      >
+	                        Save selected as private prep
+	                      </button>
+	                    ) : null}
 	                  </div>
 	                  {latestPrepDraft?.latest_safe_error_message ? (
 	                    <div className="warning-card">
@@ -4198,6 +4261,13 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                  ) : null}
 	                  {(latestPrepDraft?.packet_stale_reasons ?? []).length ? <small>Packet provenance warnings: {latestPrepDraft?.packet_stale_reasons.join(", ")}</small> : null}
 	                  {prepDraftDetail ? (
+	                    <>
+	                    {!prepDraftDetail.usable_for_future_save ? (
+	                      <div className="warning-card">
+	                        <AlertTriangle size={15} />
+	                        <span>Save disabled: packet/draft lineage is not currently usable for saved prep.</span>
+	                      </div>
+	                    ) : null}
 	                    <div className="spine-status-grid">
 	                      {prepDraftDetail.blocks.map((block) => {
 	                        const edit = draftBlockEdits[block.id] ?? { title: block.current_title, body_markdown: block.current_body_markdown };
@@ -4205,11 +4275,20 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                        return (
 	                          <div key={block.id} className="spine-summary-card">
 	                            <div className="section-heading">
-	                              <strong>{block.block_type.replace(/_/g, " ")}</strong>
+	                              <label className="inline-check">
+	                                <input
+	                                  type="checkbox"
+	                                  checked={Boolean(selectedDraftBlockIds[block.id])}
+	                                  onChange={(event) => setSelectedDraftBlockIds((old) => ({ ...old, [block.id]: event.target.checked }))}
+	                                  disabled={dismissed || !prepDraftDetail.usable_for_future_save}
+	                                />
+	                                <strong>{block.block_type.replace(/_/g, " ")}</strong>
+	                              </label>
 	                              <span className="badge-row">
 	                                <StatusBadge label={block.stance.replace(/_/g, " ")} />
 	                                <StatusBadge label={block.status} tone={dismissed ? "warn" : "ok"} />
 	                                <StatusBadge label={`v${block.edit_version}`} />
+	                                <StatusBadge label={`hash ${block.current_content_hash.slice(0, 8)}`} />
 	                              </span>
 	                            </div>
 	                            <small>Packet items: {block.packet_item_ids.join(", ")}</small>
@@ -4248,11 +4327,56 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                        );
 	                      })}
 	                    </div>
+	                    </>
 	                  ) : latestPrepDraft?.draft_exists ? (
 	                    <small>Select the latest draft to inspect editable blocks.</small>
 	                  ) : (
 	                    <small>No draft blocks generated for this packet.</small>
 	                  )}
+	                  <div className="spine-summary-card">
+	                    <div className="section-heading">
+	                      <strong>Saved private prep</strong>
+	                      <span className="badge-row">
+	                        <StatusBadge label="GM-private" tone="warn" />
+	                        <StatusBadge label="not evidence" tone="warn" />
+	                        <label className="inline-check">
+	                          <input type="checkbox" checked={showArchivedSavedPrep} onChange={(event) => setShowArchivedSavedPrep(event.target.checked)} />
+	                          <span>Show archived</span>
+	                        </label>
+	                      </span>
+	                    </div>
+	                    {savedPrepBlocks.length ? (
+	                      <div className="spine-status-grid">
+	                        {savedPrepBlocks.map((saved) => (
+	                          <div key={saved.id} className="spine-summary-card">
+	                            <div className="section-heading">
+	                              <strong>{saved.saved_prep_type.replace(/_/g, " ")}</strong>
+	                              <span className="badge-row">
+	                                <StatusBadge label={saved.status} tone={saved.status === "active" ? "ok" : "warn"} />
+	                                <StatusBadge label={`draft v${saved.draft_block_edit_version}`} />
+	                                {saved.lineage.lineage_stale ? <StatusBadge label="stale lineage" tone="warn" /> : <StatusBadge label="lineage current" tone="ok" />}
+	                              </span>
+	                            </div>
+	                            <small>Original: {saved.original_block_type.replace(/_/g, " ")} · {saved.original_stance.replace(/_/g, " ")}</small>
+	                            {(saved.warnings ?? []).length ? (
+	                              <small>Warnings: {saved.warnings.map((warning) => packetScalar(warning.code)).filter(Boolean).join(", ")}</small>
+	                            ) : null}
+	                            {saved.lineage.warnings.length ? <small>Lineage: {saved.lineage.warnings.join(", ")}</small> : null}
+	                            <strong>{saved.saved_title}</strong>
+	                            <SafeMarkdownRenderer body={saved.saved_body_markdown} />
+	                            <small>GM-private / not campaign canon / not evidence / not player-safe.</small>
+	                            <div className="token-actions">
+	                              <button onClick={() => archiveSavedPrepBlock.mutate(saved)} disabled={saved.status === "archived" || archiveSavedPrepBlock.isPending}>
+	                                Archive
+	                              </button>
+	                            </div>
+	                          </div>
+	                        ))}
+	                      </div>
+	                    ) : (
+	                      <EmptyText text="No saved private prep snapshots for this source." />
+	                    )}
+	                  </div>
 	                </div>
 	              </div>
 	            </div>

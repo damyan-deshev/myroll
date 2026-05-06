@@ -48,6 +48,7 @@ def test_provider_context_guard_rejects_adventure_progress_refs():
         "prep_context_packet_diagnostic",
         "prep_draft_packet",
         "prep_draft_block",
+        "saved_prep_block",
     ]
     for kind in forbidden_kinds:
         try:
@@ -1694,6 +1695,132 @@ def test_prep_draft_blocks_use_exact_packet_and_preserve_failure_state(migrated_
     assert json.loads(redacted[0])["payloadRedacted"] is True
     assert redacted[1:] == (None, None, None)
     assert "Prepare the gate" not in json.dumps(redacted, ensure_ascii=False)
+
+
+def test_saved_prep_blocks_are_exact_version_snapshots_and_purged(migrated_settings, monkeypatch):
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Saved Prep Campaign"}).json()
+    other_campaign = client.post("/api/campaigns", json={"name": "Other Saved Prep Campaign"}).json()
+    source, _section, packet, packet_item_id = _prep_packet_for_current_adventure_section(client, campaign["id"])
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        return json.dumps(
+            {
+                "draftBlocks": [
+                    {
+                        "blockType": "adventure_as_written",
+                        "stance": "adventure_expectation",
+                        "title": "Prepare the gate",
+                        "bodyMarkdown": "Prepare the gate as written.",
+                        "packetItemIds": [packet_item_id],
+                    },
+                    {
+                        "blockType": "speculative_prep",
+                        "stance": "possible_prep_idea",
+                        "title": "Speculative prep hook",
+                        "bodyMarkdown": "A speculative note anchored to the packet.",
+                        "packetItemIds": [packet_item_id],
+                    },
+                ]
+            }
+        ), {"usage": {"prompt_tokens": 100, "completion_tokens": 40}}
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    generated = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}/prep-drafts/generate",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert generated.status_code == 200, generated.json()
+    draft_id = generated.json()["latest_usable_draft_id"]
+    draft_response = client.get(f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}")
+    assert draft_response.status_code == 200, draft_response.json()
+    draft = draft_response.json()
+    first_block = draft["blocks"][0]
+    second_block = draft["blocks"][1]
+
+    player_save = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}/saved-prep-blocks",
+        headers={"x-myroll-role": "player"},
+        json={"blocks": [{"block_id": first_block["id"], "edit_version": first_block["edit_version"], "content_hash": first_block["current_content_hash"]}]},
+    )
+    cross_save = client.post(
+        f"/api/campaigns/{other_campaign['id']}/prep-drafts/{draft_id}/saved-prep-blocks",
+        json={"blocks": [{"block_id": first_block["id"], "edit_version": first_block["edit_version"], "content_hash": first_block["current_content_hash"]}]},
+    )
+    assert player_save.status_code == 403
+    assert cross_save.status_code == 404
+
+    stale_hash = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}/saved-prep-blocks",
+        json={"blocks": [{"block_id": first_block["id"], "edit_version": first_block["edit_version"], "content_hash": "0" * 64}]},
+    )
+    assert stale_hash.status_code == 409
+    assert stale_hash.json()["error"]["code"] == "prep_draft_block_version_conflict"
+
+    saved = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}/saved-prep-blocks",
+        json={
+            "blocks": [
+                {"block_id": first_block["id"], "edit_version": first_block["edit_version"], "content_hash": first_block["current_content_hash"]},
+                {"block_id": second_block["id"], "edit_version": second_block["edit_version"], "content_hash": second_block["current_content_hash"]},
+            ]
+        },
+    )
+    assert saved.status_code == 200, saved.json()
+    saved_rows = saved.json()["saved_prep_blocks"]
+    assert [row["saved_prep_type"] for row in saved_rows] == ["adventure_note", "speculative_note"]
+    assert saved_rows[0]["saved_title"] == "Prepare the gate"
+    assert saved_rows[0]["lineage"]["lineage_stale"] is False
+    assert "saved_prep_not_clean_adventure_prep" in json.dumps(saved_rows[1]["warnings"])
+
+    idempotent = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}/saved-prep-blocks",
+        json={"blocks": [{"block_id": first_block["id"], "edit_version": first_block["edit_version"], "content_hash": first_block["current_content_hash"]}]},
+    )
+    assert idempotent.status_code == 200
+    assert idempotent.json()["saved_prep_blocks"][0]["id"] == saved_rows[0]["id"]
+
+    listed = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/saved-prep-blocks")
+    notes = client.get(f"/api/campaigns/{campaign['id']}/notes")
+    assert listed.status_code == 200
+    assert len(listed.json()["saved_prep_blocks"]) == 2
+    assert "Prepare the gate" not in json.dumps(notes.json(), ensure_ascii=False)
+
+    edited = client.patch(
+        f"/api/campaigns/{campaign['id']}/prep-draft-blocks/{first_block['id']}",
+        json={"title": "Changed after save", "body_markdown": "Changed draft body."},
+    )
+    assert edited.status_code == 200
+    detail = client.get(f"/api/campaigns/{campaign['id']}/saved-prep-blocks/{saved_rows[0]['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["saved_title"] == "Prepare the gate"
+    assert detail.json()["lineage"]["lineage_stale"] is True
+    assert "prep_draft_block_changed_after_save" in detail.json()["lineage"]["warnings"]
+
+    different_version = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}/saved-prep-blocks",
+        json={"blocks": [{"block_id": first_block["id"], "edit_version": edited.json()["edit_version"], "content_hash": edited.json()["current_content_hash"]}]},
+    )
+    assert different_version.status_code == 409
+    assert different_version.json()["error"]["code"] == "prep_block_already_saved_different_version"
+
+    archived = client.patch(f"/api/campaigns/{campaign['id']}/saved-prep-blocks/{saved_rows[0]['id']}", json={"status": "archived"})
+    assert archived.status_code == 200
+    active = client.get(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/saved-prep-blocks")
+    all_rows = client.get(
+        f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/saved-prep-blocks",
+        params={"include_archived": "true"},
+    )
+    assert len(active.json()["saved_prep_blocks"]) == 1
+    assert len(all_rows.json()["saved_prep_blocks"]) == 2
+
+    player_display_before = client.get("/api/player-display").json()
+    assert "Prepare the gate" not in json.dumps(player_display_before, ensure_ascii=False)
+    deleted = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}")
+    assert deleted.status_code == 204
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM saved_prep_blocks").fetchone()[0] == 0
+    assert "Prepare the gate" not in json.dumps(client.get("/api/player-display").json(), ensure_ascii=False)
 
 
 def test_prep_draft_generation_rejects_invalid_packet_and_running_duplicate(migrated_settings, monkeypatch):
