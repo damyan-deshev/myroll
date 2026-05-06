@@ -1043,3 +1043,79 @@ Consequences:
 - `packet_hash` is computed from canonical full semantic packet content after caps/truncation, including full GM-private diagnostics, provenance, exclusions, ordering, and budget decisions. Creation actor/timestamps are excluded from semantic hashes.
 - Query-time hash mismatch wins over persisted status. Every packet response reports derived stale state, stale reasons, and `usable_for_6b1`; stale or discarded packets cannot be used by future draft/provider paths.
 - Provider/context builders reject prep packet, packet item, and packet diagnostic refs in 6B-0. 6B-1 must explicitly unlock provider use through exact persisted packet IDs.
+
+## DR-067: Adventure Prep Draft Blocks Consume Exact Prep Packets
+
+Decision: LLM-6B-1 generates editable GM-private adventure prep draft blocks from one exact non-stale `prep_context_packet_id`.
+
+Rationale:
+- The first provider consumer of Adventure prep context must prove that previewed packet IDs, not rebuilt eligibility windows, are the context contract.
+- Adventure-only prep output is not full session prep because it does not include the full campaign truth bundle.
+
+Consequences:
+- Draft generation reads from a provider view rendered from persisted packet content only. It does not perform current DB retrieval or rebuild equivalent context.
+- Provider confirmations disclose that GM-private packet content, potentially including eligible raw adventure text, may be sent to the selected provider.
+- Generation status is stored separately from usable draft artifacts, so failed runs do not look like "no draft".
+- Every draft block cites packet item IDs and is validated against item content class, bucket, and warning metadata.
+- Draft blocks are draft-only: they are not prep notes, canon, memory, progress, planning, public-safe text, or provider context for other tasks.
+
+## DR-068: Saved Adventure Prep Is GM-Owned Prep, Not Truth
+
+Decision: LLM-6B-2 saves selected exact adventure prep draft block versions as immutable GM-private `saved_prep_blocks`.
+
+Rationale:
+- Model-originated draft text becomes operational prep only after an explicit GM save action.
+- Saved prep must be a snapshot, not a status flip on a mutable draft block.
+
+Consequences:
+- Saves require draft block ID, edit version, and canonical content hash. Version or hash mismatch rejects the save.
+- Saved prep stores provenance back to the draft block, packet, packet items, and Adventure Source.
+- Saved prep is GM-private operational material. It is not a Note, not campaign truth, not played evidence, not memory input, and not player-safe output.
+- Stale or discarded lineage is rejected at save time. Later lineage changes appear as warnings; destructive source delete purges derived saved prep.
+- Archive hides saved prep from active lists but is not privacy deletion.
+
+## DR-069: Merged Prep Context Preserves Lanes; Merge Is Not Reconciliation
+
+Decision: LLM-6B-3 persists GM-private merged prep context packet previews from selected saved adventure prep plus explicitly selected or narrowly scoped campaign lanes.
+
+Rationale:
+- Campaign-aware prep needs table truth, recaps, transcript projections, GM notes, planning intent, and saved adventure prep, but those lanes have different authority.
+- Combining lanes must not resolve conflicts or flatten operational prep into campaign truth.
+
+Consequences:
+- Merged packet input is explicit and source-scoped. Accepted memory is explicit-only in v1; recap, transcript, note, and planning defaults are narrow and capped.
+- Packet buckets preserve lane and authority labels such as campaign truth, reviewed summary, played evidence, GM-private note, planning intent, and adventure operational prep.
+- Conflict diagnostics are unresolved warnings only. Shared refs without an explicit tension predicate become review diagnostics, not conflicts.
+- Full packet detail is GM-private and persisted so future consumers use exact merged packet IDs.
+- Redaction/staleness rules prevent notes and other sensitive lane bodies from becoming accidental shadow copies.
+
+## DR-070: Session Prep Drafts Consume Exact Merged Packets
+
+Decision: LLM-6B-4 generates campaign-aware GM-private session prep draft blocks from one exact non-stale merged prep context packet.
+
+Rationale:
+- Session prep is the first provider path that can see campaign truth lanes and adventure prep together, so backend validation must preserve authority labels instead of trusting prose.
+- The model may draft from labeled lanes, but it may not retrieve new context, resolve conflicts, or convert planning/prep into truth.
+
+Consequences:
+- Provider views are rendered from persisted merged packet content only and use their own schema, policy, payload hash, and prompt hash.
+- Provider confirmation is keyed by provider payload hash plus provider profile/locality/task family, so consent is not reused for changed provider views.
+- Draft blocks cite merged packet item IDs. Backend derives canonical authority labels and authority notes from citations.
+- Reviewed recaps use recap reminder roles; canon reminders are limited to accepted memory and played evidence.
+- Conflict/review warning blocks use structured warning fields and backend-rendered markdown, with no proposed resolution fields.
+- Drafts remain draft-only: no save, Notes, player-safe output, memory/canon/progress/planning mutation, or conflict resolution occurs in this slice.
+
+## DR-071: Saved Session Prep Is Operational Prep, Not Notes Or Evidence
+
+Decision: LLM-6B-5 saves selected exact session prep draft block versions as immutable GM-private `saved_session_prep_blocks`.
+
+Rationale:
+- Campaign-aware session prep contains mixed lane provenance, so saved output must preserve authority labels and warnings instead of being promoted into Notes or truth.
+- GM save records what the GM chose to prepare; it does not change the campaign.
+
+Consequences:
+- Saves require draft block ID, edit version, and canonical content hash. Re-saving an active same-version row is idempotent; archived same-version rows cannot be restored by re-save.
+- A partial unique active constraint ensures one active saved session prep snapshot per draft block.
+- Saved session prep stores provenance to the draft, generation run, merged packet, cited merged packet items, authority labels, warnings, and source refs.
+- Saved session prep is absent from Notes APIs, recall, memory candidates, canon APIs, provider context, public/player APIs, and generic debug/history.
+- Draft edits after save mark lineage as changed but do not mutate the saved snapshot. Redaction or invalid provenance makes lineage unusable or purges content through the shared redaction path.

@@ -1,7 +1,7 @@
 # Myroll LLM Product And Implementation Spec
 
-Date: 2026-05-04
-Status: First Scribe spine, branch proposal/planning marker slice, player-safe recap gate, and proposal canonization bridge implemented
+Date: 2026-05-06
+Status: Scribe through LLM-6B-5 implemented; future prep consumers require explicit doc decisions first
 
 This document turns the LLM direction into implementable product slices. It assumes the current Myroll architecture:
 
@@ -41,9 +41,16 @@ Current shipped status:
 - `[shipped]` LLM-5a campaign corpus cards + FTS5 recall: selected campaign source rows compile into derived, rebuildable Scribe corpus cards; SQLite FTS5 recall now runs inside mode-aware admissibility policy; responses expose evidence coverage, match strategy, safe/GM-private trace shape, and compact Evidence Board-ready card payloads.
 - `[shipped]` LLM-5b corpus-backed context packages: Scribe context preview, reviewed context packages, and actual rendered provider prompts now use the same corpus-backed admissibility bundle. Dynamic evidence/history/planning refs come from corpus cards, synthetic scope refs are framing only, prompt sections preserve claim-role boundaries, and public-safe bundle metadata is safe by construction.
 - `[shipped]` Real-provider Scribe journey verification: opt-in Playwright runners exercise a LAN/OpenAI-compatible model through live capture, branch proposals, planning-marker adoption, played-event capture, session recap, memory accept, recall, and `/player` payload boundary checks. Reports are written under ignored `artifacts/e2e/*` paths for human review and split checks into backend contract, product quality, and model behavior sections. A synthetic Bulgarian scenario matrix now broadens this from one scripted journey to multiple campaign shapes.
-- `[planned]` LLM-6a adventure import, Spine, and progress cursor: establish GM-private adventure-as-written material plus advisory Adventure Foresight before next-session prep. Markdown import comes first; Docling/PDF/OCR import is a later pipeline over the same serving shape. Adventure text is module/source guidance, not campaign canon.
-- `[planned]` LLM-6b next-session prep packets: use campaign truth plus adventure-as-written context to draft rich GM-private prep blocks. The model may be creative, but the GM selects what to add to prep; prep output does not become canon, public text, or planning state without an explicit later GM action.
+- `[shipped]` LLM-6a adventure import, Spine, Dependency Cards, and progress cursor: imported adventure-as-written material is GM-private source guidance, Adventure Foresight is advisory, and the progress eligibility window scopes what can enter prep.
+- `[shipped]` LLM-6B-0 through LLM-6B-5 next-session prep chain: exact adventure prep packet preview -> adventure prep draft blocks -> saved adventure prep snapshots -> merged campaign-aware prep context preview -> session prep draft blocks -> saved session prep snapshots. The chain is GM-private, cited, provenance-aware, and does not create Notes, canon, memory, public text, progress, or planning state.
+- `[candidate]` Next 6B work: a GM-private run sheet arrangement surface, public-safe derivatives, planning-marker apply actions, and divergence/adaptation workflows are future decisions, not committed implementation slices.
 - `[deferred]` vectors, streaming, tool calls, audio recording/transcription, autonomous entity mutation, and player-facing LLM flows.
+
+Documentation contract:
+
+- implementation planning starts from this document plus the Decision Register;
+- if a proposed next slice is not documented, first classify it as a documentation update or a new candidate pending decision;
+- committed docs are the planning contract, not conversational memory.
 
 Current implementation entry points are intentionally small:
 
@@ -2925,52 +2932,37 @@ GM imports an adventure document
   -> no player/canon/public state changes
 ```
 
-### LLM-6b: Next-Session Prep Packets
+### LLM-6B: Next-Session Prep Chain
 
 Status:
-- planned after LLM-6a.
+- shipped through LLM-6B-5.
 
 Goal:
-- draft rich GM-private next-session prep from admissible campaign truth, active planning intent, and adventure-as-written context.
+- assemble and draft GM-private next-session prep from scoped adventure-as-written material, saved GM prep, and explicitly selected or narrowly scoped campaign lanes without turning model output into campaign truth.
 
-Output model:
-- the model returns editable prep blocks rather than a single administrative form;
-- block roles include `canon_based`, `adventure_as_written`, `divergence_resolution`, `dependency_warning`, `foreshadowing_opportunity`, `planning_based`, `speculative_prep`, and `gm_question`;
-- each block carries title, markdown body, optional evidence/source refs, and a clear role label;
-- the GM can edit, dismiss, or `Add to Prep`;
-- saved prep remains private prep by default and does not become canon, public-safe text, or planning state.
+Implemented chain:
+- `LLM-6B-0`: persisted `prep_context_packets` preview the Adventure eligibility window as exact GM-private input artifacts. They do not call a provider or create prep output.
+- `LLM-6B-1`: adventure prep draft blocks consume one exact, non-stale prep context packet. Draft blocks cite packet item IDs and remain model output.
+- `LLM-6B-2`: saved adventure prep snapshots turn selected exact draft block versions into GM-owned operational prep. They are not Notes, memory, canon, evidence, public-safe text, or planning state.
+- `LLM-6B-3`: merged prep context packets combine selected saved adventure prep with lane-labeled campaign truth, reviewed recaps, transcript projections, GM notes, and planning intent. Merge is not reconciliation.
+- `LLM-6B-4`: session prep draft blocks consume one exact, non-stale merged packet. Backend validation preserves lane authority and blocks conflict-resolution fields.
+- `LLM-6B-5`: saved session prep snapshots turn selected exact session prep draft block versions into immutable GM-private operational prep.
 
-Required prep sections:
-- canon-based setup;
-- adventure as written;
-- divergence resolution;
-- dependency warnings;
-- foreshadowing opportunities;
-- planning-based suggestions;
-- speculative prep;
-- GM questions.
+Current boundaries:
+- every prep artifact is GM/owner-only and `Cache-Control: no-store`;
+- exact packet/draft IDs are the consumer contract; provider paths must not rebuild equivalent context;
+- adventure text, saved prep, planning markers, and GM notes are not campaign truth;
+- saved prep does not enter Notes, recall, memory candidates, canon APIs, player display, public snippets, generic debug/history, or provider context unless a future documented slice explicitly allows it;
+- source delete and destructive redaction remain privacy/copyright purge paths for derived prep artifacts.
 
-`divergence_resolution` is a core value path. It should explicitly compare adventure expectations against campaign canon and propose table-safe adaptation choices without rewriting canon.
+Future candidates:
+- GM-private run sheet arrangement from saved session prep;
+- player-safe derivative drafts from explicit GM-selected inputs;
+- planning-marker apply actions from reviewed saved prep;
+- divergence/adaptation workflow that proposes table-safe choices without mutating canon;
+- first-class campaign object draft/update workflows.
 
-`dependency_warning` is risk-oriented: a future scene, payoff, or resolution path may break if a setup, clue, NPC state, item, faction relation, or player-knowledge assumption is missed or invalidated.
-
-`foreshadowing_opportunity` is opportunity-oriented: the current prep window can seed a later reveal, emotional payoff, motif, rumor, symbol, or background pressure without making it required.
-
-Prompt policy:
-- campaign canon wins over adventure-as-written when they conflict;
-- adventure text is module guidance, not table history;
-- planning markers are GM intent, not played evidence;
-- the model may propose creative adaptations, but must label speculation and questions as prep suggestions.
-- a dependency warning is a GM decision point, not an instruction to preserve the book;
-- dependency/adventure source refs are not memory-candidate evidence.
-
-Future apply actions:
-- create planning marker from selected prep block;
-- save selected block as a private note;
-- draft player-safe recap candidate;
-- create/update first-class campaign objects once those object primitives exist.
-
-Those actions are explicit GM operations and are not required for the first prep packet slice.
+These are candidates only. They require a new Decision Register entry or an updated implementation section before implementation starts.
 
 ### LLM-5: Vector Retrieval And Embeddings
 

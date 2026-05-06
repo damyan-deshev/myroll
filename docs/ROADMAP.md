@@ -1141,19 +1141,20 @@ Explicit deferrals:
 
 Goal: make a large language model a first-class GM creative workbench without turning it into the source of truth.
 
-Status as of 2026-05-04:
+Status as of 2026-05-06:
 - shipped first Scribe spine: compact `/gm` live capture, transcript correction, provider profile/probe, reviewed context preview, backend-owned recap run, editable recap save, targetless Memory Inbox accept, manual aliases, basic recall, and default export redaction for LLM prompt/response payloads;
 - shipped branch proposal/planning marker slice: campaign/session/scene branch context preview, structured proposal sets/options, degraded normalization warnings, proposal card actions, one-marker-per-source-option adoption, active planning marker context eligibility, and `/gm` proposal cockpit inspection;
 - shipped player-safe recap/snippet leak-warning gate: public-safe curation, public-safe context preview, structured player-safe draft run, deterministic warning scan, exact-content ack for risky drafts, LLM snippet provenance, and player-display publication tracking;
 - shipped proposal canonization bridge: `session.build_recap` can link a memory candidate to one active planning marker when later played evidence confirms it, and `Accept into Memory` atomically creates canon memory while marking the marker/source option `canonized`;
 - shipped corpus-backed recall/context packages: selected campaign sources compile into derived Scribe corpus cards, SQLite FTS5 recall runs under admissibility policy, and Scribe LLM context previews/provider prompts use the same corpus-backed evidence bundle;
 - shipped real-provider Scribe journey hardening: opt-in Playwright runners now exercise the local/LAN model through live capture, branch proposals, planning-marker adoption, played-event recap, memory accept, recall, and `/player` boundary checks. The recap prompt now renders transcript chronology and canonical evidence-ref IDs explicitly, and direct-evidence memory candidates reject speculative proposal wording as proof;
-- in progress next: adventure import/Spine/progress cursor before next-session prep. Adventure Source Import and the Spine Harness pre-slice have shipped; the current Adventure Spine Rollups work turns section summaries into deterministic GM-private rollup group, part, and module maps before Dependency Cards/review, progress/prep-eligibility, and GM-private prep packets. Broader Scribe hardening, deferred entity/object patch workflows, and a separate Evidence Board/UX spike remain follow-up work;
+- shipped adventure import through saved session prep: Adventure Source Import, Spine Harness, Adventure Spine Rollups, Dependency Cards, progress/prep eligibility, prep context packet previews, adventure prep draft blocks, saved adventure prep snapshots, merged campaign-aware prep context previews, session prep draft blocks, and saved session prep snapshots now form the GM-private next-session prep chain;
+- next decisions: a GM-private run sheet arrangement surface, public-safe derivatives, planning-marker apply actions, divergence/adaptation workflows, and first-class object draft/update flows remain future choices, not shipped prep behavior;
 - deferred: vectors, streaming, tool calls, audio capture/transcription, and autonomous entity mutation.
 
 Detailed build specification:
 - `docs/04-llm-product-and-implementation.md` is the implementation-facing spec for this area.
-- Treat this roadmap section as the umbrella and guardrail summary; the detailed PRE-LLM through LLM-5 slice breakdown lives in the dedicated LLM document.
+- Treat this roadmap section as the umbrella and guardrail summary; the detailed PRE-LLM through LLM-6B slice breakdown lives in the dedicated LLM document and Decision Register.
 
 Product decision:
 - Myroll's LLM value is not "AI writes the campaign"; it is campaign-aware GM assistance for NPC roleplay, settlements, politics/factions, quest boards, character-building hooks, creative options, session summaries, and continuity checks.
@@ -1170,7 +1171,7 @@ Product decision:
 - Dependency Cards are conditional foresight, not instructions. V1 generates sparse GM-private source->target suggestions from current usable Spine artifacts only, stores generation scopes even for zero-card results, versions current suggestions by ID-based anchors, and keeps GM intent attached to reviewed card versions.
 - Spine and dependency extraction should use bottom-up chunking, not a single whole-module prompt. Chunk budgets should follow the active provider/context profile rather than a hard-coded small threshold. Strong adventure-vs-campaign conflict warnings require GM-linked entities/aliases in v1.
 - Dependency Card extraction is the highest-variance 6a sub-slice; extend the synthetic matrix with clean and dirty adventure-import scenarios before 6a-iii ships, and preserve `adventure_foresight` provenance when GM-created prep/planning starts from foresight artifacts.
-- Next-session prep packets should be rich editable blocks, not a rigid recap form. The key prep values are divergence resolution, dependency warnings, and foreshadowing opportunities: comparing adventure-as-written against campaign canon and helping the GM preserve, adapt, abandon, or defer future payoffs. A separate `replace` action can come later if it proves meaningfully different from `adapt` plus edited prep notes.
+- Next-session prep now produces cited GM-private draft and saved prep snapshots through exact preview packets. Dependency warnings and foreshadowing opportunities are implemented as private prep surfaces; divergence/adaptation remains a future workflow decision rather than shipped conflict-resolution behavior.
 - Repository fixtures for adventure import should include real permissively licensed written adventures when license verification and attribution are clear; synthetic module text remains useful for targeted edge cases. Purchased/published adventure PDFs may be used locally for structure research, but renamed/paraphrased derived excerpts should not be committed.
 - V1 does not record audio, transcribe audio, summarize live during play, require vectors, require streaming, require tool calls, or auto-update entities from transcripts.
 - AI output is not campaign truth until the GM commits it.
