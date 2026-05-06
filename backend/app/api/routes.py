@@ -48,6 +48,10 @@ from backend.app.db.models import (
     PartyTrackerField,
     PartyTrackerMember,
     PlayerDisplayRuntime,
+    PrepDraftBlock,
+    PrepDraftGenerationRun,
+    PrepDraftPacket,
+    PrepDraftProviderConfirmation,
     PrepContextPacket,
     PublicSnippet,
     Scene,
@@ -3297,11 +3301,29 @@ def _redact_adventure_foresight_runs_for_source(db: Session, *, source_id: str, 
             metadata = {}
         if isinstance(metadata, dict) and metadata.get("adventureSourceId") == source_id:
             run_ids.add(run.id)
+    for run_id in db.scalars(
+        select(PrepDraftGenerationRun.llm_run_id).where(
+            PrepDraftGenerationRun.source_id == source_id,
+            PrepDraftGenerationRun.llm_run_id.is_not(None),
+        )
+    ):
+        run_ids.add(str(run_id))
+    for run in db.scalars(select(LlmRun).where(LlmRun.task_kind.like("adventure.prep.%"))):
+        try:
+            metadata = json.loads(run.request_metadata_json or "{}")
+        except json.JSONDecodeError:
+            metadata = {}
+        if isinstance(metadata, dict) and metadata.get("adventureSourceId") == source_id:
+            run_ids.add(run.id)
     if not run_ids:
         return
     now = utc_now_z()
     for run in db.scalars(select(LlmRun).where(LlmRun.id.in_(run_ids))):
-        if not (run.task_kind.startswith("adventure.spine.") or run.task_kind.startswith("adventure.dependency.")):
+        if not (
+            run.task_kind.startswith("adventure.spine.")
+            or run.task_kind.startswith("adventure.dependency.")
+            or run.task_kind.startswith("adventure.prep.")
+        ):
             continue
         run.request_metadata_json = json.dumps(
             {
@@ -6293,6 +6315,10 @@ def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request
         deletion_correlation_id = _new_id()
         _redact_adventure_foresight_runs_for_source(db, source_id=source.id, deletion_correlation_id=deletion_correlation_id)
         _delete_adventure_source_fts(db, source.id)
+        db.execute(delete(PrepDraftBlock).where(PrepDraftBlock.source_id == source.id))
+        db.execute(delete(PrepDraftPacket).where(PrepDraftPacket.source_id == source.id))
+        db.execute(delete(PrepDraftGenerationRun).where(PrepDraftGenerationRun.source_id == source.id))
+        db.execute(delete(PrepDraftProviderConfirmation).where(PrepDraftProviderConfirmation.source_id == source.id))
         db.execute(delete(AdventureDependencyCard).where(AdventureDependencyCard.source_id == source.id))
         db.execute(delete(AdventureDependencyGenerationScope).where(AdventureDependencyGenerationScope.source_id == source.id))
         db.execute(delete(AdventureSpineArtifact).where(AdventureSpineArtifact.source_id == source.id))

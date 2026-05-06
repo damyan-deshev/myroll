@@ -58,6 +58,10 @@ import type {
   PlayerDisplayState,
   PrepContextPacketDetail,
   PrepContextPacketSummary,
+  PrepDraftBlock,
+  PrepDraftGenerateResponse,
+  PrepDraftLatest,
+  PrepDraftPacket,
   PublicSnippet,
   PublicSnippetsResponse,
   PublicSafetyWarningScanResult,
@@ -345,6 +349,25 @@ export const api = {
     request<PrepContextPacketSummary>(`/api/campaigns/${campaignId}/prep-context-packets/${packetId}`, {
       method: "PATCH",
       body: JSON.stringify({ status: "discarded" })
+    }),
+  generatePrepDraftBlocks: (campaignId: string, packetId: string, payload: { provider_profile_id: string; confirm_provider_send?: boolean }) =>
+    request<PrepDraftGenerateResponse>(`/api/campaigns/${campaignId}/prep-context-packets/${packetId}/prep-drafts/generate`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  latestPrepDraft: (campaignId: string, packetId: string) =>
+    request<PrepDraftLatest>(`/api/campaigns/${campaignId}/prep-context-packets/${packetId}/prep-drafts/latest`),
+  prepDraft: (campaignId: string, draftId: string, includeDiscarded = false) =>
+    request<PrepDraftPacket>(`/api/campaigns/${campaignId}/prep-drafts/${draftId}${includeDiscarded ? "?include_discarded=true" : ""}`),
+  discardPrepDraft: (campaignId: string, draftId: string) =>
+    request<PrepDraftPacket>(`/api/campaigns/${campaignId}/prep-drafts/${draftId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "discarded" })
+    }),
+  patchPrepDraftBlock: (campaignId: string, blockId: string, payload: { title?: string; body_markdown?: string; status?: "dismissed"; audit_reason?: string | null }) =>
+    request<PrepDraftBlock>(`/api/campaigns/${campaignId}/prep-draft-blocks/${blockId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
     }),
   publicSnippets: (campaignId: string) => request<PublicSnippetsResponse>(`/api/campaigns/${campaignId}/public-snippets`),
   createPublicSnippet: (

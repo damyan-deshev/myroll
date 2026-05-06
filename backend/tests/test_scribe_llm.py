@@ -46,6 +46,8 @@ def test_provider_context_guard_rejects_adventure_progress_refs():
         "prep_context_packet",
         "prep_context_packet_item",
         "prep_context_packet_diagnostic",
+        "prep_draft_packet",
+        "prep_draft_block",
     ]
     for kind in forbidden_kinds:
         try:
@@ -811,6 +813,23 @@ def _established_adventure_source_with_reviewed_sections(client: TestClient, cam
     return established.json(), reviewed_sections
 
 
+def _prep_packet_for_current_adventure_section(client: TestClient, campaign_id: str) -> tuple[dict, dict, dict, str]:
+    source, section = _reviewed_adventure_source(client, campaign_id, title="Prep Draft Module")
+    progress = client.patch(
+        f"/api/campaigns/{campaign_id}/adventure-sections/{section['id']}/progress",
+        json={"stage": "current"},
+    )
+    assert progress.status_code == 200
+    preview = client.post(
+        f"/api/campaigns/{campaign_id}/adventure-sources/{source['id']}/prep-context-packets/preview"
+    )
+    assert preview.status_code == 201
+    packet = preview.json()
+    raw_items = packet["packet"]["buckets"]["current_sections"]
+    assert raw_items
+    return source, section, packet, raw_items[0]["packet_item_id"]
+
+
 def test_adventure_spine_section_summary_generation_is_confirmed_and_advisory(migrated_settings, monkeypatch):
     client = _client(migrated_settings)
     campaign = client.post("/api/campaigns", json={"name": "Spine Harness Campaign"}).json()
@@ -1561,6 +1580,177 @@ def test_adventure_dependency_invalid_direction_records_failed_scope(migrated_se
     )
     assert failed.status_code == 200, failed.json()
     assert failed.json()["failed"][0]["code"] == "adventure_dependency_generation_failed"
+
+
+def test_prep_draft_blocks_use_exact_packet_and_preserve_failure_state(migrated_settings, monkeypatch):
+    monkeypatch.setenv("MYROLL_LLM_PAYLOAD_RETENTION", "debug")
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Prep Draft Campaign"}).json()
+    source, _section, packet, packet_item_id = _prep_packet_for_current_adventure_section(client, campaign["id"])
+    mode = {"kind": "valid"}
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        content = "\n".join(str(message["content"]) for message in payload["messages"])
+        assert packet_item_id in content
+        assert "Hidden Clock" not in content
+        assert "excluded_diagnostics_sent" in content
+        if mode["kind"] == "bad":
+            return json.dumps(
+                {
+                    "draftBlocks": [
+                        {
+                            "blockType": "adventure_as_written",
+                            "stance": "possible_prep_idea",
+                            "title": "Wrong stance",
+                            "bodyMarkdown": "This should fail.",
+                            "packetItemIds": [packet_item_id],
+                        }
+                    ]
+                }
+            ), {"usage": {"prompt_tokens": 100, "completion_tokens": 20}}
+        return json.dumps(
+            {
+                "draftBlocks": [
+                    {
+                        "blockType": "adventure_as_written",
+                        "stance": "adventure_expectation",
+                        "title": "Prepare the gate",
+                        "bodyMarkdown": "Prepare for the gate as written, without claiming the party has cleared it.",
+                        "packetItemIds": [packet_item_id],
+                    }
+                ]
+            }
+        ), {"usage": {"prompt_tokens": 120, "completion_tokens": 40}}
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    needs_confirmation = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}/prep-drafts/generate",
+        json={"provider_profile_id": provider_id},
+    )
+    assert needs_confirmation.status_code == 409
+    assert needs_confirmation.json()["error"]["code"] == "prep_draft_provider_confirmation_required"
+
+    generated = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}/prep-drafts/generate",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert generated.status_code == 200, generated.json()
+    body = generated.json()
+    assert body["latest_generation_status"] == "succeeded", body.get("latest_safe_error_code")
+    assert body["draft_exists"] is True
+    draft_id = body["latest_usable_draft_id"]
+    assert body["latest_generation"]["packet_hash"] == packet["packet_hash"]
+    assert body["latest_generation"]["provider_payload_hash"]
+    assert body["latest_generation"]["rendered_prompt_hash"]
+
+    draft = client.get(f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}")
+    assert draft.status_code == 200
+    draft_body = draft.json()
+    assert draft_body["blocks"][0]["packet_item_ids"] == [packet_item_id]
+    assert draft_body["blocks"][0]["block_type"] == "adventure_as_written"
+    run_id = draft_body["llm_run_id"]
+    assert client.get(f"/api/llm/runs/{run_id}").status_code == 404
+
+    block_id = draft_body["blocks"][0]["id"]
+    edited = client.patch(
+        f"/api/campaigns/{campaign['id']}/prep-draft-blocks/{block_id}",
+        json={"title": "Edited gate", "body_markdown": "Edited [unsafe](javascript:alert(1)) <b>body</b>"},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["edit_version"] == 2
+    assert "javascript:" not in edited.json()["current_body_markdown"]
+
+    mode["kind"] = "bad"
+    failed = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}/prep-drafts/generate",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert failed.status_code == 200
+    failed_body = failed.json()
+    assert failed_body["latest_generation_status"] == "failed"
+    assert failed_body["draft_exists"] is True
+    assert failed_body["latest_rerun_failed_preserved_draft"] is True
+    assert failed_body["latest_usable_draft_id"] == draft_id
+    assert failed_body["latest_safe_error_message"] == "The provider returned draft blocks that did not match the required schema."
+
+    player = client.get(
+        f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_id}",
+        headers={"x-myroll-role": "player"},
+    )
+    assert player.status_code == 403
+
+    deleted = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}")
+    assert deleted.status_code == 204
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM prep_draft_packets").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM prep_draft_blocks").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM prep_draft_generation_runs").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM prep_draft_provider_confirmations").fetchone()[0] == 0
+        redacted = connection.execute(
+            "SELECT request_metadata_json, request_json, response_text, normalized_output_json FROM llm_runs WHERE task_kind = ?",
+            ("adventure.prep.draft_blocks",),
+        ).fetchone()
+    assert redacted is not None
+    assert json.loads(redacted[0])["payloadRedacted"] is True
+    assert redacted[1:] == (None, None, None)
+    assert "Prepare the gate" not in json.dumps(redacted, ensure_ascii=False)
+
+
+def test_prep_draft_generation_rejects_invalid_packet_and_running_duplicate(migrated_settings, monkeypatch):
+    from backend.app.api import routes_llm
+
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Prep Draft Conflict Campaign"}).json()
+    _source, _section, packet, _packet_item_id = _prep_packet_for_current_adventure_section(client, campaign["id"])
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        return json.dumps({"draftBlocks": []}), {"usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    with sessionmaker(bind=get_engine(migrated_settings))() as db:
+        profile = db.get(LlmProviderProfile, provider_id)
+        assert profile is not None
+        profile_hash = routes_llm._provider_profile_hash(profile)
+        db.add(
+            routes_llm.PrepDraftGenerationRun(
+                id=str(uuid.uuid4()),
+                campaign_id=campaign["id"],
+                source_id=packet["source_id"],
+                packet_id=packet["id"],
+                packet_hash=packet["packet_hash"],
+                provider_view_schema_version=routes_llm.PREP_DRAFT_PROVIDER_VIEW_SCHEMA_VERSION,
+                provider_payload_hash="payload",
+                rendered_prompt_hash="prompt",
+                prompt_version=routes_llm.PREP_DRAFT_PROMPT_VERSION,
+                schema_version=routes_llm.PREP_DRAFT_SCHEMA_VERSION,
+                provider_profile_hash=profile_hash,
+                provider_locality="local",
+                generation_params_json="{}",
+                status="running",
+                created_at=utc_now_z(),
+                updated_at=utc_now_z(),
+            )
+        )
+        db.commit()
+
+    duplicate = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}/prep-drafts/generate",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["code"] == "prep_draft_generation_already_running"
+
+    discarded_packet = client.patch(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}",
+        json={"status": "discarded"},
+    )
+    assert discarded_packet.status_code == 200
+    rejected = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}/prep-drafts/generate",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["error"]["code"] in {"prep_context_packet_discarded", "prep_context_packet_not_usable"}
 
 
 def test_provider_locality_uses_url_host_not_vendor():

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -298,6 +299,65 @@ def main() -> int:
                 raise RuntimeError(warning)
             report["product_quality_warnings"].append(warning)
 
+        progress = client.patch(
+            f"/api/campaigns/{campaign['id']}/adventure-sections/{selected[0]['id']}/progress",
+            json={"stage": "current"},
+        )
+        report["progress_current_status"] = progress.status_code
+        if progress.status_code != 200:
+            report["progress_current_error"] = _json_response(progress)
+            raise RuntimeError("progress current mark failed")
+
+        packet = client.post(
+            f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}/prep-context-packets/preview"
+        )
+        report["prep_packet_status"] = packet.status_code
+        packet_body = _json_response(packet)
+        if packet.status_code != 201:
+            report["prep_packet_error"] = packet_body
+            raise RuntimeError("prep context packet preview failed")
+        report["prep_packet_hash"] = packet_body.get("packet_hash")
+        report["prep_packet_window_hash"] = packet_body.get("eligibility_window_hash")
+        buckets = packet_body.get("packet", {}).get("buckets", {}) if isinstance(packet_body.get("packet"), dict) else {}
+        report["prep_packet_bucket_counts"] = {
+            key: len(value) for key, value in buckets.items() if isinstance(value, list)
+        }
+        if not packet_body.get("usable_for_6b1"):
+            raise RuntimeError(f"prep packet was not usable for 6B-1: {packet_body.get('stale_reasons')}")
+
+        draft_body = _post_or_fail(
+            client,
+            report,
+            "prep_draft",
+            f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet_body['id']}/prep-drafts/generate",
+            json_body={"provider_profile_id": provider_id, "confirm_provider_send": True},
+        )
+        report["prep_draft_latest_status"] = draft_body.get("latest_generation_status")
+        report["prep_draft_failure"] = {
+            "code": draft_body.get("latest_safe_error_code"),
+            "message": draft_body.get("latest_safe_error_message"),
+        }
+        report["prep_draft_hashes"] = {
+            "provider_payload_hash": (draft_body.get("latest_generation") or {}).get("provider_payload_hash"),
+            "rendered_prompt_hash": (draft_body.get("latest_generation") or {}).get("rendered_prompt_hash"),
+        }
+        if draft_body.get("latest_generation_status") != "succeeded" or not draft_body.get("latest_usable_draft_id"):
+            raise RuntimeError("prep draft generation did not produce a usable draft")
+        draft_detail = client.get(f"/api/campaigns/{campaign['id']}/prep-drafts/{draft_body['latest_usable_draft_id']}")
+        report["prep_draft_detail_status"] = draft_detail.status_code
+        draft_detail_body = _json_response(draft_detail)
+        if draft_detail.status_code != 200:
+            report["prep_draft_detail_error"] = draft_detail_body
+            raise RuntimeError("prep draft detail fetch failed")
+        report["prep_draft_block_count"] = len(draft_detail_body.get("blocks", []))
+        if not draft_detail_body.get("blocks"):
+            raise RuntimeError("prep draft contains no blocks")
+        bodies = "\n".join(str(block.get("current_body_markdown", "")) for block in draft_detail_body.get("blocks", []))
+        if re.search(r"\b(the party|players?)\s+(has|have|knows?|cleared|found|killed|learned|revealed)\b", bodies, flags=re.IGNORECASE):
+            report["product_quality_warnings"].append("prep draft body may contain played/canon-style claims")
+        if re.search(r"\b(must preserve|must keep|required to preserve)\b", bodies, flags=re.IGNORECASE):
+            report["product_quality_warnings"].append("prep draft body may turn advisory foresight into instruction")
+
         with sqlite3.connect(settings.db_path) as connection:
             report["artifact_counts"] = [
                 {"artifact_kind": row[0], "review_status": row[1], "stale": row[2], "is_current": row[3], "count": row[4]}
@@ -328,6 +388,18 @@ def main() -> int:
             report["dependency_raw_source_marker_payload_count"] = connection.execute(
                 "SELECT COUNT(*) FROM llm_runs WHERE task_kind LIKE 'adventure.dependency.%' AND COALESCE(request_json, '') LIKE ?",
                 ("%ADVENTURE AS WRITTEN - NOT CAMPAIGN CANON%",),
+            ).fetchone()[0]
+            report["prep_draft_counts"] = [
+                {"status": row[0], "count": row[1]}
+                for row in connection.execute("SELECT status, COUNT(*) FROM prep_draft_packets GROUP BY status")
+            ]
+            report["prep_draft_block_counts"] = [
+                {"block_type": row[0], "status": row[1], "count": row[2]}
+                for row in connection.execute("SELECT block_type, status, COUNT(*) FROM prep_draft_blocks GROUP BY block_type, status")
+            ]
+            report["prep_draft_full_diagnostic_payload_count"] = connection.execute(
+                "SELECT COUNT(*) FROM llm_runs WHERE task_kind = 'adventure.prep.draft_blocks' AND COALESCE(request_json, '') LIKE ?",
+                ("%section_excluded_from_prep_context_packet%section%",),
             ).fetchone()[0]
         if report["rollup_raw_source_marker_payload_count"]:
             raise RuntimeError("rollup prompt unexpectedly contained raw-source marker")

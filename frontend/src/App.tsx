@@ -82,6 +82,8 @@ import type {
   Note,
   PlayerDisplayState,
   PrepContextPacketDetail,
+  PrepDraftBlock,
+  PrepDraftPacket,
   PlanningMarker,
   PartyLayout,
   PartyTrackerConfig,
@@ -3157,6 +3159,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const [searchText, setSearchText] = useState("");
   const [spineProviderId, setSpineProviderId] = useState<string | null>(null);
   const [selectedPrepPacketId, setSelectedPrepPacketId] = useState<string | null>(null);
+  const [selectedPrepDraftId, setSelectedPrepDraftId] = useState<string | null>(null);
+  const [draftBlockEdits, setDraftBlockEdits] = useState<Record<string, { title: string; body_markdown: string }>>({});
 
   const sourcesQuery = useQuery({
     queryKey: ["adventure-sources", props.selectedCampaignId],
@@ -3219,6 +3223,21 @@ export function AdventureWidget(props: SharedWidgetProps) {
     retry: false,
     gcTime: 0
   });
+  const activePrepPacketId = selectedPrepPacketId ?? prepPacketLatestQuery.data?.id ?? null;
+  const prepDraftLatestQuery = useQuery({
+    queryKey: ["prep-draft-latest", props.selectedCampaignId, activePrepPacketId],
+    queryFn: () => api.latestPrepDraft(props.selectedCampaignId!, activePrepPacketId!),
+    enabled: Boolean(props.selectedCampaignId && activePrepPacketId),
+    retry: false,
+    gcTime: 0
+  });
+  const prepDraftDetailQuery = useQuery({
+    queryKey: ["prep-draft-detail", props.selectedCampaignId, selectedPrepDraftId],
+    queryFn: () => api.prepDraft(props.selectedCampaignId!, selectedPrepDraftId!),
+    enabled: Boolean(props.selectedCampaignId && selectedPrepDraftId),
+    retry: false,
+    gcTime: 0
+  });
 
   useEffect(() => {
     if (!selectedSource && sourcesQuery.data?.sources[0]) {
@@ -3230,6 +3249,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
     setSourceTitle(selectedSource?.title ?? "");
     setSelectedSectionId(null);
     setSelectedPrepPacketId(null);
+    setSelectedPrepDraftId(null);
+    setDraftBlockEdits({});
     setSearchText("");
   }, [selectedSource?.id]);
 
@@ -3406,8 +3427,49 @@ export function AdventureWidget(props: SharedWidgetProps) {
     mutationFn: (packetId: string) => api.discardPrepContextPacket(props.selectedCampaignId!, packetId),
     onSuccess: () => {
       setSelectedPrepPacketId(null);
+      setSelectedPrepDraftId(null);
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-latest", props.selectedCampaignId, selectedSource?.id] });
       void queryClient.invalidateQueries({ queryKey: ["prep-context-packet-detail", props.selectedCampaignId] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-draft-latest", props.selectedCampaignId] });
+    }
+  });
+  const generatePrepDraft = useMutation({
+    mutationFn: (payload: { confirm_provider_send: boolean }) =>
+      api.generatePrepDraftBlocks(props.selectedCampaignId!, activePrepPacketId!, {
+        provider_profile_id: spineProvider!.id,
+        confirm_provider_send: payload.confirm_provider_send
+      }),
+    onSuccess: (result) => {
+      if (result.latest_usable_draft_id) {
+        setSelectedPrepDraftId(result.latest_usable_draft_id);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["prep-draft-latest", props.selectedCampaignId, activePrepPacketId] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-draft-detail", props.selectedCampaignId] });
+    }
+  });
+  const discardPrepDraft = useMutation({
+    mutationFn: (draftId: string) => api.discardPrepDraft(props.selectedCampaignId!, draftId),
+    onSuccess: () => {
+      setSelectedPrepDraftId(null);
+      void queryClient.invalidateQueries({ queryKey: ["prep-draft-latest", props.selectedCampaignId, activePrepPacketId] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-draft-detail", props.selectedCampaignId] });
+    }
+  });
+  const patchPrepDraftBlock = useMutation({
+    mutationFn: (payload: { block: PrepDraftBlock; title?: string; body_markdown?: string; status?: "dismissed" }) =>
+      api.patchPrepDraftBlock(props.selectedCampaignId!, payload.block.id, {
+        title: payload.title,
+        body_markdown: payload.body_markdown,
+        status: payload.status
+      }),
+    onSuccess: (block) => {
+      setDraftBlockEdits((old) => {
+        const next = { ...old };
+        delete next[block.id];
+        return next;
+      });
+      void queryClient.invalidateQueries({ queryKey: ["prep-draft-detail", props.selectedCampaignId, block.draft_id] });
+      void queryClient.invalidateQueries({ queryKey: ["prep-draft-latest", props.selectedCampaignId, activePrepPacketId] });
     }
   });
 
@@ -3426,6 +3488,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
     spineQuery.error ??
     dependencyQuery.error ??
     progressQuery.error ??
+    prepDraftLatestQuery.error ??
+    prepDraftDetailQuery.error ??
     uploadSource.error ??
     patchSource.error ??
     patchSection.error ??
@@ -3439,6 +3503,9 @@ export function AdventureWidget(props: SharedWidgetProps) {
     deleteProgressPin.error ??
     buildPrepPacket.error ??
     discardPrepPacket.error ??
+    generatePrepDraft.error ??
+    discardPrepDraft.error ??
+    patchPrepDraftBlock.error ??
     deleteSource.error;
 
   function generateSectionSummaries(sectionIds?: string[]) {
@@ -3504,6 +3571,19 @@ export function AdventureWidget(props: SharedWidgetProps) {
     generateDependencies.mutate({ confirm_provider_send: confirmed, scope_keys: scopeKeys });
   }
 
+  function generatePrepDraftBlocks() {
+    if (!spineProvider || !activePrepPacketId) return;
+    let destination = spineProvider.base_url;
+    try {
+      destination = new URL(spineProvider.base_url).host;
+    } catch {
+      destination = spineProvider.base_url;
+    }
+    const message = `This will send GM-private prep packet content, potentially including raw eligible adventure text, to provider ${spineProvider.label} at ${destination}. Continue?`;
+    if (!window.confirm(message)) return;
+    generatePrepDraft.mutate({ confirm_provider_send: true });
+  }
+
   function dependencyAnchorLabel(anchor: Record<string, unknown>): string {
     const label = typeof anchor.label === "string" && anchor.label.trim() ? anchor.label.trim() : "";
     const sections = Array.isArray(anchor.section_ids) ? anchor.section_ids.length : 0;
@@ -3542,6 +3622,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const latestPrepPacket = prepPacketLatestQuery.data;
   const prepPacketDetail: PrepContextPacketDetail | undefined = prepPacketDetailQuery.data;
   const prepBuckets: Record<string, Array<Record<string, unknown>>> = prepPacketDetail?.packet.buckets ?? {};
+  const latestPrepDraft = prepDraftLatestQuery.data;
+  const prepDraftDetail: PrepDraftPacket | undefined = prepDraftDetailQuery.data;
 
   return (
     <div className="adventure-widget">
@@ -4032,8 +4114,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
                 ) : (
                   <EmptyText text="No prep context packet preview has been built for this source." />
                 )}
-                {prepPacketDetail ? (
-                  <div className="spine-status-grid">
+	                {prepPacketDetail ? (
+	                  <div className="spine-status-grid">
                     {Object.entries(prepBuckets).map(([bucket, items]) => (
                       <div key={bucket} className="spine-summary-card">
                         <div className="section-heading">
@@ -4067,12 +4149,114 @@ export function AdventureWidget(props: SharedWidgetProps) {
                       {(prepPacketDetail.excluded_diagnostics ?? []).slice(0, 5).map((diagnostic, index) => (
                         <p key={`${packetScalar(diagnostic.code)}-${index}`}>{packetScalar(diagnostic.code) || "diagnostic"}</p>
                       ))}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
+	                    </div>
+	                  </div>
+	                ) : null}
+	                <div className="spine-summary-card">
+	                  <div className="section-heading">
+	                    <strong>Adventure Prep Draft Blocks</strong>
+	                    <span className="badge-row">
+	                      <StatusBadge label="GM-private" tone="warn" />
+	                      <StatusBadge label="draft-only" tone="warn" />
+	                      {latestPrepDraft ? <StatusBadge label={`generation ${latestPrepDraft.latest_generation_status}`} tone={latestPrepDraft.latest_generation_status === "failed" ? "warn" : latestPrepDraft.latest_generation_status === "succeeded" ? "ok" : ""} /> : null}
+	                    </span>
+	                  </div>
+	                  <p className="muted-block">Draft blocks are generated from the exact packet preview. They are not prep notes, canon, memory, or player-safe material.</p>
+	                  <div className="token-actions">
+	                    <button
+	                      onClick={() => generatePrepDraftBlocks()}
+	                      disabled={!spineProvider || !activePrepPacketId || !latestPrepPacket?.usable_for_6b1 || generatePrepDraft.isPending || latestPrepDraft?.latest_generation_status === "running"}
+	                    >
+	                      Generate draft blocks
+	                    </button>
+	                    {latestPrepDraft?.latest_usable_draft_id ? (
+	                      <button onClick={() => setSelectedPrepDraftId(latestPrepDraft.latest_usable_draft_id)} disabled={prepDraftDetailQuery.isFetching}>
+	                        View latest draft
+	                      </button>
+	                    ) : null}
+	                    {prepDraftDetail ? (
+	                      <button onClick={() => discardPrepDraft.mutate(prepDraftDetail.id)} disabled={discardPrepDraft.isPending || prepDraftDetail.status === "discarded"}>
+	                        Discard draft
+	                      </button>
+	                    ) : null}
+	                  </div>
+	                  {latestPrepDraft?.latest_safe_error_message ? (
+	                    <div className="warning-card">
+	                      <AlertTriangle size={15} />
+	                      <span>
+	                        {latestPrepDraft.latest_rerun_failed_preserved_draft ? "Latest rerun failed; previous draft preserved. " : ""}
+	                        {latestPrepDraft.latest_safe_error_message}
+	                      </span>
+	                    </div>
+	                  ) : null}
+	                  {latestPrepDraft?.latest_generation ? (
+	                    <div className="badge-row">
+	                      <StatusBadge label={`packet ${latestPrepDraft.latest_generation.packet_hash.slice(0, 10)}`} />
+	                      <StatusBadge label={`provider ${latestPrepDraft.latest_generation.provider_payload_hash.slice(0, 10)}`} />
+	                      <StatusBadge label={`prompt ${latestPrepDraft.latest_generation.rendered_prompt_hash.slice(0, 10)}`} />
+	                    </div>
+	                  ) : null}
+	                  {(latestPrepDraft?.packet_stale_reasons ?? []).length ? <small>Packet provenance warnings: {latestPrepDraft?.packet_stale_reasons.join(", ")}</small> : null}
+	                  {prepDraftDetail ? (
+	                    <div className="spine-status-grid">
+	                      {prepDraftDetail.blocks.map((block) => {
+	                        const edit = draftBlockEdits[block.id] ?? { title: block.current_title, body_markdown: block.current_body_markdown };
+	                        const dismissed = block.status === "dismissed";
+	                        return (
+	                          <div key={block.id} className="spine-summary-card">
+	                            <div className="section-heading">
+	                              <strong>{block.block_type.replace(/_/g, " ")}</strong>
+	                              <span className="badge-row">
+	                                <StatusBadge label={block.stance.replace(/_/g, " ")} />
+	                                <StatusBadge label={block.status} tone={dismissed ? "warn" : "ok"} />
+	                                <StatusBadge label={`v${block.edit_version}`} />
+	                              </span>
+	                            </div>
+	                            <small>Packet items: {block.packet_item_ids.join(", ")}</small>
+	                            {(block.warnings ?? []).length ? (
+	                              <small>Warnings: {block.warnings.map((warning) => packetScalar(warning.code)).filter(Boolean).join(", ")}</small>
+	                            ) : null}
+	                            <label>
+	                              <span>Title</span>
+	                              <input
+	                                value={edit.title}
+	                                onChange={(event) => setDraftBlockEdits((old) => ({ ...old, [block.id]: { ...edit, title: event.target.value } }))}
+	                                disabled={dismissed}
+	                              />
+	                            </label>
+	                            <label>
+	                              <span>Body</span>
+	                              <textarea
+	                                value={edit.body_markdown}
+	                                onChange={(event) => setDraftBlockEdits((old) => ({ ...old, [block.id]: { ...edit, body_markdown: event.target.value } }))}
+	                                disabled={dismissed}
+	                              />
+	                            </label>
+	                            <SafeMarkdownRenderer body={edit.body_markdown} />
+	                            <div className="token-actions">
+	                              <button
+	                                onClick={() => patchPrepDraftBlock.mutate({ block, title: edit.title, body_markdown: edit.body_markdown })}
+	                                disabled={dismissed || patchPrepDraftBlock.isPending}
+	                              >
+	                                Save draft edit
+	                              </button>
+	                              <button onClick={() => patchPrepDraftBlock.mutate({ block, status: "dismissed" })} disabled={dismissed || patchPrepDraftBlock.isPending}>
+	                                Dismiss block
+	                              </button>
+	                            </div>
+	                          </div>
+	                        );
+	                      })}
+	                    </div>
+	                  ) : latestPrepDraft?.draft_exists ? (
+	                    <small>Select the latest draft to inspect editable blocks.</small>
+	                  ) : (
+	                    <small>No draft blocks generated for this packet.</small>
+	                  )}
+	                </div>
+	              </div>
+	            </div>
+	          ) : null}
         </section>
       </div>
     </div>
