@@ -740,6 +740,120 @@ export type PrepDraftGenerateResponse = PrepDraftLatest & {
   confirmation_required: boolean;
 };
 
+export type SessionPrepDraftGenerationRun = {
+  id: string | null;
+  merged_packet_id: string;
+  llm_run_id: string | null;
+  provider_profile_id: string | null;
+  merged_packet_hash: string;
+  provider_view_schema_version: string;
+  provider_view_policy_version: string;
+  provider_payload_hash: string;
+  rendered_prompt_hash: string;
+  prompt_version: string;
+  schema_version: string;
+  provider_profile_hash: string;
+  provider_locality: string;
+  generation_params: Record<string, unknown>;
+  status: "running" | "succeeded" | "failed" | string;
+  safe_error_code: string | null;
+  safe_error_message: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type SessionPrepDraftBlock = {
+  id: string;
+  draft_id: string;
+  block_order: number;
+  block_type: string;
+  stance: string;
+  generated_title: string;
+  generated_body_markdown: string;
+  current_title: string;
+  current_body_markdown: string;
+  merged_packet_item_ids: string[];
+  used_authority_labels: string[];
+  authority_notes: Array<Record<string, unknown>>;
+  source_refs: Array<Record<string, unknown>>;
+  warnings: Array<Record<string, unknown>>;
+  raw_provider_fields: Record<string, unknown>;
+  status: "draft" | "dismissed" | string;
+  edit_version: number;
+  current_content_hash: string;
+  redacted: boolean;
+  redaction_reasons: string[];
+  edited_by: string | null;
+  edited_at: string | null;
+  dismissed_by: string | null;
+  dismissed_at: string | null;
+  audit_reason: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SessionPrepDraftPacket = {
+  id: string;
+  campaign_id: string;
+  source_id: string;
+  session_id: string | null;
+  scene_id: string | null;
+  merged_packet_id: string;
+  generation_run_id: string | null;
+  llm_run_id: string | null;
+  provider_profile_id: string | null;
+  merged_packet_hash: string;
+  provider_profile_hash: string;
+  provider_payload_hash: string;
+  rendered_prompt_hash: string;
+  prompt_version: string;
+  schema_version: string;
+  status: "draft" | "discarded" | string;
+  normalization_warnings: Array<Record<string, unknown>>;
+  redacted: boolean;
+  redaction_reasons: string[];
+  packet_current_state: string;
+  draft_based_on_stale_packet: boolean;
+  draft_based_on_discarded_packet: boolean;
+  draft_based_on_redacted_packet: boolean;
+  usable_for_future_save: boolean;
+  packet_stale_reasons: string[];
+  usable_block_count: number;
+  blocks: SessionPrepDraftBlock[];
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SessionPrepDraftLatest = {
+  merged_packet_id: string;
+  draft_exists: boolean;
+  latest_generation_status: "not_run" | "running" | "succeeded" | "failed" | string;
+  latest_generation: SessionPrepDraftGenerationRun | null;
+  latest_failed_run_id: string | null;
+  latest_safe_error_code: string | null;
+  latest_safe_error_message: string | null;
+  latest_usable_draft_id: string | null;
+  latest_usable_draft: SessionPrepDraftPacket | null;
+  previous_draft_preserved: boolean;
+  usable_block_count: number;
+  packet_current_state: string;
+  draft_based_on_stale_packet: boolean;
+  draft_based_on_discarded_packet: boolean;
+  draft_based_on_redacted_packet: boolean;
+  usable_for_future_save: boolean;
+  packet_stale_reasons: string[];
+  updated_at: string;
+};
+
+export type SessionPrepDraftGenerateResponse = SessionPrepDraftLatest & {
+  provider_profile_id: string;
+  provider_profile_hash: string;
+  provider_locality: string;
+  confirmation_required: boolean;
+};
+
 export type SavedPrepBlockLineage = {
   source_state: string;
   packet_state: string;

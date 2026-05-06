@@ -52,6 +52,8 @@ def test_provider_context_guard_rejects_adventure_progress_refs():
         "prep_merged_context_packet",
         "prep_merged_context_packet_item",
         "prep_merged_context_diagnostic",
+        "session_prep_draft_packet",
+        "session_prep_draft_block",
     ]
     for kind in forbidden_kinds:
         try:
@@ -2025,6 +2027,270 @@ def test_prep_merged_context_packet_preserves_lanes_selection_and_redaction(migr
     client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}")
     with sqlite3.connect(migrated_settings.db_path) as connection:
         assert connection.execute("SELECT COUNT(*) FROM prep_merged_context_packets").fetchone()[0] == 0
+
+
+def test_session_prep_draft_uses_exact_merged_packet_and_preserves_authority(migrated_settings, monkeypatch):
+    monkeypatch.setenv("MYROLL_LLM_PAYLOAD_RETENTION", "debug")
+    client = _client(migrated_settings)
+    campaign = client.post("/api/campaigns", json={"name": "Session Prep Campaign"}).json()
+    session = client.post(f"/api/campaigns/{campaign['id']}/sessions", json={"title": "Session 13"}).json()
+    source, _section, packet, packet_item_id = _prep_packet_for_current_adventure_section(client, campaign["id"])
+    mode = {"kind": "adventure"}
+    merged_item_ids: dict[str, str] = {}
+
+    def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        content = "\n".join(str(message["content"]) for message in payload["messages"])
+        if mode["kind"] == "adventure":
+            return json.dumps(
+                {
+                    "draftBlocks": [
+                        {
+                            "blockType": "adventure_as_written",
+                            "stance": "adventure_expectation",
+                            "title": "Prepare the gate",
+                            "bodyMarkdown": "Prepare the gate as written.",
+                            "packetItemIds": [packet_item_id],
+                        }
+                    ]
+                }
+            ), {"usage": {"prompt_tokens": 100, "completion_tokens": 30}}
+        assert "session_prep_provider_view_schema_v1" in content
+        assert "excluded_diagnostics_sent" in content
+        assert "Hidden Clock" not in content
+        if mode["kind"] == "bad":
+            return json.dumps(
+                {
+                    "draftBlocks": [
+                        {
+                            "blockType": "canon_reminder",
+                            "stance": "campaign_truth_reminder",
+                            "title": "Wrong recap citation",
+                            "bodyMarkdown": "This promotes a recap as canon.",
+                            "mergedPacketItemIds": [merged_item_ids["recap"]],
+                        }
+                    ]
+                }
+            ), {"usage": {"prompt_tokens": 20, "completion_tokens": 10}}
+        return json.dumps(
+            {
+                "draftBlocks": [
+                    {
+                        "blockType": "session_overview",
+                        "stance": "prep_overview",
+                        "title": "Mixed authority overview",
+                        "bodyMarkdown": "Use accepted truth as truth, but keep planning as intent.",
+                        "mergedPacketItemIds": [merged_item_ids["memory"], merged_item_ids["planning"]],
+                        "usedAuthorityLabels": ["campaign_truth"],
+                    },
+                    {
+                        "blockType": "canon_reminder",
+                        "stance": "campaign_truth_reminder",
+                        "title": "Varos truth",
+                        "bodyMarkdown": "Varos is under arrest.",
+                        "mergedPacketItemIds": [merged_item_ids["memory"]],
+                    },
+                    {
+                        "blockType": "recap_reminder",
+                        "stance": "reviewed_summary_reminder",
+                        "title": "Harbor recap",
+                        "bodyMarkdown": "Reviewed recap context only.",
+                        "mergedPacketItemIds": [merged_item_ids["recap"]],
+                    },
+                    {
+                        "blockType": "conflict_or_review_warning",
+                        "stance": "review_warning",
+                        "title": "Planning link review",
+                        "tensionSummary": "Planning marker is linked to accepted memory.",
+                        "whyReviewNeeded": "The GM should decide how to handle the link before drafting.",
+                        "gmQuestion": "Does this change the opening gate prep?",
+                        "mergedPacketItemIds": [merged_item_ids["diagnostic"]],
+                    },
+                ]
+            }
+        ), {"usage": {"prompt_tokens": 200, "completion_tokens": 80}}
+
+    provider_id = _fixture_provider(client, monkeypatch, fake_send_chat)
+    generated = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-context-packets/{packet['id']}/prep-drafts/generate",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert generated.status_code == 200, generated.json()
+    draft = client.get(f"/api/campaigns/{campaign['id']}/prep-drafts/{generated.json()['latest_usable_draft_id']}").json()
+    block = draft["blocks"][0]
+    saved = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-drafts/{draft['id']}/saved-prep-blocks",
+        json={"blocks": [{"block_id": block["id"], "edit_version": block["edit_version"], "content_hash": block["current_content_hash"]}]},
+    )
+    assert saved.status_code == 200, saved.json()
+    saved_block = saved.json()["saved_prep_blocks"][0]
+
+    now = utc_now_z()
+    memory_id = str(uuid.uuid4())
+    recap_id = str(uuid.uuid4())
+    planning_id = str(uuid.uuid4())
+    with sessionmaker(bind=get_engine(migrated_settings))() as db:
+        db.add(
+            CampaignMemoryEntry(
+                id=memory_id,
+                campaign_id=campaign["id"],
+                session_id=session["id"],
+                source_candidate_id=None,
+                source_planning_marker_id=None,
+                source_proposal_option_id=None,
+                title="Varos is arrested",
+                body="Accepted table truth: Varos is under arrest.",
+                evidence_refs_json=json.dumps([{"kind": "session_recap", "id": recap_id}]),
+                tags_json="[]",
+                public_safe=False,
+                sensitivity_reason=None,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        db.add(
+            SessionRecap(
+                id=recap_id,
+                campaign_id=campaign["id"],
+                session_id=session["id"],
+                source_llm_run_id=None,
+                title="Harbor recap",
+                body_markdown="The party opened the harbor office scene.",
+                evidence_refs_json="[]",
+                public_safe=False,
+                sensitivity_reason=None,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        db.add(
+            PlanningMarker(
+                id=planning_id,
+                campaign_id=campaign["id"],
+                session_id=session["id"],
+                scene_id=None,
+                source_proposal_option_id=None,
+                scope_kind="session",
+                status="active",
+                title="Ask about Varos",
+                marker_text="Consider how Varos's arrest changes the gate scene.",
+                original_marker_text=None,
+                lint_warnings_json="[]",
+                provenance_json=json.dumps({"kind": "manual"}),
+                edited_at=None,
+                edited_from_source=False,
+                expires_at=None,
+                canonized_at=None,
+                canon_memory_entry_id=memory_id,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        db.commit()
+    merged_payload = {
+        "source_id": source["id"],
+        "scope_kind": "session",
+        "session_id": session["id"],
+        "saved_prep_block_ids": [saved_block["id"]],
+        "memory_ids": [memory_id],
+        "recap_ids": [recap_id],
+        "planning_marker_ids": [planning_id],
+        "include_scoped_defaults": {"recaps": True, "planning": True},
+    }
+    merged = client.post(f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/preview", json=merged_payload)
+    assert merged.status_code == 201, merged.json()
+    merged_body = merged.json()
+    buckets = merged_body["packet"]["buckets"]
+    merged_item_ids["memory"] = buckets["campaign_truth_memory"][0]["merged_packet_item_id"]
+    merged_item_ids["recap"] = buckets["reviewed_recaps"][0]["merged_packet_item_id"]
+    merged_item_ids["planning"] = buckets["planning_markers"][0]["merged_packet_item_id"]
+    merged_item_ids["diagnostic"] = buckets["merge_diagnostics"][0]["merged_packet_item_id"]
+
+    mode["kind"] = "session"
+    needs_confirmation = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/{merged_body['id']}/session-prep-drafts/generate",
+        json={"provider_profile_id": provider_id},
+    )
+    assert needs_confirmation.status_code == 409
+    assert needs_confirmation.json()["error"]["code"] == "session_prep_provider_confirmation_required"
+    assert needs_confirmation.json()["error"]["details"]["providerPayloadHash"]
+
+    generated_session = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/{merged_body['id']}/session-prep-drafts/generate",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert generated_session.status_code == 200, generated_session.json()
+    session_body = generated_session.json()
+    assert session_body["latest_generation_status"] == "succeeded"
+    assert session_body["latest_generation"]["merged_packet_hash"] == merged_body["packet_hash"]
+    assert session_body["latest_generation"]["provider_view_policy_version"] == "session_prep_provider_view_policy_v1"
+    assert session_body["latest_generation"]["provider_payload_hash"]
+    assert session_body["latest_generation"]["rendered_prompt_hash"]
+    session_draft_id = session_body["latest_usable_draft_id"]
+    session_draft = client.get(f"/api/campaigns/{campaign['id']}/session-prep-drafts/{session_draft_id}")
+    assert session_draft.status_code == 200, session_draft.json()
+    blocks = session_draft.json()["blocks"]
+    assert blocks[0]["block_type"] == "session_overview"
+    assert blocks[0]["used_authority_labels"] == ["campaign_truth", "planning_intent"]
+    assert "mixed_authority_lanes_preserve_labels" in json.dumps(blocks[0]["warnings"])
+    assert any(note["authority_label"] == "planning_intent" for note in blocks[0]["authority_notes"])
+    assert blocks[3]["block_type"] == "conflict_or_review_warning"
+    assert "**Tension:**" in blocks[3]["generated_body_markdown"]
+    assert "suggestedAction" not in json.dumps(blocks[3], ensure_ascii=False)
+    run_id = session_draft.json()["llm_run_id"]
+    assert client.get(f"/api/llm/runs/{run_id}").status_code == 404
+
+    block_id = blocks[0]["id"]
+    edited = client.patch(
+        f"/api/campaigns/{campaign['id']}/session-prep-draft-blocks/{block_id}",
+        json={"title": "Edited overview", "body_markdown": "Edited [bad](javascript:alert(1)) <img src=x> body."},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["edit_version"] == 2
+    assert "javascript:" not in edited.json()["current_body_markdown"]
+    assert "<img" not in edited.json()["current_body_markdown"]
+
+    mode["kind"] = "bad"
+    failed = client.post(
+        f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/{merged_body['id']}/session-prep-drafts/generate",
+        json={"provider_profile_id": provider_id, "confirm_provider_send": True},
+    )
+    assert failed.status_code == 200, failed.json()
+    assert failed.json()["latest_generation_status"] == "failed"
+    assert failed.json()["previous_draft_preserved"] is True
+    assert failed.json()["latest_usable_draft_id"] == session_draft_id
+    assert failed.json()["latest_safe_error_message"] == "The provider cited merged packet items that are not valid for the block."
+
+    dismissed = client.patch(
+        f"/api/campaigns/{campaign['id']}/session-prep-draft-blocks/{blocks[1]['id']}",
+        json={"status": "dismissed"},
+    )
+    assert dismissed.status_code == 200
+    discarded = client.patch(f"/api/campaigns/{campaign['id']}/session-prep-drafts/{session_draft_id}", json={"status": "discarded"})
+    assert discarded.status_code == 200
+    latest_after_discard = client.get(f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/{merged_body['id']}/session-prep-drafts/latest")
+    assert latest_after_discard.status_code == 200
+    assert latest_after_discard.json()["latest_usable_draft_id"] is None
+
+    player = client.get(
+        f"/api/campaigns/{campaign['id']}/session-prep-drafts/{session_draft_id}",
+        headers={"x-myroll-role": "player"},
+    )
+    assert player.status_code == 403
+    deleted = client.delete(f"/api/campaigns/{campaign['id']}/adventure-sources/{source['id']}")
+    assert deleted.status_code == 204
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM session_prep_draft_packets").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM session_prep_draft_blocks").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM session_prep_draft_generation_runs").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM session_prep_draft_provider_confirmations").fetchone()[0] == 0
+        redacted = connection.execute(
+            "SELECT request_metadata_json, request_json, response_text, normalized_output_json FROM llm_runs WHERE task_kind = ?",
+            ("session.prep.draft_blocks",),
+        ).fetchone()
+    assert redacted is not None
+    assert json.loads(redacted[0])["payloadRedacted"] is True
+    assert redacted[1:] == (None, None, None)
+    assert "Mixed authority overview" not in json.dumps(redacted, ensure_ascii=False)
 
 
 def test_prep_draft_generation_rejects_invalid_packet_and_running_duplicate(migrated_settings, monkeypatch):

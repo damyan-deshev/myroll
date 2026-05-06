@@ -65,6 +65,10 @@ import type {
   PrepDraftGenerateResponse,
   PrepDraftLatest,
   PrepDraftPacket,
+  SessionPrepDraftBlock,
+  SessionPrepDraftGenerateResponse,
+  SessionPrepDraftLatest,
+  SessionPrepDraftPacket,
   PublicSnippet,
   PublicSnippetsResponse,
   PublicSafetyWarningScanResult,
@@ -426,6 +430,25 @@ export const api = {
     request<SavedPrepBlock>(`/api/campaigns/${campaignId}/saved-prep-blocks/${savedBlockId}`, {
       method: "PATCH",
       body: JSON.stringify({ status: "archived" })
+    }),
+  generateSessionPrepDraftBlocks: (campaignId: string, mergedPacketId: string, payload: { provider_profile_id: string; confirm_provider_send?: boolean }) =>
+    request<SessionPrepDraftGenerateResponse>(`/api/campaigns/${campaignId}/prep-merged-context-packets/${mergedPacketId}/session-prep-drafts/generate`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  latestSessionPrepDraft: (campaignId: string, mergedPacketId: string) =>
+    request<SessionPrepDraftLatest>(`/api/campaigns/${campaignId}/prep-merged-context-packets/${mergedPacketId}/session-prep-drafts/latest`),
+  sessionPrepDraft: (campaignId: string, draftId: string, includeDiscarded = false) =>
+    request<SessionPrepDraftPacket>(`/api/campaigns/${campaignId}/session-prep-drafts/${draftId}${includeDiscarded ? "?include_discarded=true" : ""}`),
+  discardSessionPrepDraft: (campaignId: string, draftId: string) =>
+    request<SessionPrepDraftPacket>(`/api/campaigns/${campaignId}/session-prep-drafts/${draftId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "discarded" })
+    }),
+  patchSessionPrepDraftBlock: (campaignId: string, blockId: string, payload: { title?: string; body_markdown?: string; status?: "dismissed"; audit_reason?: string | null }) =>
+    request<SessionPrepDraftBlock>(`/api/campaigns/${campaignId}/session-prep-draft-blocks/${blockId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
     }),
   publicSnippets: (campaignId: string) => request<PublicSnippetsResponse>(`/api/campaigns/${campaignId}/public-snippets`),
   createPublicSnippet: (

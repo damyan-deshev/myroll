@@ -67,6 +67,10 @@ from backend.app.db.models import (
     ScenePublicSnippetLink,
     ScribeCorpusCard,
     SessionRecap,
+    SessionPrepDraftBlock,
+    SessionPrepDraftGenerationRun,
+    SessionPrepDraftPacket,
+    SessionPrepDraftProviderConfirmation,
     SessionTranscriptEvent,
     WorkspaceWidget,
 )
@@ -3909,6 +3913,101 @@ def _mark_prep_merged_context_packets_stale_for_session(db: Session, *, campaign
     )
 
 
+def _redact_session_prep_draft_lineage(
+    db: Session,
+    *,
+    reason: str,
+    ref_id: str | None = None,
+    source_id: str | None = None,
+    merged_packet_id: str | None = None,
+    deletion_correlation_id: str | None = None,
+) -> None:
+    draft_ids: set[str] = set()
+    run_ids: set[str] = set()
+    if source_id is not None:
+        draft_ids.update(str(row[0]) for row in db.execute(select(SessionPrepDraftPacket.id).where(SessionPrepDraftPacket.source_id == source_id)))
+        run_ids.update(str(row[0]) for row in db.execute(select(SessionPrepDraftGenerationRun.llm_run_id).where(SessionPrepDraftGenerationRun.source_id == source_id, SessionPrepDraftGenerationRun.llm_run_id.is_not(None))))
+    if merged_packet_id is not None:
+        draft_ids.update(str(row[0]) for row in db.execute(select(SessionPrepDraftPacket.id).where(SessionPrepDraftPacket.merged_packet_id == merged_packet_id)))
+        run_ids.update(str(row[0]) for row in db.execute(select(SessionPrepDraftGenerationRun.llm_run_id).where(SessionPrepDraftGenerationRun.merged_packet_id == merged_packet_id, SessionPrepDraftGenerationRun.llm_run_id.is_not(None))))
+    if ref_id is not None:
+        draft_ids.update(
+            str(row[0])
+            for row in db.execute(
+                select(SessionPrepDraftBlock.draft_id).where(SessionPrepDraftBlock.source_refs_json.like(f"%{ref_id}%"))
+            )
+        )
+    if draft_ids:
+        run_ids.update(
+            str(row[0])
+            for row in db.execute(
+                select(SessionPrepDraftPacket.llm_run_id).where(
+                    SessionPrepDraftPacket.id.in_(draft_ids),
+                    SessionPrepDraftPacket.llm_run_id.is_not(None),
+                )
+            )
+        )
+        run_ids.update(
+            str(row[0])
+            for row in db.execute(
+                select(SessionPrepDraftGenerationRun.llm_run_id).where(
+                    SessionPrepDraftGenerationRun.merged_packet_id.in_(
+                        select(SessionPrepDraftPacket.merged_packet_id).where(SessionPrepDraftPacket.id.in_(draft_ids))
+                    ),
+                    SessionPrepDraftGenerationRun.llm_run_id.is_not(None),
+                )
+            )
+        )
+    if source_id is not None:
+        for run in db.scalars(select(LlmRun).where(LlmRun.task_kind.like("session.prep.%"))):
+            try:
+                metadata = json.loads(run.request_metadata_json or "{}")
+            except json.JSONDecodeError:
+                metadata = {}
+            if isinstance(metadata, dict) and metadata.get("adventureSourceId") == source_id:
+                run_ids.add(run.id)
+    now = utc_now_z()
+    reason_payload = [reason]
+    for draft in db.scalars(select(SessionPrepDraftPacket).where(SessionPrepDraftPacket.id.in_(draft_ids))) if draft_ids else []:
+        draft.redacted = True
+        draft.redacted_at = now
+        existing = [str(item) for item in _json_load_array(draft.redaction_reasons_json)]
+        draft.redaction_reasons_json = _prep_canonical_json(list(dict.fromkeys([*existing, *reason_payload])))
+        draft.updated_at = now
+    for block in db.scalars(select(SessionPrepDraftBlock).where(SessionPrepDraftBlock.draft_id.in_(draft_ids))) if draft_ids else []:
+        block.generated_title = "[redacted]"
+        block.generated_body_markdown = "[redacted]"
+        block.current_title = "[redacted]"
+        block.current_body_markdown = "[redacted]"
+        block.source_refs_json = "[]"
+        block.warnings_json = _prep_canonical_json([{"code": "session_prep_draft_lineage_redacted", "reason": reason}])
+        block.raw_provider_fields_json = "{}"
+        block.redacted = True
+        block.redacted_at = now
+        existing = [str(item) for item in _json_load_array(block.redaction_reasons_json)]
+        block.redaction_reasons_json = _prep_canonical_json(list(dict.fromkeys([*existing, *reason_payload])))
+        block.updated_at = now
+    for run in db.scalars(select(LlmRun).where(LlmRun.id.in_(run_ids))) if run_ids else []:
+        if not run.task_kind.startswith("session.prep."):
+            continue
+        run.request_metadata_json = json.dumps(
+            {
+                "payloadRedacted": True,
+                "redactionReason": reason,
+                "deletionCorrelationId": deletion_correlation_id,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        run.request_json = None
+        run.response_text = None
+        run.normalized_output_json = None
+        run.error_message = None
+        run.parse_failure_reason = None
+        run.prompt_tokens_estimate = None
+        run.updated_at = now
+
+
 def _redact_prep_merged_context_note_items(db: Session, *, note_id: str, reason: str) -> None:
     packets = list(db.scalars(select(PrepMergedContextPacket).where(PrepMergedContextPacket.packet_json.like(f"%{note_id}%"))))
     now = utc_now_z()
@@ -3952,6 +4051,7 @@ def _redact_prep_merged_context_note_items(db: Session, *, note_id: str, reason:
         if packet.status == "previewed":
             packet.status = "stale"
         packet.updated_at = now
+        _redact_session_prep_draft_lineage(db, reason=reason, ref_id=note_id, merged_packet_id=packet.id)
 
 
 def _prep_merged_packet_derived_state(db: Session, packet: PrepMergedContextPacket) -> dict[str, object]:
@@ -4253,7 +4353,21 @@ def _redact_adventure_foresight_runs_for_source(db: Session, *, source_id: str, 
         )
     ):
         run_ids.add(str(run_id))
+    for run_id in db.scalars(
+        select(SessionPrepDraftGenerationRun.llm_run_id).where(
+            SessionPrepDraftGenerationRun.source_id == source_id,
+            SessionPrepDraftGenerationRun.llm_run_id.is_not(None),
+        )
+    ):
+        run_ids.add(str(run_id))
     for run in db.scalars(select(LlmRun).where(LlmRun.task_kind.like("adventure.prep.%"))):
+        try:
+            metadata = json.loads(run.request_metadata_json or "{}")
+        except json.JSONDecodeError:
+            metadata = {}
+        if isinstance(metadata, dict) and metadata.get("adventureSourceId") == source_id:
+            run_ids.add(run.id)
+    for run in db.scalars(select(LlmRun).where(LlmRun.task_kind.like("session.prep.%"))):
         try:
             metadata = json.loads(run.request_metadata_json or "{}")
         except json.JSONDecodeError:
@@ -4268,6 +4382,7 @@ def _redact_adventure_foresight_runs_for_source(db: Session, *, source_id: str, 
             run.task_kind.startswith("adventure.spine.")
             or run.task_kind.startswith("adventure.dependency.")
             or run.task_kind.startswith("adventure.prep.")
+            or run.task_kind.startswith("session.prep.")
         ):
             continue
         run.request_metadata_json = json.dumps(
@@ -7263,7 +7378,12 @@ def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request
         now = utc_now_z()
         deletion_correlation_id = _new_id()
         _redact_adventure_foresight_runs_for_source(db, source_id=source.id, deletion_correlation_id=deletion_correlation_id)
+        _redact_session_prep_draft_lineage(db, reason="adventure_source_deleted", source_id=source.id, deletion_correlation_id=deletion_correlation_id)
         _delete_adventure_source_fts(db, source.id)
+        db.execute(delete(SessionPrepDraftBlock).where(SessionPrepDraftBlock.source_id == source.id))
+        db.execute(delete(SessionPrepDraftPacket).where(SessionPrepDraftPacket.source_id == source.id))
+        db.execute(delete(SessionPrepDraftGenerationRun).where(SessionPrepDraftGenerationRun.source_id == source.id))
+        db.execute(delete(SessionPrepDraftProviderConfirmation).where(SessionPrepDraftProviderConfirmation.source_id == source.id))
         db.execute(delete(SavedPrepBlock).where(SavedPrepBlock.source_id == source.id))
         db.execute(delete(PrepDraftBlock).where(PrepDraftBlock.source_id == source.id))
         db.execute(delete(PrepDraftPacket).where(PrepDraftPacket.source_id == source.id))

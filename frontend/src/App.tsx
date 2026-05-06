@@ -86,6 +86,8 @@ import type {
   PrepMergedContextSelection,
   PrepDraftBlock,
   PrepDraftPacket,
+  SessionPrepDraftBlock,
+  SessionPrepDraftPacket,
   SavedPrepBlock,
   PlanningMarker,
   PartyLayout,
@@ -3167,6 +3169,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const [selectedDraftBlockIds, setSelectedDraftBlockIds] = useState<Record<string, boolean>>({});
   const [showArchivedSavedPrep, setShowArchivedSavedPrep] = useState(false);
   const [selectedMergedPacketId, setSelectedMergedPacketId] = useState<string | null>(null);
+  const [selectedSessionPrepDraftId, setSelectedSessionPrepDraftId] = useState<string | null>(null);
+  const [sessionPrepBlockEdits, setSessionPrepBlockEdits] = useState<Record<string, { title: string; body_markdown: string }>>({});
   const [mergeScopeKind, setMergeScopeKind] = useState<"campaign" | "session" | "scene">("campaign");
   const [mergeIncludeRecaps, setMergeIncludeRecaps] = useState(false);
   const [mergeIncludeTranscript, setMergeIncludeTranscript] = useState(false);
@@ -3306,6 +3310,21 @@ export function AdventureWidget(props: SharedWidgetProps) {
     retry: false,
     gcTime: 0
   });
+  const activeMergedPacketId = selectedMergedPacketId ?? mergedLatestByScopeQuery.data?.id ?? null;
+  const sessionPrepLatestQuery = useQuery({
+    queryKey: ["session-prep-draft-latest", props.selectedCampaignId, activeMergedPacketId],
+    queryFn: () => api.latestSessionPrepDraft(props.selectedCampaignId!, activeMergedPacketId!),
+    enabled: Boolean(props.selectedCampaignId && activeMergedPacketId),
+    retry: false,
+    gcTime: 0
+  });
+  const sessionPrepDraftDetailQuery = useQuery({
+    queryKey: ["session-prep-draft-detail", props.selectedCampaignId, selectedSessionPrepDraftId],
+    queryFn: () => api.sessionPrepDraft(props.selectedCampaignId!, selectedSessionPrepDraftId!),
+    enabled: Boolean(props.selectedCampaignId && selectedSessionPrepDraftId),
+    retry: false,
+    gcTime: 0
+  });
 
   useEffect(() => {
     if (!selectedSource && sourcesQuery.data?.sources[0]) {
@@ -3321,6 +3340,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
     setDraftBlockEdits({});
     setSelectedDraftBlockIds({});
     setSelectedMergedPacketId(null);
+    setSelectedSessionPrepDraftId(null);
+    setSessionPrepBlockEdits({});
     setSelectedMergeSavedPrepIds({});
     setSelectedMergeMemoryIds({});
     setSelectedMergeRecapIds({});
@@ -3344,6 +3365,9 @@ export function AdventureWidget(props: SharedWidgetProps) {
   function invalidateMergedContextPackets() {
     void queryClient.invalidateQueries({
       predicate: (query) => typeof query.queryKey[0] === "string" && query.queryKey[0].startsWith("prep-merged-context")
+    });
+    void queryClient.invalidateQueries({
+      predicate: (query) => typeof query.queryKey[0] === "string" && query.queryKey[0].startsWith("session-prep-draft")
     });
   }
 
@@ -3383,6 +3407,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
       queryClient.removeQueries({ queryKey: ["prep-context-packet-detail", props.selectedCampaignId] });
       queryClient.removeQueries({ queryKey: ["saved-prep-blocks", props.selectedCampaignId, deletedId] });
       queryClient.removeQueries({ predicate: (query) => typeof query.queryKey[0] === "string" && query.queryKey[0].startsWith("prep-merged-context") });
+      queryClient.removeQueries({ predicate: (query) => typeof query.queryKey[0] === "string" && query.queryKey[0].startsWith("session-prep-draft") });
       void queryClient.invalidateQueries({ queryKey: ["adventure-sources", props.selectedCampaignId] });
     }
   });
@@ -3616,6 +3641,45 @@ export function AdventureWidget(props: SharedWidgetProps) {
       invalidateMergedContextPackets();
     }
   });
+  const generateSessionPrepDraft = useMutation({
+    mutationFn: (payload: { confirm_provider_send: boolean }) =>
+      api.generateSessionPrepDraftBlocks(props.selectedCampaignId!, activeMergedPacketId!, {
+        provider_profile_id: spineProvider!.id,
+        confirm_provider_send: payload.confirm_provider_send
+      }),
+    onSuccess: (result) => {
+      if (result.latest_usable_draft_id) {
+        setSelectedSessionPrepDraftId(result.latest_usable_draft_id);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["session-prep-draft-latest", props.selectedCampaignId, activeMergedPacketId] });
+      void queryClient.invalidateQueries({ queryKey: ["session-prep-draft-detail", props.selectedCampaignId] });
+    }
+  });
+  const discardSessionPrepDraft = useMutation({
+    mutationFn: (draftId: string) => api.discardSessionPrepDraft(props.selectedCampaignId!, draftId),
+    onSuccess: () => {
+      setSelectedSessionPrepDraftId(null);
+      void queryClient.invalidateQueries({ queryKey: ["session-prep-draft-latest", props.selectedCampaignId, activeMergedPacketId] });
+      void queryClient.invalidateQueries({ queryKey: ["session-prep-draft-detail", props.selectedCampaignId] });
+    }
+  });
+  const patchSessionPrepDraftBlock = useMutation({
+    mutationFn: (payload: { block: SessionPrepDraftBlock; title?: string; body_markdown?: string; status?: "dismissed" }) =>
+      api.patchSessionPrepDraftBlock(props.selectedCampaignId!, payload.block.id, {
+        title: payload.title,
+        body_markdown: payload.body_markdown,
+        status: payload.status
+      }),
+    onSuccess: (block) => {
+      setSessionPrepBlockEdits((old) => {
+        const next = { ...old };
+        delete next[block.id];
+        return next;
+      });
+      void queryClient.invalidateQueries({ queryKey: ["session-prep-draft-detail", props.selectedCampaignId, block.draft_id] });
+      void queryClient.invalidateQueries({ queryKey: ["session-prep-draft-latest", props.selectedCampaignId, activeMergedPacketId] });
+    }
+  });
 
   if (!props.selectedCampaignId) return <EmptyText text="Select a campaign to import adventure-as-written material." />;
 
@@ -3655,6 +3719,11 @@ export function AdventureWidget(props: SharedWidgetProps) {
     buildMergedPrepPacket.error ??
     findLatestMatchingMergedPrepPacket.error ??
     discardMergedPrepPacket.error ??
+    generateSessionPrepDraft.error ??
+    discardSessionPrepDraft.error ??
+    patchSessionPrepDraftBlock.error ??
+    sessionPrepLatestQuery.error ??
+    sessionPrepDraftDetailQuery.error ??
     mergedPacketDetailQuery.error ??
     mergeMemoryQuery.error ??
     mergeRecapsQuery.error ??
@@ -3791,6 +3860,19 @@ export function AdventureWidget(props: SharedWidgetProps) {
     findLatestMatchingMergedPrepPacket.mutate(payload);
   }
 
+  function generateSessionPrepDraftBlocks() {
+    if (!spineProvider || !activeMergedPacketId) return;
+    let destination = spineProvider.base_url;
+    try {
+      destination = new URL(spineProvider.base_url).host;
+    } catch {
+      destination = spineProvider.base_url;
+    }
+    const message = `This will send GM-private merged prep context, potentially including campaign truth, reviewed recaps, transcript projections, GM notes, planning intent, and saved adventure prep, to provider ${spineProvider.label} at ${destination}. Continue?`;
+    if (!window.confirm(message)) return;
+    generateSessionPrepDraft.mutate({ confirm_provider_send: true });
+  }
+
   function dependencyAnchorLabel(anchor: Record<string, unknown>): string {
     const label = typeof anchor.label === "string" && anchor.label.trim() ? anchor.label.trim() : "";
     const sections = Array.isArray(anchor.section_ids) ? anchor.section_ids.length : 0;
@@ -3854,6 +3936,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
   const mergedPacketDetail: PrepMergedContextPacketDetail | undefined = mergedPacketDetailQuery.data;
   const mergedBuckets: Record<string, Array<Record<string, unknown>>> = mergedPacketDetail?.packet.buckets ?? {};
   const mergeCanBuild = Boolean(selectedSource && mergeScopeValid && selectedMergedSavedPrepCount);
+  const latestSessionPrepDraft = sessionPrepLatestQuery.data;
+  const sessionPrepDraftDetail: SessionPrepDraftPacket | undefined = sessionPrepDraftDetailQuery.data;
 
   return (
     <div className="adventure-widget">
@@ -4735,6 +4819,113 @@ export function AdventureWidget(props: SharedWidgetProps) {
 	                        </div>
 	                      </div>
 	                    ) : null}
+	                    <div className="spine-summary-card">
+	                      <div className="section-heading">
+	                        <strong>GM-Private Session Prep Draft</strong>
+	                        <span className="badge-row">
+	                          <StatusBadge label="draft-only" tone="warn" />
+	                          <StatusBadge label="not canon" tone="warn" />
+	                          {latestSessionPrepDraft ? <StatusBadge label={`generation ${latestSessionPrepDraft.latest_generation_status}`} tone={latestSessionPrepDraft.latest_generation_status === "failed" ? "warn" : latestSessionPrepDraft.latest_generation_status === "succeeded" ? "ok" : ""} /> : null}
+	                        </span>
+	                      </div>
+	                      <p className="muted-block">Generates cited GM-private session prep draft blocks from the exact merged packet. It does not save prep, write Notes, publish, update canon, memory, progress, or planning.</p>
+	                      <div className="token-actions">
+	                        <button
+	                          onClick={() => generateSessionPrepDraftBlocks()}
+	                          disabled={!spineProvider || !activeMergedPacketId || !latestMergedPacket?.usable_for_6b4 || generateSessionPrepDraft.isPending || latestSessionPrepDraft?.latest_generation_status === "running"}
+	                        >
+	                          Generate session prep draft
+	                        </button>
+	                        {latestSessionPrepDraft?.latest_usable_draft_id ? (
+	                          <button onClick={() => setSelectedSessionPrepDraftId(latestSessionPrepDraft.latest_usable_draft_id)} disabled={sessionPrepDraftDetailQuery.isFetching}>
+	                            View latest session draft
+	                          </button>
+	                        ) : null}
+	                        {sessionPrepDraftDetail ? (
+	                          <button onClick={() => discardSessionPrepDraft.mutate(sessionPrepDraftDetail.id)} disabled={discardSessionPrepDraft.isPending || sessionPrepDraftDetail.status === "discarded"}>
+	                            Discard session draft
+	                          </button>
+	                        ) : null}
+	                      </div>
+	                      {latestSessionPrepDraft?.latest_safe_error_message ? (
+	                        <div className="warning-card">
+	                          <AlertTriangle size={15} />
+	                          <span>
+	                            {latestSessionPrepDraft.previous_draft_preserved ? "Latest rerun failed; previous draft preserved. " : ""}
+	                            {latestSessionPrepDraft.latest_safe_error_message}
+	                          </span>
+	                        </div>
+	                      ) : null}
+	                      {latestSessionPrepDraft?.latest_generation ? (
+	                        <div className="badge-row">
+	                          <StatusBadge label={`merged ${latestSessionPrepDraft.latest_generation.merged_packet_hash.slice(0, 10)}`} />
+	                          <StatusBadge label={`provider ${latestSessionPrepDraft.latest_generation.provider_payload_hash.slice(0, 10)}`} />
+	                          <StatusBadge label={`prompt ${latestSessionPrepDraft.latest_generation.rendered_prompt_hash.slice(0, 10)}`} />
+	                        </div>
+	                      ) : null}
+	                      {(latestSessionPrepDraft?.packet_stale_reasons ?? []).length ? <small>Packet provenance warnings: {latestSessionPrepDraft?.packet_stale_reasons.join(", ")}</small> : null}
+	                      {sessionPrepDraftDetail ? (
+	                        <div className="spine-status-grid">
+	                          {sessionPrepDraftDetail.blocks.map((block) => {
+	                            const edit = sessionPrepBlockEdits[block.id] ?? { title: block.current_title, body_markdown: block.current_body_markdown };
+	                            const dismissed = block.status === "dismissed";
+	                            return (
+	                              <div key={block.id} className="spine-summary-card">
+	                                <div className="section-heading">
+	                                  <strong>{block.block_type.replace(/_/g, " ")}</strong>
+	                                  <span className="badge-row">
+	                                    <StatusBadge label={block.stance.replace(/_/g, " ")} />
+	                                    <StatusBadge label={block.status} tone={dismissed ? "warn" : "ok"} />
+	                                    <StatusBadge label={`v${block.edit_version}`} />
+	                                    {block.redacted ? <StatusBadge label="redacted" tone="warn" /> : null}
+	                                  </span>
+	                                </div>
+	                                <small>Authorities: {block.used_authority_labels.join(", ") || "none"}</small>
+	                                <small>Citations: {block.merged_packet_item_ids.join(", ")}</small>
+	                                {block.authority_notes.length ? (
+	                                  <small>{block.authority_notes.map((note) => `${packetScalar(note.authority_label)}: ${packetScalar(note.note)}`).join(" · ")}</small>
+	                                ) : null}
+	                                {(block.warnings ?? []).length ? (
+	                                  <small>Warnings: {block.warnings.map((warning) => packetScalar(warning.code)).filter(Boolean).join(", ")}</small>
+	                                ) : null}
+	                                <label>
+	                                  <span>Title</span>
+	                                  <input
+	                                    value={edit.title}
+	                                    onChange={(event) => setSessionPrepBlockEdits((old) => ({ ...old, [block.id]: { ...edit, title: event.target.value } }))}
+	                                    disabled={dismissed || block.redacted}
+	                                  />
+	                                </label>
+	                                <label>
+	                                  <span>Body</span>
+	                                  <textarea
+	                                    value={edit.body_markdown}
+	                                    onChange={(event) => setSessionPrepBlockEdits((old) => ({ ...old, [block.id]: { ...edit, body_markdown: event.target.value } }))}
+	                                    disabled={dismissed || block.redacted}
+	                                  />
+	                                </label>
+	                                <SafeMarkdownRenderer body={edit.body_markdown} />
+	                                <div className="token-actions">
+	                                  <button
+	                                    onClick={() => patchSessionPrepDraftBlock.mutate({ block, title: edit.title, body_markdown: edit.body_markdown })}
+	                                    disabled={dismissed || block.redacted || patchSessionPrepDraftBlock.isPending}
+	                                  >
+	                                    Save draft edit
+	                                  </button>
+	                                  <button onClick={() => patchSessionPrepDraftBlock.mutate({ block, status: "dismissed" })} disabled={dismissed || block.redacted || patchSessionPrepDraftBlock.isPending}>
+	                                    Dismiss block
+	                                  </button>
+	                                </div>
+	                              </div>
+	                            );
+	                          })}
+	                        </div>
+	                      ) : latestSessionPrepDraft?.draft_exists ? (
+	                        <small>Select the latest session draft to inspect editable blocks.</small>
+	                      ) : (
+	                        <small>No session prep draft generated for this merged packet.</small>
+	                      )}
+	                    </div>
 	                  </div>
 	                </div>
 	              </div>

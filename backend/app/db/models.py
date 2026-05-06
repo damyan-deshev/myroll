@@ -1442,6 +1442,205 @@ class PrepMergedContextPacket(Base):
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class SessionPrepDraftGenerationRun(Base):
+    __tablename__ = "session_prep_draft_generation_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('running', 'succeeded', 'failed')",
+            name="ck_session_prep_draft_generation_runs_status",
+        ),
+        CheckConstraint(
+            "provider_locality in ('local', 'remote')",
+            name="ck_session_prep_draft_generation_runs_provider_locality",
+        ),
+        Index("ix_session_prep_draft_generation_runs_campaign_source", "campaign_id", "source_id", "created_at"),
+        Index("ix_session_prep_draft_generation_runs_packet_status", "merged_packet_id", "status"),
+        Index(
+            "uq_session_prep_draft_generation_running",
+            "merged_packet_id",
+            "provider_profile_hash",
+            "schema_version",
+            unique=True,
+            sqlite_where=text("status = 'running'"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.id", ondelete="SET NULL"), index=True)
+    scene_id: Mapped[str | None] = mapped_column(ForeignKey("scenes.id", ondelete="SET NULL"), index=True)
+    merged_packet_id: Mapped[str] = mapped_column(
+        ForeignKey("prep_merged_context_packets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    llm_run_id: Mapped[str | None] = mapped_column(ForeignKey("llm_runs.id", ondelete="SET NULL"), index=True)
+    provider_profile_id: Mapped[str | None] = mapped_column(
+        ForeignKey("llm_provider_profiles.id", ondelete="SET NULL"), index=True
+    )
+    merged_packet_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    provider_view_schema_version: Mapped[str] = mapped_column(nullable=False)
+    provider_view_policy_version: Mapped[str] = mapped_column(nullable=False)
+    provider_payload_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    rendered_prompt_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    prompt_version: Mapped[str] = mapped_column(nullable=False)
+    schema_version: Mapped[str] = mapped_column(nullable=False)
+    provider_profile_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    provider_locality: Mapped[str] = mapped_column(nullable=False)
+    generation_params_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    status: Mapped[str] = mapped_column(default="running", nullable=False, index=True)
+    safe_error_code: Mapped[str | None] = mapped_column()
+    safe_error_message: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str | None] = mapped_column()
+    updated_by: Mapped[str | None] = mapped_column()
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class SessionPrepDraftProviderConfirmation(Base):
+    __tablename__ = "session_prep_draft_provider_confirmations"
+    __table_args__ = (
+        CheckConstraint(
+            "provider_locality in ('local', 'remote')",
+            name="ck_session_prep_draft_confirmations_provider_locality",
+        ),
+        CheckConstraint(
+            "task_family in ('session_prep_draft_from_merged_packet')",
+            name="ck_session_prep_draft_confirmations_task_family",
+        ),
+        UniqueConstraint(
+            "campaign_id",
+            "source_id",
+            "provider_payload_hash",
+            "provider_profile_hash",
+            "provider_locality",
+            "task_family",
+            name="uq_session_prep_draft_confirmations_key",
+        ),
+        Index("ix_session_prep_draft_confirmations_campaign_source", "campaign_id", "source_id"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    provider_profile_id: Mapped[str | None] = mapped_column(
+        ForeignKey("llm_provider_profiles.id", ondelete="SET NULL"), index=True
+    )
+    provider_payload_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    provider_profile_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    provider_locality: Mapped[str] = mapped_column(nullable=False)
+    task_family: Mapped[str] = mapped_column(default="session_prep_draft_from_merged_packet", nullable=False)
+    confirmed_by: Mapped[str | None] = mapped_column()
+    confirmed_at: Mapped[str] = mapped_column(nullable=False)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class SessionPrepDraftPacket(Base):
+    __tablename__ = "session_prep_draft_packets"
+    __table_args__ = (
+        CheckConstraint("status in ('draft', 'discarded')", name="ck_session_prep_draft_packets_status"),
+        Index("ix_session_prep_draft_packets_packet_status", "merged_packet_id", "status"),
+        Index("ix_session_prep_draft_packets_campaign_source", "campaign_id", "source_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.id", ondelete="SET NULL"), index=True)
+    scene_id: Mapped[str | None] = mapped_column(ForeignKey("scenes.id", ondelete="SET NULL"), index=True)
+    merged_packet_id: Mapped[str] = mapped_column(
+        ForeignKey("prep_merged_context_packets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    generation_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("session_prep_draft_generation_runs.id", ondelete="SET NULL"), index=True
+    )
+    llm_run_id: Mapped[str | None] = mapped_column(ForeignKey("llm_runs.id", ondelete="SET NULL"), index=True)
+    provider_profile_id: Mapped[str | None] = mapped_column(
+        ForeignKey("llm_provider_profiles.id", ondelete="SET NULL"), index=True
+    )
+    merged_packet_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    provider_profile_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    provider_payload_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    rendered_prompt_hash: Mapped[str] = mapped_column(nullable=False, index=True)
+    prompt_version: Mapped[str] = mapped_column(nullable=False)
+    schema_version: Mapped[str] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(default="draft", nullable=False, index=True)
+    normalization_warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    redacted: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
+    redacted_at: Mapped[str | None] = mapped_column()
+    redaction_reasons_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    created_by: Mapped[str | None] = mapped_column()
+    updated_by: Mapped[str | None] = mapped_column()
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
+class SessionPrepDraftBlock(Base):
+    __tablename__ = "session_prep_draft_blocks"
+    __table_args__ = (
+        CheckConstraint("status in ('draft', 'dismissed')", name="ck_session_prep_draft_blocks_status"),
+        CheckConstraint(
+            "block_type in ('session_overview', 'strong_start', 'scene_prep', 'npc_or_faction_focus', 'canon_reminder', 'recap_reminder', 'adventure_expectation', 'planning_option', 'dependency_warning', 'conflict_or_review_warning', 'gm_question')",
+            name="ck_session_prep_draft_blocks_type",
+        ),
+        CheckConstraint(
+            "stance in ('prep_overview', 'prep_opening', 'prep_scene', 'prep_focus', 'campaign_truth_reminder', 'reviewed_summary_reminder', 'adventure_expectation', 'planning_option', 'review_warning', 'gm_question')",
+            name="ck_session_prep_draft_blocks_stance",
+        ),
+        Index("ix_session_prep_draft_blocks_draft_order", "draft_id", "block_order"),
+        Index("ix_session_prep_draft_blocks_campaign_source", "campaign_id", "source_id"),
+    )
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    draft_id: Mapped[str] = mapped_column(
+        ForeignKey("session_prep_draft_packets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    campaign_id: Mapped[str] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("adventure_sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str | None] = mapped_column(ForeignKey("sessions.id", ondelete="SET NULL"), index=True)
+    scene_id: Mapped[str | None] = mapped_column(ForeignKey("scenes.id", ondelete="SET NULL"), index=True)
+    block_order: Mapped[int] = mapped_column(nullable=False)
+    block_type: Mapped[str] = mapped_column(nullable=False, index=True)
+    stance: Mapped[str] = mapped_column(nullable=False)
+    generated_title: Mapped[str] = mapped_column(Text, nullable=False)
+    generated_body_markdown: Mapped[str] = mapped_column(Text, nullable=False)
+    current_title: Mapped[str] = mapped_column(Text, nullable=False)
+    current_body_markdown: Mapped[str] = mapped_column(Text, nullable=False)
+    merged_packet_item_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    used_authority_labels_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    authority_notes_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    source_refs_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    warnings_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    raw_provider_fields_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    status: Mapped[str] = mapped_column(default="draft", nullable=False, index=True)
+    edit_version: Mapped[int] = mapped_column(default=1, nullable=False)
+    edited_by: Mapped[str | None] = mapped_column()
+    edited_at: Mapped[str | None] = mapped_column()
+    dismissed_by: Mapped[str | None] = mapped_column()
+    dismissed_at: Mapped[str | None] = mapped_column()
+    audit_reason: Mapped[str | None] = mapped_column(Text)
+    redacted: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
+    redacted_at: Mapped[str | None] = mapped_column()
+    redaction_reasons_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    created_at: Mapped[str] = mapped_column(nullable=False)
+    updated_at: Mapped[str] = mapped_column(nullable=False)
+
+
 class SessionOrderCounter(Base):
     __tablename__ = "session_order_counters"
 

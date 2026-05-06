@@ -61,7 +61,7 @@ def _post_or_fail(client: TestClient, report: dict[str, Any], key: str, url: str
     response = client.post(url, json=json_body)
     report[f"{key}_status"] = response.status_code
     body = _json_response(response)
-    if response.status_code != 200:
+    if response.status_code not in {200, 201}:
         report[f"{key}_error"] = body
         raise RuntimeError(f"{key} failed with status {response.status_code}")
     return body
@@ -87,6 +87,11 @@ def _write_report(run_root: Path, report: dict[str, Any]) -> None:
         f"- Dependency scopes: `{report.get('dependency_scope_statuses')}`",
         f"- Rollup raw-source marker payload count: `{report.get('rollup_raw_source_marker_payload_count')}`",
         f"- Dependency raw-source marker payload count: `{report.get('dependency_raw_source_marker_payload_count')}`",
+        f"- Prep packet: `{report.get('prep_packet_hash')}`",
+        f"- Adventure prep draft: `{report.get('prep_draft_latest_status')}`",
+        f"- Saved prep snapshots: `{report.get('saved_prep_count')}`",
+        f"- Merged prep packet: `{report.get('merged_prep_packet_hash')}`",
+        f"- Session prep draft: `{report.get('session_prep_draft_latest_status')}`",
         "",
     ]
     if report.get("failures"):
@@ -371,11 +376,73 @@ def main() -> int:
         report["saved_prep_count"] = len(saved_prep_body.get("saved_prep_blocks", []))
         if report["saved_prep_count"] != 1:
             raise RuntimeError("saved prep snapshot was not created")
+        saved_prep_block = saved_prep_body["saved_prep_blocks"][0]
+
+        merged_body = _post_or_fail(
+            client,
+            report,
+            "merged_prep_packet",
+            f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/preview",
+            json_body={
+                "source_id": source["id"],
+                "scope_kind": "campaign",
+                "saved_prep_block_ids": [saved_prep_block["id"]],
+            },
+        )
+        report["merged_prep_packet_hash"] = merged_body.get("packet_hash")
+        report["merged_prep_scope_hash"] = merged_body.get("scope_hash")
+        report["merged_prep_selection_hash"] = merged_body.get("selection_hash")
+        merged_buckets = merged_body.get("packet", {}).get("buckets", {}) if isinstance(merged_body.get("packet"), dict) else {}
+        report["merged_prep_bucket_counts"] = {
+            key: len(value) for key, value in merged_buckets.items() if isinstance(value, list)
+        }
+        if not merged_body.get("usable_for_6b4"):
+            raise RuntimeError(f"merged prep packet was not usable for 6B-4: {merged_body.get('stale_reasons')}")
+
+        session_prep_body = _post_or_fail(
+            client,
+            report,
+            "session_prep_draft",
+            f"/api/campaigns/{campaign['id']}/prep-merged-context-packets/{merged_body['id']}/session-prep-drafts/generate",
+            json_body={"provider_profile_id": provider_id, "confirm_provider_send": True},
+        )
+        report["session_prep_draft_latest_status"] = session_prep_body.get("latest_generation_status")
+        report["session_prep_draft_failure"] = {
+            "code": session_prep_body.get("latest_safe_error_code"),
+            "message": session_prep_body.get("latest_safe_error_message"),
+        }
+        report["session_prep_draft_hashes"] = {
+            "provider_payload_hash": (session_prep_body.get("latest_generation") or {}).get("provider_payload_hash"),
+            "rendered_prompt_hash": (session_prep_body.get("latest_generation") or {}).get("rendered_prompt_hash"),
+        }
+        if session_prep_body.get("latest_generation_status") != "succeeded" or not session_prep_body.get("latest_usable_draft_id"):
+            raise RuntimeError("session prep draft generation did not produce a usable draft")
+        session_prep_detail = client.get(
+            f"/api/campaigns/{campaign['id']}/session-prep-drafts/{session_prep_body['latest_usable_draft_id']}"
+        )
+        report["session_prep_draft_detail_status"] = session_prep_detail.status_code
+        session_prep_detail_body = _json_response(session_prep_detail)
+        if session_prep_detail.status_code != 200:
+            report["session_prep_draft_detail_error"] = session_prep_detail_body
+            raise RuntimeError("session prep draft detail fetch failed")
+        session_blocks = session_prep_detail_body.get("blocks", [])
+        report["session_prep_draft_block_count"] = len(session_blocks)
+        report["session_prep_draft_block_types"] = [block.get("block_type") for block in session_blocks]
+        if not session_blocks:
+            raise RuntimeError("session prep draft contains no blocks")
+
         bodies = "\n".join(str(block.get("current_body_markdown", "")) for block in draft_detail_body.get("blocks", []))
         if re.search(r"\b(the party|players?)\s+(has|have|knows?|cleared|found|killed|learned|revealed)\b", bodies, flags=re.IGNORECASE):
             report["product_quality_warnings"].append("prep draft body may contain played/canon-style claims")
         if re.search(r"\b(must preserve|must keep|required to preserve)\b", bodies, flags=re.IGNORECASE):
             report["product_quality_warnings"].append("prep draft body may turn advisory foresight into instruction")
+        session_bodies = "\n".join(str(block.get("current_body_markdown", "")) for block in session_blocks)
+        if re.search(r"\b(the party|players?)\s+(has|have|knows?|cleared|found|killed|learned|revealed)\b", session_bodies, flags=re.IGNORECASE):
+            report["product_quality_warnings"].append("session prep draft body may contain played/canon-style claims")
+        if re.search(r"\b(resolve this by|resolve by|fix this by|move .* to)\b", session_bodies, flags=re.IGNORECASE):
+            report["product_quality_warnings"].append("session prep draft body may contain conflict-resolution wording")
+        if re.search(r"\b(must preserve|must keep|required to preserve)\b", session_bodies, flags=re.IGNORECASE):
+            report["product_quality_warnings"].append("session prep draft body may turn advisory foresight into instruction")
 
         with sqlite3.connect(settings.db_path) as connection:
             report["artifact_counts"] = [
@@ -424,6 +491,20 @@ def main() -> int:
                 "SELECT COUNT(*) FROM llm_runs WHERE task_kind = 'adventure.prep.draft_blocks' AND COALESCE(request_json, '') LIKE ?",
                 ("%section_excluded_from_prep_context_packet%section%",),
             ).fetchone()[0]
+            report["merged_prep_counts"] = [
+                {"status": row[0], "redacted": row[1], "count": row[2]}
+                for row in connection.execute("SELECT status, redacted, COUNT(*) FROM prep_merged_context_packets GROUP BY status, redacted")
+            ]
+            report["session_prep_draft_counts"] = [
+                {"status": row[0], "redacted": row[1], "count": row[2]}
+                for row in connection.execute("SELECT status, redacted, COUNT(*) FROM session_prep_draft_packets GROUP BY status, redacted")
+            ]
+            report["session_prep_draft_block_counts"] = [
+                {"block_type": row[0], "status": row[1], "redacted": row[2], "count": row[3]}
+                for row in connection.execute(
+                    "SELECT block_type, status, redacted, COUNT(*) FROM session_prep_draft_blocks GROUP BY block_type, status, redacted"
+                )
+            ]
         if report["rollup_raw_source_marker_payload_count"]:
             raise RuntimeError("rollup prompt unexpectedly contained raw-source marker")
         if report["dependency_raw_source_marker_payload_count"]:
