@@ -2213,6 +2213,7 @@ def generate_adventure_spine_section_summaries(
                 session_id=None,
                 task_kind=ADVENTURE_SPINE_SECTION_TASK,
                 provider_profile_id=profile.id,
+                provider_profile=profile,
                 context_package_id=None,
                 request_metadata={
                     "providerLabel": profile.label,
@@ -2401,6 +2402,7 @@ def _generate_rollup_items(
                 session_id=None,
                 task_kind=str(item["task_kind"]),
                 provider_profile_id=profile.id,
+                provider_profile=profile,
                 context_package_id=None,
                 request_metadata={
                     "providerLabel": profile.label,
@@ -2748,6 +2750,7 @@ def generate_adventure_dependency_suggestions(
                 session_id=None,
                 task_kind=ADVENTURE_DEPENDENCY_TASK,
                 provider_profile_id=profile.id,
+                provider_profile=profile,
                 context_package_id=None,
                 request_metadata={
                     "providerLabel": profile.label,

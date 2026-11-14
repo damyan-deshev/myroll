@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from .compat import compat_attr
 from .schemas import *
+from backend.app.session_ai import session_provider as _session_provider
+from .provider_parameters import generation_audit
 
 def get_db(request: Request):
     yield from session_for_settings(request.app.state.settings)
@@ -1621,6 +1623,7 @@ def _create_run(
     session_id: str | None,
     task_kind: str,
     provider_profile_id: str | None,
+    provider_profile: LlmProviderProfile | None = None,
     context_package_id: str | None,
     parent_run_id: str | None = None,
     request_metadata: dict[str, object] | None = None,
@@ -1631,6 +1634,8 @@ def _create_run(
     metadata = dict(request_metadata or {})
     retain_payloads = _retain_llm_payloads()
     if request_payload is not None:
+        if provider_profile is not None:
+            metadata["generation"] = generation_audit(provider_profile, request_payload)
         metadata.setdefault("payloadRetention", "debug" if retain_payloads else "metadata_only")
         metadata.setdefault("requestShape", {
             "messageCount": len(request_payload.get("messages", [])) if isinstance(request_payload.get("messages"), list) else None,

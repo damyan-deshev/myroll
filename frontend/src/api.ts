@@ -49,6 +49,11 @@ import type {
   BuildRecapResult,
   LlmContextPackage,
   LlmProviderProfile,
+  LlmProviderOptions,
+  LlmParameterCapabilities,
+  LlmParameterDefinition,
+  CodexDeviceAuth,
+  CodexDeviceAuthPoll,
   LlmProviderProfilesResponse,
   LlmRun,
   MemoryCandidate,
@@ -163,6 +168,8 @@ export const api = {
   createCampaign: (payload: { name: string; description?: string }) =>
     request<Campaign>("/api/campaigns", { method: "POST", body: JSON.stringify(payload) }),
   assets: (campaignId: string) => request<Asset[]>(`/api/campaigns/${campaignId}/assets`),
+  setAssetVisibility: (assetId: string, visibility: "private" | "public_displayable") =>
+    request<Asset>(`/api/assets/${assetId}/visibility`, { method: "PATCH", body: JSON.stringify({ visibility }) }),
   notes: (campaignId: string) => request<NotesResponse>(`/api/campaigns/${campaignId}/notes`),
   createNote: (
     campaignId: string,
@@ -518,9 +525,24 @@ export const api = {
       body: JSON.stringify(payload)
     }),
   llmProviderProfiles: () => request<LlmProviderProfilesResponse>("/api/llm/provider-profiles"),
+  llmProviderOptions: () => request<LlmProviderOptions>("/api/llm/options"),
+  llmParameters: (payload: {
+    vendor: LlmProviderProfile["vendor"]; transport: NonNullable<LlmProviderProfile["transport"]>;
+    base_url: string; model_id: string; key_source: { type: "none" | "env"; ref?: string | null };
+    parameter_capabilities?: Record<string, LlmParameterDefinition>;
+  }) => request<LlmParameterCapabilities>("/api/llm/parameters", { method: "POST", body: JSON.stringify(payload) }),
+  beginCodexDeviceAuth: () => request<CodexDeviceAuth>("/api/llm/codex/device-auth", { method: "POST" }),
+  pollCodexDeviceAuth: (attemptId: string) => request<CodexDeviceAuthPoll>(`/api/llm/codex/device-auth/${encodeURIComponent(attemptId)}/poll`, { method: "POST" }),
+  bindSessionAiProvider: (sessionId: string, providerProfileId: string, expectedProfileUpdatedAt?: string) => request<Session>(`/api/sessions/${sessionId}/ai-provider`, {
+    method: "POST",
+    body: JSON.stringify({ provider_profile_id: providerProfileId, ...(expectedProfileUpdatedAt ? { expected_profile_updated_at: expectedProfileUpdatedAt } : {}) })
+  }),
   createLlmProviderProfile: (payload: {
     label: string;
     vendor: LlmProviderProfile["vendor"];
+    transport?: LlmProviderProfile["transport"];
+    generation_params?: Record<string, unknown>;
+    parameter_capabilities?: Record<string, LlmParameterDefinition>;
     base_url: string;
     model_id: string;
     key_source: { type: "none" | "env"; ref?: string | null };
@@ -531,7 +553,7 @@ export const api = {
     }),
   patchLlmProviderProfile: (
     profileId: string,
-    payload: Partial<Pick<LlmProviderProfile, "label" | "vendor" | "base_url" | "model_id">> & {
+    payload: Partial<Pick<LlmProviderProfile, "label" | "vendor" | "transport" | "base_url" | "model_id" | "generation_params" | "parameter_capabilities">> & {
       key_source?: { type: "none" | "env"; ref?: string | null };
     }
   ) =>
@@ -836,6 +858,8 @@ export const api = {
   },
   bundledAssetPacks: () => request<BundledAssetPack[]>("/api/bundled-asset-packs"),
   bundledAssetPackMaps: (packId: string) => request<BundledMap[]>(`/api/bundled-asset-packs/${encodeURIComponent(packId)}/maps`),
+  bundledMapPreviewUrl: (packId: string, assetId: string) =>
+    `/api/bundled-asset-packs/${encodeURIComponent(packId)}/maps/${encodeURIComponent(assetId)}/preview`,
   addBundledMapToCampaign: (campaignId: string, payload: { pack_id: string; asset_id: string; name?: string | null }) =>
     request<BundledMapCreateResult>(`/api/campaigns/${campaignId}/bundled-maps`, {
       method: "POST",
@@ -947,6 +971,12 @@ export const api = {
     }),
   deleteToken: (tokenId: string) => request<TokenDeleteResult>(`/api/tokens/${tokenId}`, { method: "DELETE" }),
   sessions: (campaignId: string) => request<Session[]>(`/api/campaigns/${campaignId}/sessions`),
+  patchSession: (sessionId: string, payload: Partial<Pick<Session, "title" | "prep_notes" | "recap" | "open_questions" | "resume_from">>) =>
+    request<Session>(`/api/sessions/${sessionId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  startSession: (sessionId: string, payload: { scene_id?: string | null } = {}) =>
+    request<Session>(`/api/sessions/${sessionId}/start`, { method: "POST", body: JSON.stringify(payload) }),
+  finishSession: (sessionId: string, payload: Partial<Pick<Session, "recap" | "open_questions" | "resume_from">> & { scene_id?: string | null } = {}) =>
+    request<Session>(`/api/sessions/${sessionId}/finish`, { method: "POST", body: JSON.stringify(payload) }),
   createSession: (campaignId: string, payload: { title: string }) =>
     request<Session>(`/api/campaigns/${campaignId}/sessions`, {
       method: "POST",

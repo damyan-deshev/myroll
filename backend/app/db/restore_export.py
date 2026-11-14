@@ -10,7 +10,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Restore a Myroll export archive into a data directory.")
     parser.add_argument("archive", type=Path)
     parser.add_argument("target_data_dir", type=Path)
-    parser.add_argument("--force", action="store_true", help="Remove and replace a non-empty target directory.")
+    parser.add_argument("--force", action="store_true", help="Validate the archive, then replace a non-empty target directory.")
     args = parser.parse_args()
 
     try:

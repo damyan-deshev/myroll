@@ -92,6 +92,31 @@ textarea {
   white-space: nowrap;
 }
 
+.working-context {
+  position: fixed;
+  top: 52px;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: 99999;
+  padding: 5px 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #b7c6ce;
+  background: #171b1e;
+  border-bottom: 1px solid #2b3338;
+}
+
+.working-context ~ main {
+  margin-top: 80px;
+}
+
+.working-context ~ main:not(.workspace-canvas) {
+  height: calc(100vh - 80px);
+}
+
 .brand {
   margin-right: 12px;
   font-size: 18px;

@@ -8,6 +8,7 @@ import shutil
 import sqlite3
 import tarfile
 import tempfile
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -240,7 +241,7 @@ def create_export_archive(settings: Settings | None = None, *, timestamp: str | 
 def _validate_archive_member(member: tarfile.TarInfo) -> PurePosixPath:
     name = member.name
     path = PurePosixPath(name)
-    if path.is_absolute() or ".." in path.parts or not name or name.startswith("./"):
+    if path.is_absolute() or ".." in path.parts or not name or path.as_posix() != name:
         raise StorageExportError(400, "invalid_export_archive", "Export archive contains an unsafe path")
     if not (member.isfile() or member.isdir()):
         raise StorageExportError(400, "invalid_export_archive", "Export archive contains unsupported entries")
@@ -249,42 +250,129 @@ def _validate_archive_member(member: tarfile.TarInfo) -> PurePosixPath:
     return path
 
 
+def _extract_validated_export(source: Path, stage: Path) -> None:
+    """Validate the complete archive and restored database before publishing it."""
+    try:
+        with tarfile.open(source, "r:gz") as archive:
+            members = archive.getmembers()
+            names: set[str] = set()
+            file_members: dict[str, tarfile.TarInfo] = {}
+            for member in members:
+                _validate_archive_member(member)
+                if member.name in names:
+                    raise ValueError("Export archive contains duplicate paths")
+                names.add(member.name)
+                if member.isfile():
+                    file_members[member.name] = member
+
+            manifest_member = file_members.get(EXPORT_MANIFEST)
+            if manifest_member is None:
+                raise ValueError("Export archive is missing its manifest")
+            manifest_file = archive.extractfile(manifest_member)
+            if manifest_file is None:
+                raise ValueError("Export manifest is unreadable")
+            with manifest_file:
+                manifest_bytes = manifest_file.read()
+            manifest = json.loads(manifest_bytes)
+            if (
+                not isinstance(manifest, dict)
+                or type(manifest.get("format_version")) is not int
+                or manifest["format_version"] != 1
+                or manifest.get("database_path") != DB_ARCHIVE_PATH
+                or manifest.get("asset_root") != "assets"
+                or not isinstance(manifest.get("files"), list)
+            ):
+                raise ValueError("Export manifest format is invalid or unsupported")
+
+            records: dict[str, dict[str, Any]] = {}
+            for record in manifest["files"]:
+                if not isinstance(record, dict):
+                    raise ValueError("Export manifest file record is invalid")
+                name = record.get("path")
+                checksum = record.get("sha256")
+                if (
+                    not isinstance(name, str)
+                    or name == EXPORT_MANIFEST
+                    or name in records
+                    or name not in file_members
+                    or type(record.get("byte_size")) is not int
+                    or record["byte_size"] < 0
+                    or not isinstance(checksum, str)
+                    or len(checksum) != 64
+                    or any(char not in "0123456789abcdef" for char in checksum)
+                ):
+                    raise ValueError("Export manifest file record is invalid")
+                records[name] = record
+            if DB_ARCHIVE_PATH not in records or set(records) != set(file_members) - {EXPORT_MANIFEST}:
+                raise ValueError("Export manifest does not match the archive files")
+
+            (stage / "assets").mkdir()
+            for name, record in records.items():
+                member = file_members[name]
+                if member.size != record["byte_size"]:
+                    raise ValueError("Export file size does not match its manifest")
+                destination = stage / ("myroll.dev.sqlite3" if name == DB_ARCHIVE_PATH else name)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                extracted = archive.extractfile(member)
+                if extracted is None:
+                    raise ValueError("Export archive contains unreadable files")
+                with extracted, destination.open("wb") as output:
+                    shutil.copyfileobj(extracted, output)
+                if destination.stat().st_size != record["byte_size"] or sha256_file(destination) != record["sha256"]:
+                    raise ValueError("Export file checksum does not match its manifest")
+            (stage / "restored-export-manifest.json").write_bytes(manifest_bytes)
+
+        database = stage / "myroll.dev.sqlite3"
+        with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as connection:
+            if connection.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise ValueError("Export database failed SQLite integrity validation")
+            if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise ValueError("Export database contains invalid foreign keys")
+            tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            if not {"alembic_version", "campaigns", "assets"} <= tables:
+                raise ValueError("Export database is missing Myroll tables")
+            if not connection.execute("SELECT version_num FROM alembic_version").fetchone():
+                raise ValueError("Export database is missing its schema version")
+    except (tarfile.TarError, EOFError, UnicodeError, ValueError, sqlite3.Error) as exc:
+        raise StorageExportError(400, "invalid_export_archive", f"Export validation failed: {exc}") from exc
+
+
 def restore_export_archive(archive_path: Path, target_data_dir: Path, *, force: bool = False) -> Path:
     source = archive_path.expanduser().resolve()
     target = target_data_dir.expanduser().resolve()
     if not source.exists() or not source.is_file():
         raise StorageExportError(404, "export_not_found", "Export archive not found")
-    if target.exists() and any(target.iterdir()):
-        if not force:
-            raise StorageExportError(409, "target_not_empty", "Target data directory is not empty")
-        shutil.rmtree(target)
-    target.mkdir(parents=True, exist_ok=True)
-    asset_root = target / "assets"
-    asset_root.mkdir(parents=True, exist_ok=True)
-
-    with tarfile.open(source, "r:gz") as archive:
-        members = archive.getmembers()
-        for member in members:
-            _validate_archive_member(member)
-        try:
-            archive.getmember(DB_ARCHIVE_PATH)
-        except KeyError:
-            raise StorageExportError(400, "invalid_export_archive", "Export archive is missing the database")
-        for member in members:
-            if member.isdir():
-                continue
-            extracted = archive.extractfile(member)
-            if extracted is None:
-                raise StorageExportError(400, "invalid_export_archive", "Export archive contains unreadable files")
-            if member.name == DB_ARCHIVE_PATH:
-                destination = target / "myroll.dev.sqlite3"
-            elif member.name == EXPORT_MANIFEST:
-                destination = target / "restored-export-manifest.json"
-            else:
-                destination = target / member.name
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(prefix=".restore-", dir=destination.parent, delete=False) as temp:
-                temp_path = Path(temp.name)
-                shutil.copyfileobj(extracted, temp)
-            os.replace(temp_path, destination)
+    if target.exists() and not target.is_dir():
+        raise StorageExportError(409, "invalid_restore_target", "Target data path is not a directory")
+    if target.exists() and any(target.iterdir()) and not force:
+        raise StorageExportError(409, "target_not_empty", "Target data directory is not empty")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=f".{target.name}.restore-", dir=target.parent) as tmp_raw:
+            stage = Path(tmp_raw) / "data"
+            stage.mkdir()
+            _extract_validated_export(source, stage)
+            backup: Path | None = None
+            if target.exists():
+                if any(target.iterdir()) and not force:
+                    raise StorageExportError(409, "target_not_empty", "Target data directory is not empty")
+                backup = Path(tempfile.mkdtemp(prefix=f".{target.name}.before-restore-", dir=target.parent))
+                backup.rmdir()
+                os.replace(target, backup)
+            try:
+                os.replace(stage, target)
+            except OSError as exc:
+                if backup is not None:
+                    try:
+                        os.replace(backup, target)
+                    except OSError as rollback_error:
+                        raise StorageExportError(
+                            500, "restore_rollback_failed", f"Restore failed; original data is preserved at {backup}"
+                        ) from rollback_error
+                raise StorageExportError(500, "restore_failed", "Restore replacement failed; original target was preserved") from exc
+            if backup is not None:
+                # A cleanup failure must never undo a successful restore or remove the new data.
+                shutil.rmtree(backup, ignore_errors=True)
+    except OSError as exc:
+        raise StorageExportError(500, "restore_failed", "Restore could not read or write its files; original target was preserved") from exc
     return target

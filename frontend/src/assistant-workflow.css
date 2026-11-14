@@ -1,0 +1,67 @@
+/* Task-focused assistant controls share the same state as the advanced tools. */
+.assistant-task-actions,
+.assistant-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.assistant-guided-task,
+.assistant-context-review,
+.assistant-progress,
+.assistant-saved-results article {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.9rem;
+  border: 1px solid var(--border, #303643);
+  border-radius: 0.65rem;
+  min-width: 0;
+}
+.assistant-guided-task h3,
+.assistant-saved-results h3 { margin: 0; }
+.assistant-context-review textarea { min-height: 15rem; width: 100%; box-sizing: border-box; }
+.assistant-history > summary,
+.assistant-saved-results summary { cursor: pointer; padding-block: 0.65rem; }
+.assistant-history .inline-form { margin-block: 0.65rem; }
+.assistant-next-step { padding: 0.8rem; border-left: 3px solid var(--accent, #859ce7); line-height: 1.5; }
+.assistant-saved-results { display: grid; gap: 0.65rem; }
+.adventure-simple .adventure-grid { grid-template-columns: minmax(10rem, 0.7fr) minmax(13rem, 1fr) minmax(0, 1.8fr); }
+.adventure-simple .adventure-source-editor { gap: 0.65rem; }
+.adventure-simple .adventure-source-editor .token-actions { flex-wrap: wrap; }
+.adventure-simple .adventure-preview { min-width: 0; }
+@media (max-width: 1100px) {
+  .adventure-simple .adventure-grid { grid-template-columns: minmax(10rem, 0.65fr) minmax(0, 1.35fr); }
+  .adventure-simple .adventure-preview { grid-column: 1 / -1; }
+}
+@media (max-width: 650px) {
+  .adventure-simple .adventure-grid { grid-template-columns: minmax(0, 1fr); }
+  .adventure-simple .adventure-preview { grid-column: auto; }
+}
+.actors-simple .notes-columns { grid-template-columns: minmax(0, 1fr); }
+.assistant-actor-metadata > summary,
+.assistant-party-setup > summary,
+.assistant-combat-links > summary { cursor: pointer; padding-block: 0.6rem; }
+.assistant-actor-metadata .token-grid,
+.assistant-combat-links .token-grid { margin-block: 0.65rem; }
+.assistant-combat-live { display: grid; gap: 0.7rem; min-width: 0; }
+.assistant-combat-live h3 { margin: 0; }
+.assistant-combat-live .combat-order-row > button:first-child { text-align: left; }
+.combat-simple .party-section { padding: 0.85rem; }
+.combat-simple .token-actions { flex-wrap: wrap; }
+.ai-settings { display: grid; gap: 0.85rem; }
+.ai-choice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.7rem; }
+.ai-choice { display: grid; align-content: start; gap: 0.5rem; padding: 0.8rem; border: 1px solid #394452; border-radius: 0.6rem; cursor: pointer; }
+.ai-choice.selected { border-color: #93b9e8; background: rgba(113, 160, 218, 0.08); }
+.ai-choice input[type="radio"] { width: auto; margin-right: 0.35rem; }
+.ai-choice small { line-height: 1.5; }
+.ai-selection-form { display: grid; gap: 0.8rem; margin-top: 0.85rem; }
+.ai-selection-form label { display: grid; gap: 0.35rem; }
+.ai-settings code { user-select: all; font-size: 1.15rem; letter-spacing: 0.12em; }
+.assistant-saved-recaps > summary { cursor: pointer; padding-block: 0.65rem; }
+.assistant-curation-copy { display: grid; gap: 0.35rem; min-width: 0; }
+.ai-model-parameters > summary { cursor: pointer; padding-block: 0.6rem; }
+.ai-parameter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.8rem; margin-block: 0.8rem; }
+.ai-model-parameters dl { display: grid; gap: 0.5rem; }
+.ai-model-parameters dl > div { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+.ai-model-parameters dd { margin: 0; overflow-wrap: anywhere; }
+.ai-manual-parameters { display: grid; gap: 0.6rem; }

@@ -232,7 +232,7 @@ def test_health_reports_db_ok_and_z_timestamp(seeded_settings):
     body = response.json()
     assert body["status"] == "ok"
     assert body["db"] == "ok"
-    assert body["schema_version"] == "20260506_0031"
+    assert body["schema_version"] == "20261114_0034"
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
     assert body["time"].endswith("Z")
@@ -269,7 +269,7 @@ def test_meta_reports_seed_and_schema(seeded_settings):
     body = response.json()
     assert body["app"] == "myroll"
     assert body["version"] == "dev"
-    assert body["schema_version"] == "20260506_0031"
+    assert body["schema_version"] == "20261114_0034"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["db_path"].endswith("myroll.test.sqlite3")
     assert not body["db_path"].startswith("/")
@@ -297,7 +297,7 @@ def test_storage_status_reports_shortened_paths_and_artifacts(seeded_settings):
     assert body["latest_backup"]["created_at"].endswith("Z")
     assert body["latest_export"]["archive_name"].endswith(".export.tar.gz")
     assert body["latest_export"]["download_url"].startswith("/api/storage/exports/")
-    assert body["schema_version"] == "20260506_0031"
+    assert body["schema_version"] == "20261114_0034"
     assert body["seed_version"] == DEMO_SEED_VERSION
     assert body["private_demo_name_map_active"] is False
 
@@ -751,6 +751,23 @@ def test_bundled_catalog_endpoints_list_fixture_pack(seeded_settings, tmp_path):
     assert maps.json()[0]["grid"]["px_per_cell"] == 16
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "bundled_pack_not_found"
+
+    # Gallery preview reads a validated manifest item without importing it or publishing.
+    display_before = client.get("/api/player-display").json()
+    preview_url = f"/api/bundled-asset-packs/{fixture['pack_id']}/maps/{fixture['asset_id']}/preview"
+    preview = client.get(preview_url)
+    assert preview.status_code == 200
+    assert preview.headers["content-type"] == "image/webp"
+    assert preview.content == fixture["image_path"].read_bytes()
+    assert client.get(f"/api/bundled-asset-packs/{fixture['pack_id']}/maps/missing/preview").status_code == 404
+    assert client.get("/api/player-display").json() == display_before
+
+    # Cached manifest paths must still be contained if the local file was replaced.
+    outside = tmp_path / "private.webp"
+    outside.write_bytes(b"private data")
+    fixture["image_path"].unlink()
+    fixture["image_path"].symlink_to(outside)
+    assert client.get(preview_url).status_code == 404
 
 
 def test_add_bundled_map_to_campaign_is_idempotent_and_player_blob_gated(seeded_settings, tmp_path):

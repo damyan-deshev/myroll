@@ -1597,6 +1597,8 @@ def test_prep_draft_blocks_use_exact_packet_and_preserve_failure_state(migrated_
     mode = {"kind": "valid"}
 
     def fake_send_chat(profile, payload, *, timeout=60.0):  # noqa: ANN001, ARG001
+        assert "temperature" not in payload
+        assert "maxBlocks" not in payload
         content = "\n".join(str(message["content"]) for message in payload["messages"])
         assert packet_item_id in content
         assert "Hidden Clock" not in content
@@ -1643,6 +1645,11 @@ def test_prep_draft_blocks_use_exact_packet_and_preserve_failure_state(migrated_
     )
     assert generated.status_code == 200, generated.json()
     body = generated.json()
+    assert body["latest_generation"]["generation_params"] == {}
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        metadata = json.loads(connection.execute("SELECT request_metadata_json FROM llm_runs WHERE id=?", (body["latest_generation"]["llm_run_id"],)).fetchone()[0])
+    assert metadata["generation"]["configured"] == metadata["generation"]["effective"] == {}
+    assert metadata["outputPolicy"] == {"maxBlocks": 10}
     assert body["latest_generation_status"] == "succeeded", body.get("latest_safe_error_code")
     assert body["draft_exists"] is True
     draft_id = body["latest_usable_draft_id"]
@@ -2222,6 +2229,11 @@ def test_session_prep_draft_uses_exact_merged_packet_and_preserves_authority(mig
     assert generated_session.status_code == 200, generated_session.json()
     session_body = generated_session.json()
     assert session_body["latest_generation_status"] == "succeeded"
+    assert session_body["latest_generation"]["generation_params"] == {}
+    with sqlite3.connect(migrated_settings.db_path) as connection:
+        metadata = json.loads(connection.execute("SELECT request_metadata_json FROM llm_runs WHERE id=?", (session_body["latest_generation"]["llm_run_id"],)).fetchone()[0])
+    assert metadata["generation"]["configured"] == metadata["generation"]["effective"] == {}
+    assert metadata["outputPolicy"] == {"maxBlocks": 12}
     assert session_body["latest_generation"]["merged_packet_hash"] == merged_body["packet_hash"]
     assert session_body["latest_generation"]["provider_view_policy_version"] == "session_prep_provider_view_policy_v1"
     assert session_body["latest_generation"]["provider_payload_hash"]
@@ -2885,12 +2897,18 @@ def test_gm_private_markdown_sanitizer_preserves_structure_and_safe_links():
 def test_chat_request_uses_generation_params_temperature():
     from backend.app.api.routes_llm import _chat_request
 
-    profile = type("Profile", (), {"model_id": "fixture-model"})()
+    profile = LlmProviderProfile(
+        model_id="fixture-model", transport="chat_completions", base_url="http://local.test/v1",
+        generation_params_json="{}", capabilities_json=json.dumps({"generation": {
+            "model_id": "fixture-model", "transport": "chat_completions",
+            "parameters": {"temperature": {"type": "number", "minimum": 0, "maximum": 2}},
+        }}),
+    )
     payload = _chat_request(
         profile,
         [{"role": "user", "content": "Return JSON."}],
         response_format=True,
-        generation_params={"temperature": 0.7, "maxBlocks": 12},
+        generation_params={"temperature": 0.7},
     )
 
     assert payload["temperature"] == 0.7

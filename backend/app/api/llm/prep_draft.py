@@ -816,8 +816,6 @@ def generate_prep_draft_blocks(
             raise api_error(409, "prep_draft_generation_already_running", "Prep draft generation is already running for this packet and provider")
         provider_view, packet_items, provider_payload_hash = _provider_view_from_packet(packet)
         prompt = _prep_draft_prompt(provider_view)
-        generation_params = dict(PREP_DRAFT_GENERATION_PARAMS)
-        rendered_prompt_hash = _rendered_prep_draft_prompt_hash(provider_payload_hash=provider_payload_hash, generation_params=generation_params, prompt_text=prompt)
         request_payload = _chat_request(
             profile,
             [
@@ -825,8 +823,9 @@ def generate_prep_draft_blocks(
                 {"role": "user", "content": prompt},
             ],
             response_format=profile.conformance_level == "level_2_json_validated",
-            generation_params=generation_params,
         )
+        generation_params = generation_audit(profile, request_payload)["effective"]
+        rendered_prompt_hash = _rendered_prep_draft_prompt_hash(provider_payload_hash=provider_payload_hash, generation_params=generation_params, prompt_text=prompt)
         started = time.perf_counter()
         llm_run = _create_run(
             db,
@@ -834,6 +833,7 @@ def generate_prep_draft_blocks(
             session_id=None,
             task_kind=ADVENTURE_PREP_DRAFT_TASK,
             provider_profile_id=profile.id,
+            provider_profile=profile,
             context_package_id=None,
             request_metadata={
                 "providerLabel": profile.label,
@@ -847,6 +847,7 @@ def generate_prep_draft_blocks(
                 "providerViewSchemaVersion": PREP_DRAFT_PROVIDER_VIEW_SCHEMA_VERSION,
                 "providerPayloadHash": provider_payload_hash,
                 "renderedPromptHash": rendered_prompt_hash,
+                "outputPolicy": dict(PREP_DRAFT_OUTPUT_POLICY),
             },
             request_payload=request_payload,
             prompt_tokens_estimate=_rough_token_estimate(prompt),

@@ -7,7 +7,7 @@ import math
 import re
 from datetime import timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
@@ -126,6 +126,7 @@ from backend.app.storage_export import (
 )
 from backend.app.scribe_corpus import rebuild_campaign_corpus
 from backend.app.time import to_utc_z, utc_now, utc_now_z
+from backend.app.session_ai import bind_session_provider
 from backend.app.workspace_defaults import DEFAULT_WIDGET_IDS, DEFAULT_WORKSPACE_WIDGETS
 
 
@@ -267,8 +268,19 @@ class SessionOut(BaseModel):
     title: str
     starts_at: str | None
     ended_at: str | None
+    last_scene_id: str | None
+    prep_notes: str
+    recap: str
+    open_questions: str
+    resume_from: str
+    ai_provider: dict[str, object] | None = Field(default=None, validation_alias="ai_provider_json")
     created_at: str
     updated_at: str
+
+    @field_validator("ai_provider", mode="before")
+    @classmethod
+    def parse_ai_provider(cls, value: object) -> object:
+        return json.loads(value) if isinstance(value, str) else value
 
 
 class SessionCreate(BaseModel):
@@ -278,6 +290,40 @@ class SessionCreate(BaseModel):
     @classmethod
     def trim_title(cls, value: object) -> object:
         return _trim_required(value)
+
+
+class SessionJournalFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recap: str = ""
+    open_questions: str = ""
+    resume_from: str = ""
+
+
+class SessionFinishIn(SessionJournalFields):
+    scene_id: UUID | None = None
+
+
+class SessionPatch(SessionJournalFields):
+    title: str = Field(default="", min_length=1, max_length=160)
+    prep_notes: str = ""
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def trim_title(cls, value: object) -> object:
+        return _trim_required(value)
+
+
+class SessionStartIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scene_id: UUID | None = None
+
+
+class SessionAiProviderIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider_profile_id: UUID
+    expected_profile_updated_at: str | None = None
 
 
 class SceneOut(BaseModel):
@@ -401,6 +447,10 @@ class AssetOut(BaseModel):
     tags: list[str]
     created_at: str
     updated_at: str
+
+
+class AssetVisibilityPatch(BaseModel):
+    visibility: Literal["private", "public_displayable"]
 
 
 class ShowImageIn(BaseModel):
@@ -5391,21 +5441,22 @@ def _advance_combat_turn(encounter: CombatEncounter, direction: int, combatants:
         encounter.active_combatant_id = None
         encounter.updated_at = utc_now_z()
         return
-    current_index = next((index for index, combatant in enumerate(eligible) if combatant.id == encounter.active_combatant_id), None)
+    # Keep the cursor in the complete order so defeating the current combatant
+    # does not restart the round at the first eligible combatant.
+    current_index = next((index for index, combatant in enumerate(combatants) if combatant.id == encounter.active_combatant_id), None)
     if current_index is None:
         target = eligible[0] if direction >= 0 else eligible[-1]
-    elif direction >= 0:
-        if current_index + 1 >= len(eligible):
-            target = eligible[0]
-            encounter.round += 1
-        else:
-            target = eligible[current_index + 1]
     else:
-        if current_index - 1 < 0:
-            target = eligible[-1]
-            encounter.round = max(1, encounter.round - 1)
-        else:
-            target = eligible[current_index - 1]
+        step = 1 if direction >= 0 else -1
+        for offset in range(1, len(combatants) + 1):
+            candidate_index = current_index + step * offset
+            target = combatants[candidate_index % len(combatants)]
+            if not target.is_defeated:
+                if candidate_index >= len(combatants):
+                    encounter.round += 1
+                elif candidate_index < 0:
+                    encounter.round = max(1, encounter.round - 1)
+                break
     encounter.active_combatant_id = target.id
     encounter.updated_at = utc_now_z()
 
@@ -6498,6 +6549,18 @@ def get_asset_blob(asset_id: UUID, request: Request, db: DbSession) -> FileRespo
     return FileResponse(path, media_type=asset.mime_type)
 
 
+@router.patch("/api/assets/{asset_id}/visibility", response_model=AssetOut)
+def patch_asset_visibility(asset_id: UUID, payload: AssetVisibilityPatch, db: DbSession) -> AssetOut:
+    # Permission to use an image on the display is separate from publishing it.
+    with db.begin():
+        asset = _require_asset(db, asset_id)
+        asset.visibility = payload.visibility
+        asset.updated_at = utc_now_z()
+        db.flush()
+        result = _asset_out(asset)
+    return result
+
+
 @router.post(
     "/api/campaigns/{campaign_id}/assets/upload",
     response_model=AssetOut,
@@ -6613,6 +6676,20 @@ def list_bundled_asset_pack_maps(pack_id: str, request: Request) -> list[Bundled
     except BundledAssetPackError as error:
         raise api_error(500, error.code, error.message) from error
     raise api_error(404, "bundled_pack_not_found", "Bundled asset pack not found")
+
+
+@router.get("/api/bundled-asset-packs/{pack_id}/maps/{asset_id}/preview")
+def bundled_map_preview(pack_id: str, asset_id: str, request: Request) -> FileResponse:
+    try:
+        pack, bundled_map = find_bundled_map(request.app.state.settings, pack_id, asset_id)
+    except BundledAssetPackError as error:
+        code = 404 if error.code in {"bundled_pack_not_found", "bundled_asset_not_found"} else 500
+        raise api_error(code, error.code, error.message) from error
+    # Resolve again because the manifest cache can outlive a local file/symlink change.
+    image_path = bundled_map.path.resolve()
+    if not image_path.is_relative_to(pack.root.resolve()) or not image_path.is_file():
+        raise api_error(404, "bundled_asset_not_found", "Bundled asset not found")
+    return FileResponse(image_path)
 
 
 @router.post(
@@ -7038,7 +7115,7 @@ def patch_combatant(combatant_id: UUID, payload: CombatantPatch, db: DbSession) 
         combatant = _require_combatant(db, combatant_id)
         encounter = _require_combat_encounter(db, combatant.encounter_id)
         _apply_combatant_patch_data(db, combatant, payload.model_dump(exclude_unset=True))
-        if encounter.active_combatant_id == combatant.id and combatant.is_defeated:
+        if combatant.is_defeated and not any(not row.is_defeated for row in _combatants_for_encounter(db, encounter.id)):
             encounter.active_combatant_id = None
         encounter.updated_at = utc_now_z()
     return _combat_encounter_out(db, encounter)
@@ -7052,7 +7129,10 @@ def delete_combatant(combatant_id: UUID, db: DbSession) -> CombatantDeleteOut:
         deleted_id = combatant.id
         encounter = _require_combat_encounter(db, combatant.encounter_id)
         if encounter.active_combatant_id == combatant.id:
-            encounter.active_combatant_id = None
+            # Deletion removes the cursor itself, so select and expose the next
+            # turn immediately, before removing it from the ordering.
+            combatant.is_defeated = True
+            _advance_combat_turn(encounter, 1, _combatants_for_encounter(db, encounter.id))
         encounter.updated_at = utc_now_z()
         db.delete(combatant)
         db.flush()
@@ -8207,7 +8287,10 @@ def get_scene_map_fog(scene_map_id: UUID, db: DbSession) -> FogMaskOut | None:
 def enable_scene_map_fog(scene_map_id: UUID, request: Request, db: DbSession) -> FogMaskOut:
     with db.begin():
         scene_map = _require_scene_map(db, scene_map_id)
+        display = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
+        before_payload = _parse_json_object(display.payload_json) if display else {}
         fog = _ensure_fog_mask(db, request.app.state.settings, scene_map)
+        _republish_scene_map_if_public_payload_changed(db, request.app.state.settings, scene_map, before_payload)
     return _fog_out(fog)
 
 
@@ -8381,6 +8464,88 @@ def create_session(campaign_id: UUID, payload: SessionCreate, db: DbSession) -> 
     with db.begin():
         _require_campaign(db, campaign_id)
         db.add(session)
+    return session
+
+
+@router.patch("/api/sessions/{session_id}", response_model=SessionOut)
+def patch_session(session_id: UUID, payload: SessionPatch, db: DbSession) -> CampaignSession:
+    with db.begin():
+        session = _require_session(db, session_id)
+        for field, value in payload.model_dump(exclude_unset=True).items():
+            setattr(session, field, value)
+        session.updated_at = utc_now_z()
+    return session
+
+
+@router.post("/api/sessions/{session_id}/ai-provider", response_model=SessionOut)
+def choose_session_ai_provider(session_id: UUID, payload: SessionAiProviderIn, db: DbSession) -> CampaignSession:
+    with db.begin():
+        session = _require_session(db, session_id)
+        profile = bind_session_provider(db, session, payload.provider_profile_id, expected_profile_updated_at=payload.expected_profile_updated_at)
+        if profile.conformance_level not in {"level_1_json_best_effort", "level_2_json_validated", "level_3_tool_capable"}:
+            raise api_error(412, "provider_conformance_too_low", "Test the AI provider successfully before choosing it for this session")
+    return session
+
+
+@router.post("/api/sessions/{session_id}/start", response_model=SessionOut)
+def start_session(session_id: UUID, payload: SessionStartIn, db: DbSession) -> CampaignSession:
+    with db.begin():
+        session = _require_session(db, session_id)
+        runtime = _runtime_row(db)
+        scene_id = runtime.active_scene_id if runtime.active_session_id == session.id else session.last_scene_id
+        if "scene_id" in payload.model_fields_set:
+            scene_id = str(payload.scene_id) if payload.scene_id is not None else None
+            if scene_id is not None:
+                scene = _require_scene(db, scene_id)
+                if scene.campaign_id != session.campaign_id or scene.session_id not in (None, session.id):
+                    raise api_error(400, "scene_session_mismatch", "Scene does not belong to this session or campaign")
+        elif scene_id is not None:
+            scene = db.get(Scene, scene_id)
+            if scene is None or scene.campaign_id != session.campaign_id or scene.session_id not in (None, session.id):
+                scene_id = None
+        now = utc_now_z()
+        if runtime.active_session_id is not None and runtime.active_session_id != session.id and runtime.active_scene_id is not None:
+            previous_session = db.get(CampaignSession, runtime.active_session_id)
+            previous_scene = db.get(Scene, runtime.active_scene_id)
+            if previous_session is not None and previous_scene is not None and previous_scene.campaign_id == previous_session.campaign_id and previous_scene.session_id in (None, previous_session.id):
+                previous_session.last_scene_id = previous_scene.id
+                previous_session.updated_at = now
+        runtime.active_campaign_id = session.campaign_id
+        runtime.active_session_id = session.id
+        runtime.active_scene_id = scene_id
+        session.last_scene_id = scene_id
+        runtime.updated_at = now
+        # Continue preserves the first start time; only this explicit action reopens a session.
+        session.starts_at = session.starts_at or now
+        session.ended_at = None
+        session.updated_at = now
+        # Working context is private. Starting must never publish or restore player material.
+    return session
+
+
+@router.post("/api/sessions/{session_id}/finish", response_model=SessionOut)
+def finish_session(session_id: UUID, payload: SessionFinishIn, db: DbSession) -> CampaignSession:
+    with db.begin():
+        session = _require_session(db, session_id)
+        if "scene_id" in payload.model_fields_set:
+            scene = _require_scene(db, payload.scene_id) if payload.scene_id else None
+            if scene is not None and (scene.campaign_id != session.campaign_id or scene.session_id not in (None, session.id)):
+                raise api_error(400, "scene_session_mismatch", "Scene does not belong to this session or campaign")
+            session.last_scene_id = scene.id if scene is not None else None
+        for field, value in payload.model_dump(exclude_unset=True, exclude={"scene_id"}).items():
+            setattr(session, field, value)
+        now = utc_now_z()
+        session.ended_at = session.ended_at or now
+        session.updated_at = now
+        runtime = _runtime_row(db)
+        if runtime.active_session_id == session.id:
+            scene = db.get(Scene, runtime.active_scene_id) if runtime.active_scene_id else None
+            if "scene_id" not in payload.model_fields_set and scene is not None and scene.campaign_id == session.campaign_id and scene.session_id in (None, session.id):
+                session.last_scene_id = scene.id
+            runtime.active_session_id = None
+            runtime.active_scene_id = None
+            runtime.updated_at = now
+        # The player display is an independent, explicitly published snapshot.
     return session
 
 

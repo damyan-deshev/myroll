@@ -39,6 +39,8 @@ import type {
 } from "./types";
 
 beforeEach(() => {
+  window.localStorage.setItem("myroll.gm.advanced-interface.v1", "true");
+  sessionStorage.clear();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     clearRect: vi.fn(),
     drawImage: vi.fn(),
@@ -54,6 +56,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -875,7 +879,7 @@ describe("GM shell widgets", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    renderWithClient(<PlayerDisplayWidget />);
+    renderWithClient(<PlayerDisplayWidget advancedInterface={true} />);
 
     expect(await screen.findByText("scene_title")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Intermission" }));
@@ -917,6 +921,7 @@ describe("GM shell widgets", () => {
 
     renderWithClient(
       <AssetLibraryWidget
+        advancedInterface={true}
         campaigns={[]}
         sessions={[]}
         scenes={[]}
@@ -999,6 +1004,7 @@ describe("GM shell widgets", () => {
 
     renderWithClient(
       <NotesWidget
+        advancedInterface={true}
         campaigns={[]}
         sessions={[{ id: "s1", campaign_id: "c1", title: "Session", starts_at: null, ended_at: null, created_at: note.created_at, updated_at: note.updated_at }]}
         scenes={[{ id: "sc1", campaign_id: "c1", session_id: "s1", title: "Scene", summary: null, created_at: note.created_at, updated_at: note.updated_at }]}
@@ -1098,6 +1104,7 @@ describe("GM shell widgets", () => {
 
     renderWithClient(
       <AdventureWidget
+        advancedInterface={true}
         campaigns={[]}
         sessions={[]}
         scenes={[]}
@@ -1317,6 +1324,7 @@ describe("GM shell widgets", () => {
 
     renderWithClient(
       <AdventureWidget
+        advancedInterface={true}
         campaigns={[]}
         sessions={[]}
         scenes={[]}
@@ -1409,6 +1417,7 @@ describe("GM shell widgets", () => {
 
     renderWithClient(
       <PartyTrackerWidget
+        advancedInterface={true}
         campaigns={[]}
         sessions={[]}
         scenes={[]}
@@ -1546,6 +1555,7 @@ describe("GM shell widgets", () => {
 
     renderWithClient(
       <CombatTrackerWidget
+        advancedInterface={true}
         campaigns={[]}
         sessions={[{ id: "s1", campaign_id: "c1", title: "Session", starts_at: null, ended_at: null, created_at: note.created_at, updated_at: note.updated_at }]}
         scenes={[{ id: "sc1", campaign_id: "c1", session_id: "s1", title: "Scene", summary: null, created_at: note.created_at, updated_at: note.updated_at }]}
@@ -1695,6 +1705,7 @@ describe("GM shell widgets", () => {
 
     renderWithClient(
       <MapDisplayWidget
+        advancedInterface={true}
         campaigns={[]}
         sessions={[]}
         scenes={[
@@ -1750,7 +1761,7 @@ describe("GM shell widgets", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create center/ }));
     fireEvent.change(screen.getByLabelText("Token rotation"), { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: "Save token" }));
-    fireEvent.click(screen.getByRole("button", { name: /Send map/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Покажи на играчите" }));
 
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(

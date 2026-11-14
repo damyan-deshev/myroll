@@ -23,7 +23,7 @@ def build_player_safe_recap(campaign_id: UUID, payload: BuildPlayerSafeRecapIn, 
         _require_campaign(db, campaign_id)
         session = _require_session(db, payload.session_id)
         _validate_session_campaign(session, str(campaign_id))
-        profile = _require_provider(db, payload.provider_profile_id)
+        profile = _session_provider(db, payload.provider_profile_id, campaign_id=campaign_id, session_id=session.id)
         if profile.conformance_level not in STRUCTURED_CONFORMANCE:
             raise api_error(412, "provider_conformance_too_low", "Provider must pass structured JSON testing before player-safe recap")
         package = _require_context_package(db, payload.context_package_id)
@@ -46,6 +46,7 @@ def build_player_safe_recap(campaign_id: UUID, payload: BuildPlayerSafeRecapIn, 
             session_id=session.id,
             task_kind="session.player_safe_recap",
             provider_profile_id=profile.id,
+            provider_profile=profile,
             context_package_id=package.id,
             request_metadata={"providerLabel": profile.label, "modelId": profile.model_id, "visibilityMode": "public_safe"},
             request_payload=request_payload,
@@ -100,6 +101,7 @@ def build_player_safe_recap(campaign_id: UUID, payload: BuildPlayerSafeRecapIn, 
                     session_id=session.id,
                     task_kind="session.player_safe_recap.repair",
                     provider_profile_id=profile.id,
+                    provider_profile=profile,
                     context_package_id=package.id,
                     parent_run_id=parent.id,
                     request_metadata={"providerLabel": profile.label, "modelId": profile.model_id, "repairFor": parent.id},

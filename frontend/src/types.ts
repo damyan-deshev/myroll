@@ -37,6 +37,12 @@ export type Session = {
   title: string;
   starts_at: string | null;
   ended_at: string | null;
+  last_scene_id?: string | null;
+  prep_notes?: string;
+  recap?: string;
+  open_questions?: string;
+  resume_from?: string;
+  ai_provider?: SessionAiProvider | null;
   created_at: string;
   updated_at: string;
 };
@@ -1393,10 +1399,21 @@ export type TranscriptEventsResponse = {
   updated_at: string;
 };
 
+export type LlmTransport = "chat_completions" | "openai_responses" | "codex";
+export type LlmParameterDefinition = { type: "string" | "number" | "integer" | "boolean" | "array"; enum?: unknown[]; minimum?: number; maximum?: number; default?: unknown };
+export type LlmParameterCapabilities = {
+  model_id: string; transport: LlmTransport; status: "verified" | "unverified" | "partial";
+  source: { kind: "provider_live" | "docs_snapshot" | "manual_unverified" | "unavailable"; url: string | null; checked_at: string; message: string };
+  parameters: Record<string, LlmParameterDefinition>; defaults: Record<string, unknown>; warnings: string[];
+};
+
 export type LlmProviderProfile = {
   id: string;
   label: string;
   vendor: "openai" | "ollama" | "lmstudio" | "kobold" | "openrouter" | "custom";
+  transport?: LlmTransport;
+  generation_params?: Record<string, unknown>;
+  parameter_capabilities?: Record<string, LlmParameterDefinition>;
   base_url: string;
   model_id: string;
   key_source: { type: "none" | "env"; ref: string | null };
@@ -1407,6 +1424,30 @@ export type LlmProviderProfile = {
   created_at: string;
   updated_at: string;
 };
+
+export type SessionAiProvider = Pick<LlmProviderProfile, "label" | "vendor" | "base_url" | "model_id" | "key_source" | "conformance_level" | "capabilities" | "generation_params" | "parameter_capabilities"> & {
+  provider_profile_id: string;
+  transport: LlmTransport;
+  bound_at: string;
+};
+
+export type LlmProviderChoice = {
+  id: "openai_api" | "codex" | "openai_compatible";
+  label: string;
+  transport: LlmTransport;
+  vendor: LlmProviderProfile["vendor"];
+  base_url: string;
+  key_source: { type: "none" | "env"; ref?: string | null };
+  available: boolean;
+  status: string;
+  message: string;
+  default_model_id: string;
+  models: string[];
+};
+
+export type LlmProviderOptions = { default_model_id: string; choices: LlmProviderChoice[] };
+export type CodexDeviceAuth = { attempt_id: string; user_code: string; verification_uri: string; interval: number; expires_at: number };
+export type CodexDeviceAuthPoll = { status: "pending" | "connected" | "expired"; interval: number; message: string };
 
 export type LlmProviderProfilesResponse = {
   profiles: LlmProviderProfile[];

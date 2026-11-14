@@ -13,10 +13,10 @@ def build_branch_directions(campaign_id: UUID, payload: BuildBranchIn, db: DbSes
     active_child_run_id: str | None = None
     with db.begin():
         _require_campaign(db, campaign_id)
-        profile = _require_provider(db, payload.provider_profile_id)
+        package = _require_context_package(db, payload.context_package_id)
+        profile = _session_provider(db, payload.provider_profile_id, campaign_id=campaign_id, session_id=package.session_id, scene_id=package.scene_id)
         if profile.conformance_level not in STRUCTURED_CONFORMANCE:
             raise api_error(412, "provider_conformance_too_low", "Provider must pass structured JSON testing before branch directions")
-        package = _require_context_package(db, payload.context_package_id)
         if package.campaign_id != str(campaign_id):
             raise api_error(400, "context_campaign_mismatch", "Context package does not match campaign")
         if package.task_kind != "scene.branch_directions":
@@ -36,6 +36,7 @@ def build_branch_directions(campaign_id: UUID, payload: BuildBranchIn, db: DbSes
             session_id=package.session_id,
             task_kind="scene.branch_directions",
             provider_profile_id=profile.id,
+            provider_profile=profile,
             context_package_id=package.id,
             request_metadata={"providerLabel": profile.label, "modelId": profile.model_id, "scopeKind": package.scope_kind},
             request_payload=request_payload,
@@ -95,6 +96,7 @@ def build_branch_directions(campaign_id: UUID, payload: BuildBranchIn, db: DbSes
                     session_id=package.session_id,
                     task_kind="scene.branch_directions.repair",
                     provider_profile_id=profile.id,
+                    provider_profile=profile,
                     context_package_id=package.id,
                     parent_run_id=parent.id,
                     request_metadata={"providerLabel": profile.label, "modelId": profile.model_id, "repairFor": parent.id},

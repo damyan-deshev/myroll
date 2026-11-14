@@ -1050,7 +1050,7 @@ def generate_session_prep_draft_blocks(
     response.headers["Cache-Control"] = "no-store"
     with db.begin():
         packet = _require_merged_packet_for_session_prep(db, campaign_id, packet_id)
-        profile = _require_provider(db, payload.provider_profile_id)
+        profile = _session_provider(db, payload.provider_profile_id, campaign_id=campaign_id, session_id=packet.session_id, scene_id=packet.scene_id)
         provider_profile_hash = _provider_profile_hash(profile)
         provider_locality = _provider_locality(profile)
         if db.scalar(
@@ -1076,8 +1076,6 @@ def generate_session_prep_draft_blocks(
             actor=actor,
             confirmed=payload.confirm_provider_send,
         )
-        generation_params = dict(SESSION_PREP_DRAFT_GENERATION_PARAMS)
-        rendered_prompt_hash = _rendered_session_prep_prompt_hash(provider_payload_hash=provider_payload_hash, generation_params=generation_params, prompt_text=prompt)
         request_payload = _chat_request(
             profile,
             [
@@ -1085,8 +1083,9 @@ def generate_session_prep_draft_blocks(
                 {"role": "user", "content": prompt},
             ],
             response_format=profile.conformance_level == "level_2_json_validated",
-            generation_params=generation_params,
         )
+        generation_params = generation_audit(profile, request_payload)["effective"]
+        rendered_prompt_hash = _rendered_session_prep_prompt_hash(provider_payload_hash=provider_payload_hash, generation_params=generation_params, prompt_text=prompt)
         started = time.perf_counter()
         llm_run = _create_run(
             db,
@@ -1094,6 +1093,7 @@ def generate_session_prep_draft_blocks(
             session_id=packet.session_id,
             task_kind=SESSION_PREP_DRAFT_TASK,
             provider_profile_id=profile.id,
+            provider_profile=profile,
             context_package_id=None,
             request_metadata={
                 "providerLabel": profile.label,
@@ -1108,6 +1108,7 @@ def generate_session_prep_draft_blocks(
                 "providerViewPolicyVersion": SESSION_PREP_PROVIDER_VIEW_POLICY_VERSION,
                 "providerPayloadHash": provider_payload_hash,
                 "renderedPromptHash": rendered_prompt_hash,
+                "outputPolicy": dict(SESSION_PREP_DRAFT_OUTPUT_POLICY),
             },
             request_payload=request_payload,
             prompt_tokens_estimate=_rough_token_estimate(prompt),

@@ -1,8 +1,18 @@
 # Myroll Documentation
 
-Date: 2026-05-04
+Updated: 2026-11-14
 
 Start here:
+
+- [Наръчник за кампанията](CAMPAIGN-FIELD-GUIDE.md) — **Подготовка · Игра · Материали**, ръчно приключване, публичен preview, незадължителна AI помощ и архиви. Включва и запазените инструкции за подробните Advanced инструменти и възстановяване след проблем.
+
+Ежедневният път е: **Нова кампания** създава и първа сесия → запиши план в **Подготовка** → **Започни игра** → добави карта и записвай случилото се → **Приключи сесия** с ръчно резюме, въпроси и място за продължаване. Изборът на карта я свързва с текущата сцена, а при липса на сцена създава такава към сесията. При приключване се запомня избраната сцена. Публичният preview показва какво виждат играчите; показването, скриването и паузата са изрични действия.
+
+В **Материали** са изображения, лични бележки, персонажи и приключения. **⋯ → AI настройки** е незадължително: запазената AI чернова се чете цялата при повторно отваряне и не попълва автоматично ръчния дневник или canon. **Advanced interface** е изключен по подразбиране, пази се за браузъра и отваря подробните редактори. **⋯ → Данни и архив** остава достъпно без Advanced.
+
+AI достъпът се избира между **OpenAI API** със сървърния `OPENAI_API_KEY`, **Codex абонаментна квота** със самостоятелен Myroll вход през OpenAI и **OpenAI-съвместим endpoint**. Default е моделът `gpt-6.1-sol`; точният модел може да се промени преди избора за сесията. След успешна проверка доставчикът и моделът се закрепват за тази сесия. Няма зависимост от Hermes и няма автоматичен преход от изчерпана Codex квота към платен API. Подробните стъпки са в наръчника.
+
+**Параметри на модела** показва възможностите и техния източник за текущия доставчик/модел. Reasoning започва на **medium** само при описана поддръжка; sampling и лимитът на отговора остават непосочени, докато човекът не ги избере. Параметрите участват в проверката и закрепения избор за сесията. Непотвърдените ръчни описания са обозначени изрично.
 
 1. `01-product-design.md`
    - Product thesis, user model, MVP scope, player-facing display semantics, core flows, and product risks.
@@ -57,16 +67,23 @@ Full dev stack:
 scripts/start_dev.sh
 ```
 
-The dev script starts the backend, waits for `/health`, installs frontend dependencies, and starts Vite on `127.0.0.1:5173` by default. Open `/gm` for the docked GM overview and `/player` for the local public presentation surface.
+The dev script starts the backend, waits for `/health`, installs frontend dependencies, and starts Vite on `127.0.0.1:5173` by default. Open `/gm` for the default three-part GM workflow and `/player` for the local public presentation surface.
 
 GM surfaces:
 
 ```text
-/gm           docked GM overview
+/gm           default preparation workflow
+/gm/prep      Подготовка: session plan, scenes, contextual tools
+/gm/play      Игра: current material, live notes, public preview
+/gm/materials Материали: images, notes, actors, adventures
+
+Advanced interface:
+/gm/overview  detailed GM overview
 /gm/map       focused map/fog/token workbench
 /gm/library   assets, notes, and public snippets
 /gm/actors    entities and party tracker
 /gm/combat    encounters and initiative
+/gm/adventure adventure processing tools
 /gm/scene     scene orchestration and staged display
 /gm/floating  advanced floating widget canvas
 ```
@@ -83,15 +100,16 @@ The demo uses isolated data under `data/demo` by default, disables the normal de
 Export and restore:
 
 ```bash
-# Create backups/exports from the GM Storage / Demo widget or API.
+# Create an Export from ⋯ → Данни и архив, or use the API.
 scripts/restore_export.sh data/demo/exports/myroll.<timestamp>.export.tar.gz /tmp/myroll-restored-data
 ```
 
-Exports are `.tar.gz` archives containing a SQLite snapshot, managed assets, and `myroll-export.json`. Restore is offline/script-only and targets a new data dir.
+**Backup DB** contains only the database. **Export** produces a `.tar.gz` archive containing a SQLite snapshot, managed assets, and `myroll-export.json`. Both are available without Advanced. Restore is offline/script-only and targets a new data dir; there is no restore form in the UI.
 
 Current implemented slices:
 
 - local backend foundation;
+- default **Подготовка · Игра · Материали** workflow, first-session creation, manual session journal/start/finish, remembered selected scene, contextual map picker, and browser-specific Advanced preference;
 - campaign/session/scene writes and runtime activation;
 - persistent GM cockpit workspace;
 - local player display service;

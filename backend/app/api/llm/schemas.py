@@ -144,7 +144,7 @@ PREP_DRAFT_PROVIDER_VIEW_SCHEMA_VERSION = "prep_draft_provider_view_schema_v1"
 
 PREP_DRAFT_TASK_FAMILY = "prep_draft_from_packet"
 
-PREP_DRAFT_GENERATION_PARAMS = {"temperature": 0.2, "maxBlocks": 10}
+PREP_DRAFT_OUTPUT_POLICY = {"maxBlocks": 10}
 
 SESSION_PREP_DRAFT_TASK = "session.prep.draft_blocks"
 
@@ -158,7 +158,7 @@ SESSION_PREP_PROVIDER_VIEW_POLICY_VERSION = "session_prep_provider_view_policy_v
 
 SESSION_PREP_DRAFT_TASK_FAMILY = "session_prep_draft_from_merged_packet"
 
-SESSION_PREP_DRAFT_GENERATION_PARAMS = {"temperature": 0.2, "maxBlocks": 12}
+SESSION_PREP_DRAFT_OUTPUT_POLICY = {"maxBlocks": 12}
 
 ADVENTURE_SPINE_ARTIFACT_KINDS = {"section_summary", "chapter_summary", "part_summary", "module_spine"}
 
@@ -437,6 +437,9 @@ class LlmProviderProfileIn(BaseModel):
     vendor: str = "custom"
     base_url: str = Field(min_length=1, max_length=500)
     model_id: str = Field(min_length=1, max_length=200)
+    transport: str = "chat_completions"
+    generation_params: dict[str, object] = Field(default_factory=dict)
+    parameter_capabilities: dict[str, object] | None = None
     key_source: KeySourceIn = Field(default_factory=KeySourceIn)
 
     @field_validator("label", "vendor", "base_url", "model_id", mode="before")
@@ -449,6 +452,9 @@ class LlmProviderProfilePatch(BaseModel):
     vendor: str | None = None
     base_url: str | None = Field(default=None, min_length=1, max_length=500)
     model_id: str | None = Field(default=None, min_length=1, max_length=200)
+    transport: str | None = None
+    generation_params: dict[str, object] | None = None
+    parameter_capabilities: dict[str, object] | None = None
     key_source: KeySourceIn | None = None
 
     @field_validator("label", "vendor", "base_url", "model_id", mode="before")
@@ -462,6 +468,8 @@ class LlmProviderProfileOut(BaseModel):
     vendor: str
     base_url: str
     model_id: str
+    transport: str = "chat_completions"
+    generation_params: dict[str, object] = Field(default_factory=dict)
     key_source: dict[str, str | None]
     conformance_level: str
     capabilities: dict[str, object]
