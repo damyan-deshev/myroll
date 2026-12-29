@@ -111,7 +111,30 @@ export function createBoard(el, payload, events, layout) {
   const navigation = createNavigation(layout);
   const { cells, ground, cellOf, hits, reachable, linePath, describe, isRope } = navigation;
   const factor = layout ? Math.max(layout.grid.cols / 24, layout.grid.rows / 18) : 1;
-  const cineDistance = layout ? 30 * factor : 24.9;
+  const height3D = layout?.cells.reduce((max, cell) => Math.max(max, cell.z), 0) ?? 0;
+  const vertical = height3D > 5 || layout?.boss;
+  const cineDistance = layout ? (vertical ? 36 : 30) * factor : 24.9;
+  const focusHeight = vertical ? height3D * 0.39 + 0.36 : layout?.labels.deck2 ? 2.3 : 1.38;
+  // Frame the high ornament and the front corners in the initial shot.
+  // Keep the lens fixed while orbiting, including the 180 degree turn.
+  let portrait = 0,
+    landscape = 0;
+  if (vertical) {
+    const { cols, rows } = layout.grid;
+    const origin = new T.Vector3(0, focusHeight, 0.5);
+    const rotation = new T.Euler(-0.5, T.MathUtils.degToRad(layout.angle), 0, "YXZ");
+    const inverse = new T.Quaternion().setFromEuler(rotation).invert();
+    function include(x, y, z) {
+      const q = new T.Vector3(x, y, z).sub(origin).applyQuaternion(inverse);
+      const scale = cineDistance / (cineDistance - q.z);
+      portrait = Math.max(portrait, Math.abs(q.x) * scale);
+      landscape = Math.max(landscape, Math.abs(q.y) * scale);
+    }
+    for (const x of [-cols / 2, cols / 2]) for (const z of [-rows / 2, rows / 2]) include(x, -0.75, z);
+    for (const c of layout.cells) {
+      if (c.z === height3D) include(c.x, c.z + (layout.boss ? Math.min(6, cols * 0.25) : 2.55), -c.y - 0.8);
+    }
+  }
   const stop = new AbortController(),
     { signal } = stop,
     layered = !!layout || payload.terrain === "obsidian-v1";
@@ -177,9 +200,7 @@ export function createBoard(el, payload, events, layout) {
       layout
         ? view === "plan"
           ? 0
-          : layout.labels.deck2
-            ? 2.3
-            : 1.38
+          : focusHeight
         : layered
           ? view === "cine"
             ? 2.77
@@ -194,14 +215,18 @@ export function createBoard(el, payload, events, layout) {
       camera = film;
       camera.aspect = w / h;
       const half = layout
-        ? factor * Math.max(14.5 / camera.aspect, drift ? 7.4 : 8.25)
+        ? Math.max(
+            factor * Math.max(14.5 / camera.aspect, drift ? 7.4 : 8.25),
+            Math.max(landscape, portrait / camera.aspect) * (drift ? 0.91 : 1.025)
+          )
         : Math.max(11.84 / camera.aspect, drift ? 6.78 : 8.24);
       camera.fov = T.MathUtils.radToDeg(2 * Math.atan(half / dist));
       camera.zoom = zoom;
     } else {
       camera = flat;
       const top = view === "plan";
-      const px = (Math.min(w / (top ? 25.4 : 30.8), h / (top ? 19.5 : 21.3)) * zoom) / factor;
+      const span = top ? 19.5 * factor : Math.max(21.3 * factor, vertical ? height3D + factor * 11 + 4 : 0);
+      const px = Math.min(w / ((top ? 25.4 : 30.8) * factor), h / span) * zoom;
       camera.left = -w / 2 / px;
       camera.right = -camera.left;
       camera.top = h / 2 / px;

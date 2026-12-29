@@ -179,3 +179,280 @@ myroll.battle_map.fantasy.diverse.hazards.lava_bridges.013,4,twin,0,Двата �
 myroll.battle_map.fantasy.diverse.hazards.lava_bridges.015,3,ridge,0,Черният превал,Устрой засада над тесния провлак.
 myroll.battle_map.fantasy.diverse.hazards.lava_bridges.017,4,horseshoe,1,Кладенецът на огнения съд,Изтръгни присъдата от ръцете на съдията.
 myroll.battle_map.fantasy.diverse.hazards.lava_bridges.019,4,switchback,0,Езиците на преизподнята,Тичай към последното стълбище между огнените езици.
+myroll.battle_map.fantasy.core.wilderness.forest_road.001,3,horseshoe,0,Сълзите на брезите,Пази сините извори от ловците на феи.
+myroll.battle_map.fantasy.core.wilderness.forest_road.003,2,switchback,0,Поваленият дъб,Изпревари кервана над коловозите.
+myroll.battle_map.fantasy.core.wilderness.forest_road.004,2,ridge,0,Примката на ловеца,Открий капана от ръба на поляната.
+myroll.battle_map.fantasy.core.wilderness.forest_road.006,3,fork,0,Сребърни стъпки,Проследи глутницата над лунния път.
+myroll.battle_map.fantasy.core.wilderness.forest_road.007,2,cross,0,Разделените трупи,Заведи дърварите до безопасния разклон.
+myroll.battle_map.fantasy.core.wilderness.forest_road.008,3,twin,0,Бягството на елена,Подгони елена от едната пътека към другата.
+myroll.battle_map.fantasy.core.wilderness.forest_road.009,3,elbow,0,Търговският серпентин,Пресрещни контрабандистите над завоя.
+myroll.battle_map.fantasy.core.wilderness.forest_road.010,2,comb,0,Калните следи,Провери къде следата свършва под скелето.
+myroll.battle_map.fantasy.core.wilderness.forest_road.011,3,towers,0,Лунните кладенци,Наблюдавай водопоя от двете кули.
+myroll.battle_map.fantasy.core.wilderness.forest_road.012,2,fork,0,Сечището край брода,Прибери заплатите на дърварите от горния пост.
+myroll.battle_map.fantasy.core.wilderness.forest_road.013,2,elbow,0,Ровът на глигана,Преодолей рововете по тесния обход.
+myroll.battle_map.fantasy.core.wilderness.forest_road.014,3,switchback,0,Старият керван,Спри нападението над зеления завой.
+myroll.battle_map.fantasy.core.wilderness.forest_road.015,2,horseshoe,0,Зеленото седло,Укрий бегълците под завоя на моста.
+myroll.battle_map.fantasy.core.wilderness.forest_road.016,3,cross,0,Мостът на смоларите,Отвори път между дървените укрепления.
+myroll.battle_map.fantasy.core.wilderness.forest_road.017,2,twin,0,Ловното сборище,Разположи хора от двете страни на поляната.
+myroll.battle_map.fantasy.core.wilderness.forest_road.018,2,ring,0,Вълчата яма,"Обиколи зелената падина, преди да слезеш за плячката."
+myroll.battle_map.fantasy.core.wilderness.forest_road.019,3,comb,0,Седемте корони,Открий кой от пазачите стреля иззад дърветата.
+myroll.battle_map.fantasy.core.wilderness.forest_road.020,3,spiral,0,Кръгът на совите,Качи се тихо над лунната просека.
+myroll.battle_map.fantasy.core.wilderness.forest_road.022,4,towers,0,Двете сини долини,Запали сигнален огън над търговския път.
+myroll.battle_map.fantasy.core.wilderness.forest_road.023,2,cross,0,Калният кръстопът,Избери накъде да отведеш преследвачите.
+myroll.battle_map.fantasy.core.wilderness.forest_road.025,4,switchback,1,Ловецът на ловци,Обърни засадата срещу господаря на огньовете.
+myroll.battle_map.fantasy.core.wilderness.forest_road.027,3,horseshoe,0,Сухата примка,Проследи дилижанса през завоите на калния друм.
+myroll.battle_map.fantasy.core.wilderness.forest_road.029,2,fork,0,Вилата на секачите,Пази превоза при големия камък.
+myroll.battle_map.fantasy.core.wilderness.forest_road.030,3,elbow,0,Каменният вир,Скрий стрелците високо над зелената вода.
+myroll.battle_map.fantasy.core.wilderness.forest_road.031,2,twin,0,Горският пазар,Прехвърли ценния товар над прохода.
+myroll.battle_map.fantasy.core.wilderness.forest_road.032,2,towers,0,Последната просека,Пази поляната до идването на подкрепленията.
+myroll.battle_map.fantasy.core.wilderness.forest_road.033,3,ridge,0,Колоните на нощта,Издирвай върколака по осветеното било.
+myroll.battle_map.fantasy.core.wilderness.forest_road.034,2,switchback,0,Пътят на гредите,Изпревари последната кола по дървения обход.
+myroll.battle_map.fantasy.core.wilderness.forest_road.035,3,cross,0,Бивакът на соколаря,Спаси птиците от кулата над лагера.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.002,2,comb,0,Сухият понтон,Прокарай групата между малките вирчета.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.003,3,twin,0,Стражите на разлива,Прехвани лодкарите от горните площадки.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.004,3,horseshoe,0,Синият лакът,Мини в тила на защитниците над широкия брод.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.005,2,elbow,0,Гласът на воденицата,Прикрий стъпките си в шума на колелото.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.007,2,ridge,0,Брестовият мост,Прегради пътя на ездитните вълци.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.008,3,switchback,0,Разбити брегове,Пренеси съобщението отвъд наводнения завой.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.009,3,cross,0,Трите прелива,Превземи мостовете преди високата вода.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.010,2,towers,0,Язовете на мелничаря,Отвори шлюза откъм далечната площадка.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.011,3,spiral,0,Зелената речна змия,Задръж серпентината срещу щурма от водата.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.012,2,fork,0,Счупените парапети,Прехвърли торбите през най-тесния участък.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.013,3,elbow,0,Плитчините на разбойника,Подгони бандата в лабиринта от брегове.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.016,4,twin,1,Царят на бродовете,Раздели отряда между водните ръкави и атакувай стражевия връх.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.017,2,horseshoe,0,Белите камъни,Събери групата на сухо отвъд вира.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.018,3,switchback,0,Завоят на лодкаря,Наблюдавай сигнала между дървените опори.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.019,2,cross,0,Вирът на сърните,Осигури безопасен прелез на стадото.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.020,2,comb,0,Бродът на спътниците,Търси оцелелите около малките езера.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.021,3,twin,0,Каналите на старата мелница,Намери пряк път над тесните речни ивици.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.022,3,towers,0,Пристанът на мрежите,Качи се високо за по-добра видимост към острова.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.023,2,ridge,0,Рибарският кей,Доведи пришълците от езерото до пътеката.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.024,2,elbow,0,Разплетените мрежи,Загради пътя на преследвачите по мостчетата.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.025,3,horseshoe,0,Пробуденият шаран,Използвай скелето за засада над рибарите.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.026,4,switchback,1,Мелницата на деветте острова,Премини през разлива и предизвикай речната вещица.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.027,2,cross,0,Камъкът на митничаря,Събери таксите от скалистото кръстовище.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.028,3,ring,0,Островът на огнището,Заобиколи огъня по горния пръстен.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.030,2,fork,0,Прашната воденица,Засечи конниците преди входа на двора.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.031,3,spiral,0,Колелото на каньона,Преследвай беглеца нагоре през сухите дерета.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.033,2,towers,0,Езерата на тъкача,Предай сигнала между двата поста.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.034,2,twin,0,Водното огледало,Скрий се от погледите над брода.
+myroll.battle_map.fantasy.core.wilderness.river_crossings.035,3,comb,0,Синият ръкав,Избери откъде да нападнеш воденичарите.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.001,3,fork,0,Стъпки в тресавището,Измами вещицата със следи към блатото.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.002,2,horseshoe,0,Зелената ограда,Прехвърли се отвъд тинята на сухия бряг.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.003,3,switchback,0,Скритите подпори,Намери входа на потъналата зала.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.004,2,twin,0,Гредите на мангровата гора,Използвай корените за прикритие.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.005,2,ring,0,Вечер край тинята,Пази огнището от тварите на нощта.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.006,4,spiral,1,Сестрата на мъглите,Изкачи се над изпаренията и прекъсни заклинанието.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.007,2,elbow,0,Шарената плитчина,Изведи пътниците между малките вирчета.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.008,3,horseshoe,0,Счупеният пристан,Възстанови поста над потъналите зидове.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.009,2,comb,0,Калните корени,Залости проходите между дърветата.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.010,2,cross,0,Блатното разклонение,Проследи изгубената група до бивака.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.011,4,ring,1,Сборището на жабешките маски,Нахлуй в ритуалния кръг от високото.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.013,3,spiral,0,Олтарът на мъха,Достави жертвения дар над наводнените основи.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.014,3,towers,0,Вирът на гадаенето,Следи отраженията под двата поста.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.015,3,switchback,0,Танцът на светулките,Настигни последния участник в шествието.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.016,2,ridge,0,Нокти в калта,Защити прохода от пълзящия ужас.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.017,3,twin,0,Блатните салове,Спри нападението от водата от два различни ъгъла.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.018,2,fork,0,Гробът на лодкаря,Върни греблото на забравения гроб.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.019,4,horseshoe,0,Мангровият лабиринт,Дай посока на лодките от височината на короните.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.020,2,towers,0,Кални острови,Пренеси храната между оградените лагери.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.022,3,elbow,0,Тлеещите дъски,Прибери последните факли над гниещите мостове.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.023,4,twin,1,Кралицата на удавниците,Събери двете групи над потопените руини.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.024,2,switchback,0,Горичката на жабока,Привлечи гарнизона към лъжливия лагер.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.025,2,horseshoe,0,Счупеният сърп,Заобиколи тъмния вир откъм палатките.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.026,3,comb,0,Дъхът на треската,Донеси противоотровата до най-високата колиба.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.029,3,cross,0,Тръстиковият форт,Събери разпръснатите пазачи над бивака.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.030,3,ridge,0,Вещицата на езерото,Отведи прокълнатия пленник над водите.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.031,2,twin,0,Домовете на колове,Разчисти прохода до изоставеното село.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.032,2,elbow,0,Тинестата извивка,Прикрий отстъплението през зелените руини.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.033,2,fork,0,Горският пилигрим,Следи пътеките от разклона на дървото.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.036,3,switchback,0,Преградата от тръстика,Пази двата излаза към водата.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.037,4,spiral,0,Спиралата на блатната кула,Разузнай крепостта преди нощния прилив.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.038,3,towers,0,Островите на мълчанието,Не събуждай стражите под мангровите клони.
+myroll.battle_map.fantasy.core.wilderness.swamp_marsh.039,2,comb,0,Стража при тръстиките,Скрий барута над влажния подслон.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.001,3,cross,0,Зеленият оброк,Запали свещения огън над горските пътеки.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.003,3,elbow,0,Разсеченият връх,Върни каменната плоча отвъд процепа.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.004,4,twin,0,Погребаният град,Пренеси реликвата над останките от къщите.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.005,3,ring,0,Лунната диадема,Влез в кръга под закрилата на луната.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.006,2,fork,0,Разцепеният идол,Събери парчетата от двете страни на олтара.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.007,3,horseshoe,0,Стълбовете на пясъчния вятър,Устрой засада между колоните на пустинния храм.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.008,2,ridge,0,Високите кладенци,Задръж билото над светите извори.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.009,5,cross,1,Пазителят на сините басейни,Бий се на пет нива за ключа към подземните води.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.011,3,spiral,0,Кръвта на дъба,Отведи жреца над сплетените корени.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.012,4,ring,1,Слънчевият оракул,"Спри прорицанието, преди сянката да достигне средата."
+myroll.battle_map.fantasy.core.ruins.temple_shrine.014,4,towers,0,Двете погребални урни,Избери коя реликва да свалиш първа.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.015,3,comb,0,Бдението на звездобройците,Заеми проходите около лунния ритуал.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.016,2,horseshoe,0,Лесът на пропадналия покрив,Потърси скривалището около падналите колони.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.017,3,switchback,0,Споменът на пустинята,Прекоси руините над засипания храм.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.018,4,elbow,0,Срутището на монасите,Осигури безопасно спускане край каменните ниши.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.019,3,twin,0,Листата върху мрамора,Намери срутения вход под зелените покриви.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.020,3,fork,0,Скритата лунна врата,Следи лунния лъч до древния праг.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.022,3,horseshoe,0,Пустинният колос,Застани на височината на каменния пазач.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.023,2,comb,0,Гласовете на скалата,Събуди отговора на планинските статуи.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.024,4,spiral,1,Статуята на безлунната нощ,Изпревари събуждането на каменната жрица.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.025,3,ring,0,Палмовият обръч,Дръж свещения двор под око от галерията.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.026,4,cross,0,Площадът на пясъчния дъжд,Отблъсни нападащите от откритите страни.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.028,3,towers,0,Огледалата на полумесеца,Разменете амулетите над разрушения двор.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.029,4,switchback,0,Стъпалата на изворите,Изкачи се от свещената вода до горския храм.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.031,4,twin,0,Възнесението на камъка,Пренеси светинята през планинския лабиринт.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.032,4,elbow,0,Стълбите под пясъка,Спри иманярите на обратния път.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.033,5,ring,1,Окото на затъмнението,"Изгаси огньовете, преди последната луна да изчезне."
+myroll.battle_map.fantasy.core.ruins.temple_shrine.034,2,cross,0,Поляната на падналите,Посрещни засадата в центъра на светилището.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.035,2,ridge,0,Полумесец в пясъка,Пресечи дъгата на разрушения вал.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.036,3,fork,0,Планината на сините камъни,Открий висока точка за наблюдение над извора.
+myroll.battle_map.fantasy.core.ruins.temple_shrine.038,3,horseshoe,0,Потъналата луна,Отведи процесията далеч от обраслия кладенец.
+myroll.battle_map.fantasy.core.settlement.streets_squares.001,2,cross,0,Панаирът на ореха,Залови джебчията над селския пазар.
+myroll.battle_map.fantasy.core.settlement.streets_squares.002,2,elbow,0,Тясната чаршия,Отведи свидетеля над оживената уличка.
+myroll.battle_map.fantasy.core.settlement.streets_squares.003,3,twin,0,Боят при градските врати,Защити подходите от бойните площадки.
+myroll.battle_map.fantasy.core.settlement.streets_squares.005,2,horseshoe,0,Мястото на глашатая,Охранявай оратора пред събраните селяни.
+myroll.battle_map.fantasy.core.settlement.streets_squares.006,3,comb,0,Пазарът на сенките,Проследи сделката от стрехите.
+myroll.battle_map.fantasy.core.settlement.streets_squares.007,3,switchback,0,Морският безистен,Измъкни писмото от крайбрежните сергии.
+myroll.battle_map.fantasy.core.settlement.streets_squares.008,4,ring,1,Стражът на медните кули,Проникни зад линията на укрепените порти.
+myroll.battle_map.fantasy.core.settlement.streets_squares.009,2,fork,0,Повредената кола,"Прикрий товара, докато поправят оста."
+myroll.battle_map.fantasy.core.settlement.streets_squares.010,3,spiral,0,Кварталът на коларите,Изпревари фургона над кривите улици.
+myroll.battle_map.fantasy.core.settlement.streets_squares.012,3,towers,0,Водната порта,Предупреди гарнизона от наблюдателницата.
+myroll.battle_map.fantasy.core.settlement.streets_squares.013,3,horseshoe,0,Опожарената чаршия,Изведи оцелелите по здравите покриви.
+myroll.battle_map.fantasy.core.settlement.streets_squares.014,2,twin,0,Ханът на тържището,Следи масите и пазара от чардака.
+myroll.battle_map.fantasy.core.settlement.streets_squares.015,2,switchback,0,Завоят при пивницата,Пресрещни развеселените наемници.
+myroll.battle_map.fantasy.core.settlement.streets_squares.017,3,cross,0,Павираната застава,Овладей кръстопътя над търговския квартал.
+myroll.battle_map.fantasy.core.settlement.streets_squares.018,2,comb,0,Стражата на търговците,Подреди патрулите около пълните сергии.
+myroll.battle_map.fantasy.core.settlement.streets_squares.019,3,fork,0,Улицата на ключарите,Настигни крадеца преди смяната на караула.
+myroll.battle_map.fantasy.core.settlement.streets_squares.020,2,ring,0,Пристанищни митари,Наблюдавай складовете от обходната галерия.
+myroll.battle_map.fantasy.core.settlement.streets_squares.021,3,elbow,0,Кварталът на саждите,Открий защитника на последната запазена къща.
+myroll.battle_map.fantasy.core.settlement.streets_squares.022,2,ridge,0,Пазарът на иглите,Прескочи навалицата по тясната пътека.
+myroll.battle_map.fantasy.core.settlement.streets_squares.025,3,horseshoe,0,Кладенецът на златарите,Спаси изтървания ключ изпод носа на стражата.
+myroll.battle_map.fantasy.core.settlement.streets_squares.026,2,towers,0,Кулите на дребосъците,Прехвърли въжето над малкия площад.
+myroll.battle_map.fantasy.core.settlement.streets_squares.028,4,switchback,0,Голямата градска порта,Преведи гарнизона по покривите на стария град.
+myroll.battle_map.fantasy.core.settlement.streets_squares.029,3,twin,0,Изгорелите дворове,Свържи съседните дворове през високите проходи.
+myroll.battle_map.fantasy.core.settlement.streets_squares.030,3,comb,0,Улицата на ковачите,Изгуби преследвачите над шумните работилници.
+myroll.battle_map.fantasy.core.settlement.streets_squares.031,3,elbow,0,Корабната ковачница,Донеси котвата до брега преди отлива.
+myroll.battle_map.fantasy.core.settlement.streets_squares.032,2,fork,0,Караулът на фонтаните,Провери разклоните между водните огледала.
+myroll.battle_map.fantasy.core.settlement.streets_squares.033,3,spiral,0,Ковачите на пепелта,Завари подпалвача над тесните дворове.
+myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.002,3,ring,0,Масата на спектъра,Затвори кръга над експеримента.
+myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.003,4,twin,1,Сърцето на машината,Раздели екипа между двата проводника и спри конструкта.
+myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.006,2,switchback,0,Сънят на алхимика,Проследи синята следа по горния мост.
+myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.008,3,cross,0,Противоположни заряди,Обедини топлия и студения поток в средата на залата.
+myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.010,3,comb,0,Стъкленото крило,Спаси образците от затворените лаборатории.
+myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.012,3,horseshoe,0,Лещата на магистъра,Насочи прожектора към синята мишена.
+myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.013,2,elbow,0,Индиговият опит,Премести флаконите над осеяната с отломки маса.
+myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.014,2,twin,0,Празният резервоар,Открий скрития клапан над източения басейн.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.001,3,ring,0,Корубата на геодата,Обиколи кухината край цветните кристали.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.003,4,spiral,1,Лилавото сърце,Прекъсни връзката с живата геода преди следващия импулс.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.004,3,towers,0,Синият резонанс,Прихвани ехото между двете кристални стени.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.005,3,twin,0,Камерите близнаци,Извлечи пробите от успоредните проходи.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.006,4,horseshoe,0,Стражата на Подземния свят,Притисни пазачите над каменната купа.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.007,3,switchback,0,Лунната мозайка,Събери отблясъците над златистата почва.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.008,2,fork,0,Зеленото находище,Защити откритата жила в скалната градина.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.009,4,cross,1,Призмата на черната скала,Разбий щита на призматичния страж от височина.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.012,3,comb,0,Златната кухина,Изведи миньорите между сияещите сфери.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.014,3,elbow,0,Ледът под пясъка,Открий причината за студа над жилите.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.016,4,ring,0,Сиянието на бездната,Прикрий спускането към най-яркия камък.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.017,3,ridge,0,Хребетът под света,Задръж централния гребен срещу нощните твари.
+myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.019,5,spiral,1,Дворецът на четирите призми,Изкачи последната галерия над кристалите и предизвикай магьосника.
+myroll.battle_map.fantasy.diverse.urban.rooftops_fog.004,4,twin,0,Покривите на благородниците,Проследи каретата из мъглата от високите комини.
+myroll.battle_map.fantasy.diverse.urban.rooftops_fog.008,3,switchback,0,Дъжд над керемидите,"Настигни крадеца, преди да изчезне в мокрия пазар."
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.001,3,twin,0,Брегът на счупената мачта,Спусни отломките към лагера на плажа.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.002,2,ring,0,Ветровитият залив,Срещни контрабандистите над пръстена от скали.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.003,3,ridge,0,Пиратската наблюдателница,Подай сигнал на кораба отвъд плитчините.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.004,2,horseshoe,0,Избелялото платно,Прибери ранените под сянката на платната.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.005,3,elbow,0,Иглата на бурята,Достигни сигнала край скалата в морето.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.007,4,towers,1,Капитанът на двата рифа,Събери екипажа за абордаж над златистия бряг.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.008,2,comb,0,Приливът на сандъците,Претърси изхвърления товар преди следващата вълна.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.009,3,switchback,0,Морските зъби,Загради пътя на разбойниците сред каменните зъбери.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.010,2,fork,0,Плажът на флибустиерите,Отведи пратеника през скритото пристанище.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.011,2,twin,0,Северният риф,Пази лодките от двата края на брега.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.012,3,cross,0,Палмовият заслон,Разположи стрелците над отломките от бурята.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.015,2,towers,0,Кулите на огледалния остров,Следи самотната скала откъм сушата.
+myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.018,3,horseshoe,0,Заливът на исполините,Укрий изненадата зад големите камъни.
+myroll.battle_map.fantasy.diverse.fey.fey_clearing.001,3,spiral,0,Водата на феите,Следвай отблясъците над лунния извор.
+myroll.battle_map.fantasy.diverse.fey.fey_clearing.002,3,ring,0,Хорото на гъбите,Счупи магическия пръстен отгоре.
+myroll.battle_map.fantasy.diverse.fey.fey_clearing.004,2,fork,0,Семената на утрото,Засади вълшебната семка над поляната.
+myroll.battle_map.fantasy.diverse.fey.fey_clearing.005,2,cross,0,Лунното дуелно поле,Пази центъра от горските духове.
+myroll.battle_map.fantasy.diverse.fey.fey_clearing.007,3,horseshoe,0,Медените гъбки,Измъкни пътниците от сладкия плен.
+myroll.battle_map.fantasy.diverse.fey.fey_clearing.009,4,twin,1,Пролетната вещица,"Използвай короните, за да стигнеш до господарката на извора."
+myroll.battle_map.fantasy.diverse.fey.fey_clearing.010,2,switchback,0,Пътеката на спорите,Заобиколи светещите шапки по горния път.
+myroll.battle_map.fantasy.diverse.fey.fey_clearing.011,3,ring,0,Изумрудената граница,"Спри нарушителя, преди да излезе от очертанията."
+myroll.battle_map.fantasy.diverse.fey.fey_clearing.012,3,comb,0,Пазителите на кладенчето,Пресрещни крадците на вълшебна вода.
+myroll.battle_map.fantasy.diverse.interior.tavern_night.002,2,horseshoe,0,Странноприемницата на завоя,Скрий свидетеля над шумната зала.
+myroll.battle_map.fantasy.diverse.interior.tavern_night.003,2,twin,0,Маси за двама,Подслушай сделката от балкона.
+myroll.battle_map.fantasy.diverse.interior.tavern_night.004,3,ring,0,Странноприемница „Осемте свещи“,Проследи каруцаря от галерията над двора.
+myroll.battle_map.fantasy.diverse.interior.tavern_night.006,3,towers,0,Прозорците на гостилницата,Раздели заговорниците в срещуположните крила.
+myroll.battle_map.fantasy.diverse.interior.tavern_night.008,2,comb,0,Кръчмата на пратеника,Открий тайното писмо на горния чардак.
+myroll.battle_map.fantasy.diverse.interior.tavern_night.009,2,fork,0,Сините фенери,Следи двора над осветените маси.
+myroll.battle_map.fantasy.diverse.interior.tavern_night.012,2,elbow,0,Наздравица за бегълците,Изведи бандата през задните стълби.
+myroll.battle_map.fantasy.diverse.interior.tavern_night.015,3,switchback,0,Последният ром,Отведи капитана над двора на пристанищната кръчма.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.001,3,ridge,0,Над отвесния бряг,Заеми високата площадка над скалите.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.002,2,ring,0,Росният обръч,Обходи поляната в речната мъгла.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.004,2,switchback,0,Пътят на козирозите,Изпревари стадото по горната пътека.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.005,3,towers,0,Близнаците над водопада,Осигури наблюдение към скалистия нос.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.006,2,cross,0,Каменен дъжд,Хвани преследвачите между разпръснатите камъни.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.008,2,horseshoe,0,Палмите над потока,Пренеси провизиите отвъд зеления склон.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.009,4,switchback,0,Каскадата,Изкачи скалата над водата с ранения водач.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.010,3,fork,0,Клоните на мъглата,Постави наблюдател високо над крайбрежните дървета.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.011,3,twin,0,Зъберите на брода,Посрещни преследвачите по двата успоредни пътя.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.014,4,spiral,1,Господарят на белия бързей,Пробий през речната мъгла и стигни до престола.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.015,2,comb,0,Зелената застава,Защити излаза на платото.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.016,2,elbow,0,Каменистата ливада,Открий кратък път през каменната градина.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.018,3,horseshoe,0,Прагът на водопада,Приготви спасителните въжета над бялата вода.
+myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.019,2,ridge,0,Горният ручей,Изведи пътниците край отвесния бряг.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.002,3,switchback,0,Тръбите на стария град,Издирвай саботьора над отровния отток.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.003,3,twin,0,Отровната цистерна,Предай противоотровата по горната пътека.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.005,4,cross,0,Кипящата връзка,Задръж разпределителя до спирането на потока.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.006,4,comb,1,Надзирателят на шестте шахти,Обходи пазача на решетките по горните мостове.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.007,3,elbow,0,Големият изпускател,Стигни механизма отстрани на канала.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.009,4,ring,1,Чумният кладенец,Спри разпространението на заразата над кръглия резервоар.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.011,3,horseshoe,0,Киселинният цех,Спаси алхимика от отровната шахта.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.013,4,twin,0,Мостовете на шлюзовете,Отвори пътя над залятата централна камера.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.015,3,spiral,0,Спиралата на плъховете,Проследи рояка от стария канал нагоре.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.016,3,towers,0,Двата филтъра,Осигури достъп до двата края на пречиствателната зала.
+myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.017,4,switchback,1,Блатният алхимик,Качи се над зелената вана и прекъсни опита.
+myroll.battle_map.fantasy.weird.abyss.bone_cathedral.001,5,twin,1,Епископът на костите,Спри литургията между четирите зелени огъня.
+myroll.battle_map.fantasy.weird.abyss.bone_cathedral.002,4,switchback,0,Костницата на обезглавените,Изнеси черепа на пророка покрай отровните локви.
+myroll.battle_map.fantasy.weird.abyss.bone_cathedral.003,4,horseshoe,0,Заветът на некроманта,"Открадни реликвата, преди стените да се събудят."
+myroll.battle_map.fantasy.weird.abyss.bone_cathedral.004,6,spiral,1,Престолът на последната смърт,Премини през шестте кръга на черния олтар и отнеми короната на лича.
+myroll.battle_map.fantasy.weird.abyss.bone_cathedral.005,4,cross,0,Параклисът на бездната,Удържай кръстопътя над зелените светилници.
+myroll.battle_map.fantasy.weird.abyss.bone_cathedral.009,5,ring,1,Деветимата без гроб,Изведи душите нагоре и разбий печата на костницата.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.001,6,cross,1,Ковачницата на съзвездията,Събери четирите лъча в оръжие срещу звездния титан.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.002,3,twin,0,Галерията на кометите,Пресрещни двамата вестоносци над обсерваторията.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.003,4,ring,0,Хорът на зората,Разположи защитата в кръг над златните плочи.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.005,3,horseshoe,0,Синият зенит,Прицели инструмента в центъра на небесния свод.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.006,4,spiral,1,Серафимът на пладне,Настигни падналия ангел сред слънчевите пръстени.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.007,3,comb,0,Мраморният параклис,Избери от коя страна да защитиш звездната плоча.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.009,3,elbow,0,Ръкавите на деня,Предай съобщението покрай кръга от обелиски.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.011,4,twin,0,Мраморните съзвездия,Минете едновременно по двата моста над звездите.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.012,5,ring,1,Слънцето в клетка,Освободи последния слънчев лъч от златната ковачница.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.013,3,towers,0,Лунните близнаци,Свери двата небесни часовника.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.014,4,fork,0,Архивът на изгрева,Открий името на първата звезда в горната галерия.
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.017,4,switchback,0,Златното махало,"Задръж мостовете, докато световете се подравнят."
+myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.018,5,cross,1,Пазителят на четирите хоризонта,Проследи лъчите нагоре до затъмненото око.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.001,3,switchback,0,Мълнии в тревата,Премини над сините канали на бурята.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.002,4,twin,0,Двата проводника,Затвори веригата при срещата на мостовете.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.003,5,spiral,1,Динамото на бурята,Изключвай зарядите по пътя към сърцето на циклона.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.004,3,comb,0,Сините клетки,Освободи пленниците от електрическите решетки.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.005,4,horseshoe,0,Крепостта на стъкления поток,Прекоси плаца над светлинните потоци.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.006,3,cross,0,Виолетовият разряд,Изведи групата между светещите гръмоотводи.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.008,4,ring,0,Стражевият кондензатор,Обиколи пръстена до източника на заряда.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.009,3,elbow,0,Светкавичният брод,Изкачи се над наелектризираната трева.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.011,4,towers,0,Черният генератор,Разкачи двете кули от каменното сърце.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.013,3,fork,0,Кълбовидната мълния,Подмами заряда към най-високата точка.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.014,5,twin,1,Близнаците на гръмотевицата,Раздели пазителите на виолетовите кристали.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.018,3,horseshoe,0,Кристалният бушон,Охранявай последния работещ проводник.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.019,3,ring,0,Стъкленият басейн,Задръж галерията над синия извор.
+myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.020,6,switchback,1,Окото на небесната буря,Щурмувай шестия етаж между два удара на мълнията.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.002,2,ridge,0,Росното листо,Издебни госта на кръглия фонтан.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.004,3,ring,0,Танцът на прашеца,Завърши обиколката над вълшебния вир.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.005,3,cross,0,Синята семка,Намери пазача на централното семе.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.006,2,fork,0,Ливадата на спящите,Преведи групата без стъпка в тревата.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.007,4,spiral,1,Господарката на бодлите,Изкачи живия плет до короната на градината.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.008,2,horseshoe,0,Зелената чаша,Спаси поленовия дух над синята вода.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.010,3,switchback,0,Пътят на листенцата,Следвай извивката на цветната диря.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.011,3,twin,0,Живата ограда,Заеми проходите от двете страни на басейна.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.012,4,ring,1,Петте рози на кралицата,Донеси последната роза на феята над поляната.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.014,2,elbow,0,Цъфналата стража,Пренеси посланието между цветните постове.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.015,3,comb,0,Розовите вейки,Проследи растежа на лозите над оградата.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.016,2,towers,0,Кулите на водното конче,Предай сигнала през светлата поляна.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.017,4,horseshoe,0,Дворът на нощния цвят,Посрещни разцъфването високо над изворчето.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.019,3,fork,0,Седемлистната градина,Избери разклон към най-старото дърво.
+myroll.battle_map.fantasy.weird.fey.giant_flower_court.020,3,cross,0,Прашинките на пролетта,Хвани летящата семка над поляната.
+myroll.battle_map.fantasy.weird.void.astral_orrery.004,5,fork,1,Небесният вододел,Събери разкъсаните орбити над звездната пропаст.
+myroll.battle_map.fantasy.weird.void.astral_orrery.006,6,cross,1,Краят на гравитацията,Пресечи разбитите острови и достигни последното слънце над пустотата.

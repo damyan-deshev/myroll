@@ -28,6 +28,7 @@ def export_html(data: Catalog, root: Path, destination: Path, base_url: str):
     rows = []
     for i, (asset, doc) in enumerate(zip(data.pack.maps, data.documents, strict=True)):
         kind = terrain.terrain_id(asset.checksum_sha256, asset.width, asset.height)
+        plan = terrain.PLANS.get(kind, {})
         url = (
             base_url.rstrip("/")
             + "/gm/map?"
@@ -39,7 +40,9 @@ def export_html(data: Catalog, root: Path, destination: Path, base_url: str):
                 "group": doc.group,
                 "about": doc.about,
                 "levels": doc.levels,
-                "new": kind in terrain.EXPANSION,
+                "new": kind in terrain.COLLECTION,
+                "boss": bool(plan.get("boss")),
+                "crawl": bool(plan.get("crawl")),
                 "labels": " ".join(
                     [asset.id, asset.title, doc.text, *sorted(features(doc.text)), *asset.tags]
                 ),

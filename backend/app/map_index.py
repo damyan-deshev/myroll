@@ -100,6 +100,10 @@ def describe(title: str, category: str, label: str, tags: tuple[str, ...], kind:
         name, about = plan["title"], plan["about"]
         levels = len(plan["decks"]) + 1
         details.extend([name, about, *(d["title"] for d in plan["decks"])])
+        if plan.get("boss"):
+            details.append("Битка с бос · boss arena")
+        if plan.get("crawl"):
+            details.append("Изследване на подземие · dungeon crawl")
         preview = IMAGES / "atlas-v1" / (kind + ".jpg")
     elif kind == terrain.COURT:
         name, about = "Обсидиановият двор", "Двор, мост и галерия над лавата"

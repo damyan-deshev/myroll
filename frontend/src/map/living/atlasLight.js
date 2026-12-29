@@ -133,7 +133,7 @@ export function paintedGround(scene, texture, clock, layout, feet) {
       ? 0.006
       : style === "astral"
         ? 0.007
-        : style === "marble"
+        : style === "marble" || (space && layout.map.includes("starforge_sanctum"))
           ? 0.064
           : style === "solar"
             ? 0.041
@@ -192,10 +192,11 @@ export function lightsAndAir(scene, layout, R) {
   const rain = style === "rain" || style === "storm";
   const key = scene.children.find((o) => o.isDirectionalLight && o.castShadow);
   const hemisphere = scene.children.find((o) => o.isHemisphereLight);
-  const reach = w * 0.77;
+  const height = layout.cells.reduce((h, c) => Math.max(h, c.z), 0);
+  const reach = Math.max(w * 0.77, height + 4);
   Object.assign(key.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
   key.shadow.camera.updateProjectionMatrix();
-  key.position.set(-11, 16, -7);
+  key.position.set(-11, 16, -7).multiplyScalar(Math.max(1, (height + 10) / 16));
   key.color.set(dark ? 0x92beff : 0xffe6c6);
   key.intensity = dark ? 3.29 : 3.65;
   hemisphere.intensity = dark ? 1.12 : 1.26;
@@ -279,7 +280,11 @@ export function lightsAndAir(scene, layout, R) {
       const age = (y + t * (rain ? 0.8 + s * 0.52 : hot ? 0.12 + s * 0.15 : 0.016 + s * 0.052)) % 1;
       const k = rain ? 1 : Math.sin(age * Math.PI) * (0.6 + 0.4 * Math.sin(a + t * (s + 1)));
       const dx = rain ? -age * 1.12 : Math.sin(a + t * (0.1 + s * 0.44)) * 0.76;
-      const dy = rain ? (1 - age) * 12 : space ? age * 23 - 12 : age * 8;
+      const dy = rain
+        ? (1 - age) * Math.max(12, height + 5)
+        : space
+          ? age * Math.max(23, height + 17) - 12
+          : age * Math.max(8, height + 4);
       const dz = rain ? 0 : Math.cos(a + 0.31 * t) * 0.5;
       attr.setXYZ(i, x + dx, dy, z + dz);
       if (drops) {

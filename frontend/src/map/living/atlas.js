@@ -2,6 +2,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { miniatures } from "./scenery.js";
 import { lightsAndAir, paintedGround, palette } from "./atlasLight.js";
+import { summit } from "./summit.js";
 import { landmarks } from "./atlasSites.js";
 
 const { PI, sin, cos } = Math;
@@ -399,12 +400,13 @@ function trimWork({ layout, scene, p, R, glow, part }, lamps) {
       });
     }
   }
-  if (style === "astral" || style === "clockwork" || style === "solar") {
+  if (!layout.boss && (style === "astral" || style === "clockwork" || style === "solar")) {
     // Suspend the instrument behind the upper terrace, away from playable squares.
-    const top = layout.cells.filter((c) => c.on === "deck2");
+    const height = layout.cells.reduce((h, c) => Math.max(h, c.z), 0);
+    const top = layout.cells.filter((c) => c.z === height);
     const z = -Math.max(...top.map((c) => c.y)) - 1.4;
     const x = top.reduce((sum, c) => sum + c.x, 0) / top.length;
-    const y = 5.81;
+    const y = height + 0.81;
     const orbit = new T.Group();
     orbit.position.set(x, y, z);
     scene.add(orbit);
@@ -495,6 +497,7 @@ export async function atlasWorld(scene, payload, layout, clock, signal, invalida
   const { part, finish } = masonry(scene, R, bump);
   const tools = { layout, p: palette(layout.style), scene, R, glow, part, feet };
   const beforeDecoration = scene.children.length;
+  const updateSummit = summit(tools);
   const updateSites = landmarks(tools);
   const updateTrim = bridges(tools);
   const ornaments = scene.children.slice(beforeDecoration).filter((part) => part.isMesh || part.isGroup);
@@ -507,6 +510,7 @@ export async function atlasWorld(scene, payload, layout, clock, signal, invalida
     sync() {},
     advance(time) {
       advance(time);
+      updateSummit?.(time);
       updateSites(time);
       updateTrim(time);
     }

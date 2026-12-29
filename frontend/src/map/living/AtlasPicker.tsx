@@ -8,13 +8,13 @@ import type { BundledMap } from "../../types";
 
 export function initialLevels() {
   const count = new URLSearchParams(location.search).get("levels");
-  return count === "2" || count === "3" || count === "new" || count === "all" ? count : "";
+  return count && /^(?:[2-6]|tall|new|all|boss|crawl)$/.test(count) ? count : "";
 }
 
 type Props = {
   maps: BundledMap[];
   disabled: boolean;
-  onSelect(map: BundledMap): void;
+  onSelect(map: BundledMap, living: boolean): void;
 };
 
 function useMapSearch(packId: string | undefined, query: string, similar?: string) {
@@ -42,8 +42,8 @@ function useMapSearch(packId: string | undefined, query: string, similar?: strin
 }
 
 export function AtlasPicker({ maps, disabled, onSelect }: Props) {
-  const [levels, setLevels] = useState(initialLevels);
-  const [newLevel, setNewLevel] = useState("");
+  const [levels, setLevels] = useState(() => (Number(initialLevels()) >= 4 ? "tall" : initialLevels()));
+  const [floorCount, setFloorCount] = useState(() => (Number(initialLevels()) >= 4 ? initialLevels() : ""));
   const [group, setGroup] = useState("");
   const [previewId, setPreviewId] = useState(() =>
     initialLevels() ? new URLSearchParams(location.search).get("asset") : null
@@ -58,13 +58,19 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
     { key: "new", name: "Нови", items: entries.filter((e) => e.isNew) },
     { key: "2", name: "2 нива", items: entries.filter((e) => e.levels === 2) },
     { key: "3", name: "3 нива", items: entries.filter((e) => e.levels === 3) },
+    { key: "tall", name: "4+ нива", items: entries.filter((e) => (e.levels ?? 0) >= 4) },
+    { key: "boss", name: "Босове", items: entries.filter((e) => e.boss) },
+    { key: "crawl", name: "Подземия", items: entries.filter((e) => e.crawl) },
     { key: "all", name: "Всички", items: entries }
   ] as const;
   const tab = tabs.find((tab) => tab.key === levels);
   const scope = levels && !tab?.items.length ? "all" : levels;
   const current = scope === "all" ? entries : (tab?.items ?? []);
+  const counts = [...new Set(current.flatMap((e) => e.levels ?? []))].sort((a, b) => a - b);
   const selected =
-    scope === "new" && newLevel ? current.filter((e) => e.levels === Number(newLevel)) : current;
+    floorCount && counts.includes(Number(floorCount))
+      ? current.filter((e) => e.levels === Number(floorCount))
+      : current;
   const groups = new Map<string, CatalogEntry[]>();
   for (const entry of selected) {
     if (!groups.has(entry.group)) groups.set(entry.group, []);
@@ -102,7 +108,7 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
               aria-expanded={scope === key}
               onClick={() => {
                 setGroup("");
-                setNewLevel("");
+                setFloorCount("");
                 setLevels(scope === key ? "" : key);
               }}
             >
@@ -135,18 +141,21 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
                 />
               </label>
             )}
-            {scope === "new" && (
+            {counts.length > 1 && (
               <select
                 aria-label="Брой нива"
-                value={newLevel}
+                value={floorCount}
                 onChange={(e) => {
-                  setNewLevel(e.target.value);
+                  setFloorCount(e.target.value);
                   setGroup("");
                 }}
               >
                 <option value="">Всички нива</option>
-                <option value="2">2 нива</option>
-                <option value="3">3 нива</option>
+                {counts.map((n) => (
+                  <option key={n} value={n}>
+                    {n} нива
+                  </option>
+                ))}
               </select>
             )}
             <select aria-label="Атмосфера" value={group} onChange={(e) => setGroup(e.target.value)}>
@@ -173,7 +182,7 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
             </div>
           )}
           <div
-            key={JSON.stringify([levels, newLevel, group, term, similar?.map.id])}
+            key={JSON.stringify([levels, floorCount, group, term, similar?.map.id])}
             className="atlas-grid"
             aria-busy={search.pending}
           >
@@ -222,9 +231,9 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
           onStep={(delta) =>
             setPreviewId(visible[(preview + delta + visible.length) % visible.length].map.id)
           }
-          onSelect={() => {
+          onSelect={(living) => {
             closePreview();
-            onSelect(visible[preview].map);
+            onSelect(visible[preview].map, living);
           }}
           onSimilar={() => {
             setSimilar(visible[preview]);
@@ -247,7 +256,7 @@ type PreviewProps = {
   disabled: boolean;
   onClose(): void;
   onStep(delta: number): void;
-  onSelect(): void;
+  onSelect(living: boolean): void;
 };
 
 function AtlasPreview({ entry, index, count, disabled, onClose, onSelect, onStep, onSimilar }: PreviewProps) {
@@ -333,8 +342,13 @@ function AtlasPreview({ entry, index, count, disabled, onClose, onSelect, onStep
         <button type="button" onClick={onSimilar}>
           <Images size={16} /> Подобни
         </button>
-        <button type="button" className="atlas-select" onClick={onSelect} disabled={disabled}>
-          Използвай картата
+        <button
+          type="button"
+          className="atlas-select"
+          onClick={() => onSelect(!!entry.image && !original)}
+          disabled={disabled}
+        >
+          Използвай картата · {original || !entry.image ? "2D" : "3D"}
         </button>
       </footer>
     </dialog>

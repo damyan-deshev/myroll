@@ -35,7 +35,8 @@
 <nav aria-label="Филтри">
   <input type="search" id="query" placeholder="Име или ключови думи" aria-label="Търсене">
   <select id="theme" aria-label="Тема"><option value="">Всички теми</option></select>
-  <select id="level" aria-label="Нива"><option value="">Всички нива</option><option value="1">2D</option><option value="2">2 нива</option><option value="3">3 нива</option></select>
+  <select id="level" aria-label="Нива"><option value="">Всички нива</option></select>
+  <select id="encounter" aria-label="Сценарии"><option value="">Всички срещи</option><option value="boss">Босове</option><option value="crawl">Подземия</option></select>
   <button id="recent" aria-pressed="false">Само новите</button>
 </nav>
 <div class="row"><span id="count" role="status"></span><button hidden id="clear">Изчисти</button></div>
@@ -49,7 +50,7 @@
 </template>
 <script>
 const data = /* MAPS */;
-const $=s=>document.querySelector(s), query=$("#query"),theme=$("#theme"),level=$("#level"),recent=$("#recent");
+const $=s=>document.querySelector(s), query=$("#query"),theme=$("#theme"),level=$("#level"),encounter=$("#encounter"),recent=$("#recent");
 const ids=data.map((m,i)=>i).sort((a,b)=>Number(data[b].new)-Number(data[a].new) ||
   Number(data[b].levels>1)-Number(data[a].levels>1) || data[a].group.localeCompare(data[b].group,'bg') ||
   data[a].title.localeCompare(data[b].title,'bg'));
@@ -58,8 +59,11 @@ if(data.length)$("#open").href=data[0].url.split("&")[0];
 for(const name of [...new Set(data.map(m=>m.group))].sort((a,b)=>a.localeCompare(b,"bg"))){
   theme.add(new Option(name,name));
 }
+for(const n of [...new Set(data.map(m=>m.levels))].sort((a,b)=>a-b)){
+  level.add(new Option(n===1?"2D":n+" нива",n));
+}
 function reset(){
-  query.value=theme.value=level.value="";
+  query.value=theme.value=level.value=encounter.value="";
   source=null;
   recent.setAttribute("aria-pressed","false");
 }
@@ -68,14 +72,14 @@ function draw(){
   const onlyNew=recent.getAttribute("aria-pressed")==="true";
   const list=(source?source.similar:ids).filter(i=>{
     const m=data[i],text=[m.title,m.group,m.about,m.labels,m.grid].join(" ").toLowerCase();
-    return (!onlyNew||m.new)&&(!level.value||m.levels==level.value)&&(!theme.value||theme.value===m.group)&&terms.every(t=>text.includes(t));
+    return (!onlyNew||m.new)&&(!encounter.value||m[encounter.value])&&(!level.value||m.levels==level.value)&&(!theme.value||theme.value===m.group)&&terms.every(t=>text.includes(t));
   });
   const result=document.createDocumentFragment();
   for(const i of list){
     const m=data[i],el=$("#card").content.firstElementChild.cloneNode(true);
     const field=s=>el.querySelector(s);
     field("img").src="data:image/jpeg;base64,"+m.thumb;
-    field("small").textContent=m.levels===1?"2D":m.levels+" нива";
+    field("small").textContent=(m.boss?"Бос · ":m.crawl?"Подземие · ":"")+(m.levels===1?"2D":m.levels+" нива");
     field("aside").textContent=m.group+" · "+m.grid;
     field("h2").textContent=m.title;
     field("p").textContent=m.about;
@@ -85,9 +89,9 @@ function draw(){
   }
   $("main").replaceChildren(result);
   $("#count").textContent=(source?"Подобни на „"+source.title+"“ · ":"")+list.length+" от "+data.length+" карти";
-  $("#clear").hidden=!(source||theme.value||level.value||query.value||onlyNew);
+  $("#clear").hidden=!(source||theme.value||level.value||encounter.value||query.value||onlyNew);
 }
-for(const el of [query,theme,level])el.oninput=draw;
+for(const el of [query,theme,level,encounter])el.oninput=draw;
 recent.onclick=()=>{recent.setAttribute("aria-pressed",recent.getAttribute("aria-pressed")!=="true");draw()};
 $("#clear").onclick=()=>{reset();draw()};
 draw();

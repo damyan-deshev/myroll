@@ -8,7 +8,10 @@ const original = JSON.parse(
 const expansion = JSON.parse(
   await readFile(new URL("../../bundled/terrain/atlas-v1/expansion.json", import.meta.url))
 );
-const plans = process.argv.includes("--new") ? expansion : { ...original, ...expansion };
+const collection = JSON.parse(
+  await readFile(new URL("../../bundled/terrain/atlas-v1/collection.json", import.meta.url))
+);
+const plans = process.argv.includes("--new") ? collection : { ...original, ...expansion, ...collection };
 const output = process.env.ATLAS_OUT ?? "../artifacts/atlas";
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({

@@ -7272,8 +7272,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
         : await api.assignSceneMap(campaignId, scene.id, {
           map_id: map.id, is_active: true, player_fit_mode: "fit", player_grid_visible: true
         });
-      if (choice.kind === "bundled" && choice.living && !sceneMap.view_3d) {
-        sceneMap = await api.patchSceneMap(sceneMap.id, { view_3d: true });
+      if (choice.kind === "bundled" && choice.living !== undefined && choice.living !== sceneMap.view_3d) {
+        sceneMap = await api.patchSceneMap(sceneMap.id, { view_3d: choice.living });
       }
       return { scene, sceneMap, map, editor, createdScene };
     },
@@ -7707,7 +7707,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       </div> : null}
       {mapPickerOpen || advancedInterface ? <div className="map-picker" aria-label="Избор на карта" aria-busy={chooseMap.isPending}>
         <AtlasPicker key={selectedBundledPackId} maps={bundledMapsQuery.data ?? []} disabled={chooseMap.isPending}
-          onSelect={(map) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living: !!map.terrain && map.terrain !== "table-v1" })} />
+          onSelect={(map, living) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living })} />
         {featuredCourt && <button type="button" className="living-feature" disabled={chooseMap.isPending}
           onClick={() => startMapChoice({ kind: "bundled", packId: featuredCourt.pack_id, assetId: featuredCourt.id, living: true })}>
           <img src="/terrain/obsidian-v1/preview.jpg" alt="" />

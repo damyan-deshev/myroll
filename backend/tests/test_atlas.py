@@ -1,3 +1,4 @@
+import itertools
 import json
 from collections import Counter, defaultdict
 from types import SimpleNamespace
@@ -5,16 +6,29 @@ from types import SimpleNamespace
 import pytest
 
 from backend.app import terrain
-from backend.tests.test_api import _assign_scene_map, _client, _create_campaign, _create_scene
+from backend.tests.test_api import (
+    _assign_scene_map,
+    _client,
+    _create_campaign,
+    _create_scene,
+)
 from backend.tests.test_terrain import show
 
 
 def test_atlas_uses_distinct_existing_maps_and_exact_dimensions():
     pack = terrain.ROOT.parent / "asset_packs" / "myroll_battle_maps_production_v1"
     by_id = {a["id"]: a for a in json.loads((pack / "manifest.json").read_text())["assets"]}
-    assert Counter(len(b["decks"]) + 1 for b in terrain.PLANS.values()) == {2: 75, 3: 75}
-    assert len({b["source"] for b in terrain.BOARDS.values()}) == 151
-    assert len({b["title"] for b in terrain.PLANS.values()}) == 150
+    assert Counter(len(b["decks"]) + 1 for b in terrain.PLANS.values()) == {
+        2: 224, 3: 259, 4: 93, 5: 24, 6: 7,
+    }
+    assert {b["map"] for b in terrain.BOARDS.values()} == set(by_id)
+    assert len(terrain.COLLECTION) == 457
+    assert len({json.dumps([(d["tiles"], d["stairs"]) for d in p["decks"]])
+                for p in terrain.COLLECTION.values()}) == len(terrain.COLLECTION)
+    assert sum(bool(p.get("boss")) for p in terrain.COLLECTION.values()) == 69
+    assert sum(bool(p.get("crawl")) for p in terrain.COLLECTION.values()) == 128
+    assert len({b["source"] for b in terrain.BOARDS.values()}) == 608
+    assert len({b["title"] for b in terrain.PLANS.values()}) == 607
     assert Counter(len(b["decks"]) + 1 for b in terrain.EXPANSION.values()) == {2: 50, 3: 50}
     categories = Counter((by_id[p["map"]]["categoryKey"], len(p["decks"])) for p in terrain.EXPANSION.values())
     assert len(categories) == 50 and set(categories.values()) == {2}
@@ -35,7 +49,18 @@ def test_connected_supports_and_traversable_stairs(kind):
     top = len(terrain.PLANS[kind]["decks"])
     levels = set(range(top + 1))
     assert {c["level"] for c in cells} == levels
-    assert {cells[i]["level"] for i in starts.values()} == levels
+    occupied = {cells[i]["level"] for i in starts.values()}
+    assert {0, top} <= occupied <= levels
+    if kind not in terrain.COLLECTION:
+        assert occupied == levels
+    if b.get("boss"):
+        assert cells[starts["red"]]["on"] == f"deck{top}"
+        assert b["crown"] in {"gate", "fang", "laurel", "eclipse"}
+        if g["cols"] >= 20:
+            assert len(terrain.PLANS[kind]["decks"][-1]["stairs"]) >= 2
+    if top == 5:
+        assert b["boss"]
+        assert [len(d["stairs"]) for d in terrain.PLANS[kind]["decks"]] == [3, 2, 2, 2, 2]
     heights = defaultdict(list)
     for i, c in enumerate(cells):
         x, y = terrain.pixels(i, kind)
@@ -71,7 +96,7 @@ def test_connected_supports_and_traversable_stairs(kind):
         path = terrain.route(actor, target, pieces, kind)
         assert not blocked.intersection(path)
         assert path[0] == starts[actor.id] and path[-1] == target
-        assert all(j in cells[i]["next"] for i, j in zip(path, path[1:]))
+        assert all(j in cells[i]["next"] for i, j in itertools.pairwise(path))
 
 
 def test_registered_layout_publication_and_motion(seeded_settings):
@@ -80,7 +105,8 @@ def test_registered_layout_publication_and_motion(seeded_settings):
     cid = _create_campaign(client)["id"]
     sid = _create_scene(client, cid)["id"]
     for kind in ("rise-merchant-v1", "rise-nebula-v1", "rise-coliseum-v1",
-                 "rise-hoard-v1", "rise-delta-v1"):
+                 "rise-hoard-v1", "rise-delta-v1", "rise-arena-lair-006-v1",
+                 "rise-astral-orrery-006-v1", "rise-small-chamber-004-v1", "rise-cave-complex-031-v1"):
         layout = client.get("/api/terrain/" + kind).json()
         assert layout == terrain.BOARDS[kind]
         board = client.post(f"/api/campaigns/{cid}/bundled-maps", json={

@@ -1,6 +1,7 @@
 """Compile the authored tile footprints into a shared movement and drawing graph."""
 from __future__ import annotations
 
+import itertools
 import math
 
 DIRECTIONS = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
@@ -46,7 +47,7 @@ def compile_board(plan: dict) -> dict:
 
     def add(level, x, y, z, support):
         index[level, x, y] = len(cells)
-        cells.append(dict(x=x + .5 - w / 2, y=h / 2 - y - .5, z=z, level=level, on=support, next=[]))
+        cells.append({"x": x + .5 - w / 2, "y": h / 2 - y - .5, "z": z, "level": level, "on": support, "next": []})
 
     for level, shapes in enumerate(floors):
         for y in range(h):
@@ -74,7 +75,7 @@ def compile_board(plan: dict) -> dict:
         # A staircase connects at its ends only, even when it passes a neighbouring ledge.
         chain = [index[level, *p] for p in path[:-1]] + [index[level - 1, *path[-1]]]
         entrances.update((chain[0], chain[-1]))
-        for i, j in zip(chain, chain[1:]):
+        for i, j in itertools.pairwise(chain):
             cells[i]["next"].append(j)
             cells[j]["next"].append(i)
 
@@ -90,8 +91,11 @@ def compile_board(plan: dict) -> dict:
         return len(seen) == len(cells)
 
     positions = {}
+    top = len(floors) - 1
+    boss = plan.get("boss", False)
     for name, level, u, v in (("azure", 0, .45, .74), ("wolf", 0, .64, .69),
-                              ("red", 1, .32, .44), ("chest", len(floors) - 1, .68, .39)):
+                              ("red", top if boss else 1, .5 if boss else .32, .44),
+                              ("chest", max(1, top // 2) if boss else top, .68, .39)):
         choices = []
         for (height, x, y), i in index.items():
             if height != level or i in entrances or i in positions.values() or cells[i]["on"].startswith("stair"):
@@ -110,4 +114,5 @@ def compile_board(plan: dict) -> dict:
 
     return dict(map=plan["map"], source=plan["source"], grid=grid, angle=plan["angle"],
                 style=plan["style"], sites=plan["sites"], labels=labels, positions=positions,
-                cells=cells, rope=[], surfaces=[])
+                cells=cells, rope=[], surfaces=[],
+                **{k: plan[k] for k in ("boss", "crawl", "crown") if k in plan})

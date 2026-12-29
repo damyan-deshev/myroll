@@ -156,12 +156,25 @@ test("flat art keeps its own dimensions and tokens on a rotatable tabletop", asy
   const scene = await (
     await request.post(link + "/scenes", { data: { title: "Tavern", session_id: session.id } })
   ).json();
-  const pack = (await (await request.get(api + "/api/bundled-asset-packs")).json())[0];
-  const maps = await (await request.get(api + "/api/bundled-asset-packs/" + pack.id + "/maps")).json();
-  const selected = maps.find((m: { terrain: string }) => m.terrain === "table-v1");
-  const { map } = await (
-    await request.post(link + "/bundled-maps", { data: { pack_id: pack.id, asset_id: selected.id } })
+  // Every production map now has a layout. Exercise the flat table with an upload.
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const image = await page.screenshot({ type: "png" });
+  const upload = await request.post(link + "/assets/upload", {
+    multipart: {
+      kind: "map_image",
+      visibility: "public_displayable",
+      name: "Village",
+      file: { name: "map.png", mimeType: "image/png", buffer: image }
+    }
+  });
+  expect(upload.ok()).toBe(true);
+  const map = await (
+    await request.post(link + "/maps", {
+      data: { asset_id: (await upload.json()).id, name: "Village" }
+    })
   ).json();
+  expect(map.terrain).toBe("table-v1");
+  await page.setViewportSize({ width: 1440, height: 900 });
   const assigned = await (
     await request.post(link + "/scenes/" + scene.id + "/maps", { data: { map_id: map.id, is_active: true } })
   ).json();
@@ -220,12 +233,15 @@ for (const [levels, kind, title] of [
   [2, "rise-merchant-v1", "Къщата на търговеца"],
   [3, "rise-nebula-v1", "Виолетовата мъглявина"],
   [2, "rise-twofires-v1", "Между два огъня"],
-  [3, "rise-hoard-v1", "Хазната на удавниците"]
+  [3, "rise-hoard-v1", "Хазната на удавниците"],
+  [4, "rise-cave-complex-003-v1", "Люпилнята на царицата"],
+  [5, "rise-cave-complex-031-v1", "Кулата на вдовицата"],
+  [6, "rise-arena-lair-006-v1", "Тронът на първия дракон"]
 ] as const) {
   test(
     "preview and cross " + levels + " playable levels on " + kind,
     async ({ page, context, request }, info) => {
-      test.setTimeout(165000);
+      test.setTimeout(kind === "rise-nebula-v1" ? 360000 : 165000);
       const errors: string[] = [];
       const writes: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -253,7 +269,10 @@ for (const [levels, kind, title] of [
       const data = await (await request.get(api + "/api/terrain/" + kind)).json();
       await page.goto("/gm/map?levels=" + levels);
       const picker = page.locator(".atlas");
-      await expect(picker.locator(".atlas-card")).toHaveCount(75, { timeout: 45000 });
+      await expect(picker.locator(".atlas-card")).toHaveCount(
+        ({ 2: 224, 3: 260, 4: 93, 5: 24, 6: 7 } as const)[levels],
+        { timeout: 45000 }
+      );
       const card = picker.locator(".atlas-card").filter({ hasText: title });
       await card.scrollIntoViewIfNeeded();
       await expect
@@ -366,12 +385,19 @@ test("filter the expansion and look up related maps in the whole catalog", async
   await page.goto("/gm/map?levels=new");
   const picker = page.locator(".atlas");
   const cards = picker.locator(".atlas-card");
-  await expect(cards).toHaveCount(100, { timeout: 45000 });
+  await expect(cards).toHaveCount(457, { timeout: 45000 });
   await expect(picker.locator(".atlas-group")).toHaveCount(10);
   await picker.getByLabel("Брой нива").selectOption("3");
-  await expect(cards).toHaveCount(50);
+  await expect(cards).toHaveCount(184);
   await picker.getByLabel("Атмосфера").selectOption("Огън и буря");
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(10);
+  await picker.getByRole("button", { name: "Подземия 128" }).click();
+  await expect(cards).toHaveCount(128);
+  await picker.getByRole("button", { name: "Босове 69" }).click();
+  await expect(cards).toHaveCount(69);
+  await picker.getByLabel("Брой нива").selectOption("6");
+  await expect(cards).toHaveCount(7);
+  await expect(cards.locator("small").first()).toHaveText("Бос · 6 нива");
   await picker.getByRole("button", { name: "Всички 608" }).click();
   await expect(cards).toHaveCount(608);
   const loaded = page.waitForResponse((r) => r.url().endsWith("/search"));
@@ -389,9 +415,9 @@ test("filter the expansion and look up related maps in the whole catalog", async
   await expect(cards.filter({ hasText: "Тюркоазената бездна" })).toHaveCount(0);
   await picker.getByLabel("Изчисти сходството").click();
   await expect(cards).toHaveCount(608);
-  await cards
-    .filter({ has: page.locator("small", { hasText: "2D" }) })
-    .first()
-    .click();
+  await expect(cards.filter({ has: page.locator("small", { hasText: "2D" }) })).toHaveCount(0);
+  await cards.first().click();
+  await dialog.getByRole("button", { name: "2D оригинал" }).click();
+  await expect(dialog.getByRole("button", { name: "Използвай картата · 2D" })).toBeVisible();
   await expect(dialog.locator(".atlas-stage img")).toBeVisible();
 });

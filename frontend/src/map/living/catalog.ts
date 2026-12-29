@@ -1,9 +1,7 @@
 import type { BundledMap } from "../../types";
-import original from "../../../../bundled/terrain/atlas-v1/plans.json";
-import expansion from "../../../../bundled/terrain/atlas-v1/expansion.json";
+import plans from "virtual:myroll-atlas";
 import themes from "../../../../bundled/terrain/atlas-v1/themes.json";
 
-const plans = { ...expansion, ...original };
 const themeByKey = new Map(Object.entries(themes));
 
 export type AtlasId = keyof typeof plans;
@@ -14,13 +12,9 @@ export function isAtlas(id: unknown): id is AtlasId {
 
 export function atlasEntry(id: unknown) {
   if (!isAtlas(id)) return;
-  const { title, about, decks } = plans[id];
   return {
     id,
-    title,
-    about,
-    isNew: Object.hasOwn(expansion, id),
-    levels: decks.length + 1,
+    ...plans[id],
     image: `/terrain/atlas-v1/${id}.jpg`
   };
 }
@@ -35,7 +29,9 @@ export function catalogEntry(map: BundledMap) {
   const title = entry?.title ?? (court ? "Обсидиановият двор" : map.title);
   const about = entry?.about ?? (court ? "Двор, мост и галерия над лавата" : (theme?.description ?? group));
   const image = entry?.image ?? (court ? "/terrain/obsidian-v1/preview.jpg" : undefined);
-  const label = entry ? `${entry.levels} нива` : court ? "3D" : "2D";
+  const levels = entry?.levels ?? (court ? 3 : undefined);
+  const encounter = entry?.boss ? "Бос" : entry?.crawl ? "Подземие" : "";
+  const label = (encounter ? encounter + " · " : "") + (levels ? levels + " нива" : "2D");
   const words = [title, about, label, group, theme?.description, map.title, map.category_label, ...map.tags];
   return {
     map,
@@ -44,7 +40,9 @@ export function catalogEntry(map: BundledMap) {
     about,
     image,
     label,
-    levels: entry?.levels,
+    levels,
+    boss: !!entry?.boss,
+    crawl: !!entry?.crawl,
     isNew: !!entry?.isNew,
     searchable: words.join(" ").toLowerCase()
   };
@@ -53,7 +51,7 @@ export function catalogEntry(map: BundledMap) {
 export type CatalogEntry = ReturnType<typeof catalogEntry>;
 
 export function catalog(maps: BundledMap[]) {
-  // Start with the newly authored layouts, then the original atlas and finally the flat art.
+  // Preserve the published order within each release.
   const order = new Map<string, number>([...atlasIds, "obsidian-v1"].map((id, i) => [id, i]));
   const position = (map: BundledMap) => order.get(map.terrain ?? "") ?? order.size;
   return [...maps].sort((a, b) => position(a) - position(b)).map(catalogEntry);

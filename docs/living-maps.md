@@ -2,7 +2,7 @@
 
 Open **Игра → Карта** at [the GM table](http://127.0.0.1:5173/gm/map). The [player display](http://127.0.0.1:5173/player) has an independent camera.
 
-1. Choose **Добави карта** or **Смени карта**. Under **Атлас на картите**, browse [75 two-level maps](http://127.0.0.1:5173/gm/map?levels=2) or [75 three-level maps](http://127.0.0.1:5173/gm/map?levels=3). Each count includes the ground floor. Click a thumbnail to open an interactive preview with four sample figures. Compare **2D оригинал**, rotate the camera and use the arrow keys to browse. **Използвай картата** adds the selected terrain to the current scene. The original **Обсидиановият двор · 3D** is available separately.
+1. Choose **Добави карта** or **Смени карта**. Under **Атлас на картите**, browse [224 two-level maps](http://127.0.0.1:5173/gm/map?levels=2), [260 three-level maps](http://127.0.0.1:5173/gm/map?levels=3) and [124 taller encounters](http://127.0.0.1:5173/gm/map?levels=tall). Each count includes the ground floor. Click a thumbnail to open an interactive preview with four sample figures. Compare **2D оригинал**, rotate the camera and use the arrow keys to browse. **Използвай картата** opens the current preview mode (2D or 3D) in the scene. The three-level group includes **Обсидиановият двор**.
 2. On an empty multi-level map, **Добави 4 видими фигури** creates four player-visible campaign tokens. For individual pieces, use **Жетони → Фигура в 3D** and save the token. A portrait or colored pawn works too. On maps without a layout choose **3D маса** to use the original art as a playing surface with the same miniatures.
 3. Choose **Покажи на играчите** when the scene is ready. The 2D and 3D view buttons change the GM's saved choice. Publish again to change the audience's view. Once a map is live, edits to visible tokens appear on the player display.
 4. Drag a figure by its model or from the strip along the bottom. Dots show reachable cells on each level. At an overlap, use Tab, Shift+Tab, the wheel or a sustained touch to cycle between possible destinations. Escape cancels. Undo submits the previous landing for validation against the current board.
@@ -23,7 +23,11 @@ Solid geometry occludes the pieces. Changing the camera never moves a piece. The
 
 ## Finding an encounter
 
-[Нови](http://127.0.0.1:5173/gm/map?levels=new) contains the latest 100 layouts. Combine **Брой нива** and **Атмосфера** to narrow the selection. [Всички](http://127.0.0.1:5173/gm/map?levels=all) includes every map in the selected pack. The current pack contains 608 artworks across ten themes. **Подобни** in a preview uses that artwork as a reference. Switch to **Всички** to include the rest of the pack.
+[Нови](http://127.0.0.1:5173/gm/map?levels=new) contains the latest 457 layouts. Combine **Брой нива** and **Атмосфера** to narrow the selection. [Всички](http://127.0.0.1:5173/gm/map?levels=all) includes every map in the selected pack. The current pack contains 608 artworks across ten themes. **Подобни** in a preview uses that artwork as a reference. Switch to **Всички** to include the rest of the pack.
+
+[Босове](http://127.0.0.1:5173/gm/map?levels=boss) lists 69 encounters. With the starter set, the red guard holds the summit and the chest is on the ascent. [Подземия](http://127.0.0.1:5173/gm/map?levels=crawl) lists 128 dungeons. Hanging lights mark their galleries. The two filters overlap. Encounter descriptions suggest actions for the GM to run at the table.
+
+Choose [four](http://127.0.0.1:5173/gm/map?levels=4), [five](http://127.0.0.1:5173/gm/map?levels=5) or [six](http://127.0.0.1:5173/gm/map?levels=6) levels. In **Тронът на първия дракон**, send the wolf up one flank while the mage takes the other. The entrance has three flights. Every higher level has two. Rotate 180° to see behind a gallery. To pick an obscured miniature, drag it from the roster. To land beneath the summit, switch to **Отгоре**, hold the piece over the stack and cycle until the hint names the destination.
 
 With local EmbeddingGemma 2 installed, try **дъждовна нощ над покривите**, **мост над лава** or **мрачно място за засада над вода**. The first query loads the model. **По сходство** shows up to 36 matches after filtering. The model compares the query with the original images, descriptions and available 3D previews. Exact title matches come first. For a broad query, narrow the theme, compare the 2D original and use **Подобни** from the closest scene. While a new index builds, **По име и описание** uses the local catalog text. The same text search works without model dependencies.
 
@@ -52,12 +56,25 @@ The server checks the board version, occupancy and route in one SQLite transacti
 
 ## Adding a map to the atlas
 
-Each entry in [plans.json](../bundled/terrain/atlas-v1/plans.json) or [expansion.json](../bundled/terrain/atlas-v1/expansion.json) links to an existing bundled image by its stable asset ID, SHA-256 and exact grid. The atlas order controls the picker. Each map supplies a Bulgarian title, a tactical description, an initial camera azimuth in degrees, a material palette, ground features and one or two elevated decks. The original artwork remains the ground texture. The browser builds the raised surfaces, supports, stairs, animated ornaments and local lighting from the shared layout.
+Each entry in [plans.json](../bundled/terrain/atlas-v1/plans.json), [expansion.json](../bundled/terrain/atlas-v1/expansion.json) or [collection.json](../bundled/terrain/atlas-v1/collection.json) links to an existing bundled image by its stable asset ID, SHA-256 and exact grid. The atlas order controls the picker. Each map supplies a Bulgarian title, a tactical description, an initial camera azimuth in degrees, a material palette, ground features and one to five elevated decks. The original artwork remains the ground texture. The browser builds the raised surfaces, supports, stairs, animated ornaments and local lighting from the shared layout.
+
+The current collection is reproducible from [the encounter list](../scripts/atlas/encounters.csv) and [the offline builder](../scripts/atlas/build.py). Choose a stable map ID from the production manifest, the total level count, a footprint pattern, a boss flag, a title and an encounter prompt. The builder samples the original art per cell, places props, excludes hazards, and tries stair placements while checking the playable graph. A seed from each image checksum keeps unrelated maps stable. To rebuild with the project environment and NumPy installed, run the following from the repository root.
+
+```sh
+source .venv/bin/activate
+python -m pip install -r requirements-atlas.txt
+python -m scripts.atlas.build
+git diff -- bundled/terrain/atlas-v1/collection.json
+```
+
+The runtime reads the committed plans. Vite includes only titles, prompts and filter metadata in the picker. Restart the backend after updating the plans and check the new layouts in the preview before rendering the thumbnails. The batch option `--new` covers the current collection. For a single scene use `scripts/prepare_atlas.sh arena-lair-006`.
 
 Use grid units from the top left of the original map. The scene uses positive X east and positive Y north, with height in Z. The graphics layer converts this to Three.js coordinates.
 
 | Plan field | Meaning |
 | --- | --- |
+| `boss`, `crown` | Mark a boss fight, place the red guard at the top and select the summit ornament |
+| `crawl` | Include the encounter in the dungeon filter and add hanging lights |
 | `land` | Union of the playable footprints on the ground |
 | `holes` | Areas removed from ground movement, including water, shafts and walls |
 | `sites` | Props specified as a kind, centre X, centre Y and size. Each reserves space on the ground |
