@@ -422,13 +422,46 @@
   border-color: #ffeec9;
   font-weight: 650;
 }
+/* The preview keeps its camera controls visible. Give them their own row
+   so even a two-line toolbar leaves the summit inside the camera frame. */
+.atlas-preview .living-board {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  background: #101720;
+}
 .atlas-preview .living-bar {
   opacity: 1 !important;
+  grid-row: 1;
+  position: static;
+  transform: none;
+  margin-bottom: 8px;
+  box-shadow: none;
+}
+.atlas-preview canvas {
+  grid-row: 2;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+.atlas-preview .living-board:fullscreen .living-bar {
+  margin-top: 8px;
 }
 @media (max-width: 620px) {
   .atlas-top {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .atlas-top button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+  .atlas-top button span {
+    flex-shrink: 0;
   }
   .atlas-top button:last-child:nth-child(even) {
     grid-column: 1 / -1;

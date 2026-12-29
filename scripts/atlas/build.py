@@ -3,6 +3,7 @@
 The output freezes walkable squares for saved games. The app only needs the baked plans.
 """
 
+import argparse
 import csv
 import json
 import math
@@ -569,7 +570,7 @@ def design(asset, brief, metrics):
     raise ValueError(f"No valid stairs: {asset['id']}")
 
 
-def write(plans, path):
+def serialize(plans):
     def fmt(v):
         return json.dumps(v, ensure_ascii=False)
 
@@ -584,10 +585,15 @@ def write(plans, path):
             )
             fields.append("    " + fmt(f) + ": " + s)
         blocks.append("  " + fmt(k) + ": {\n" + ",\n".join(fields) + "\n  }")
-    path.write_text("{\n" + ",\n".join(blocks) + "\n}\n")
+    return "{\n" + ",\n".join(blocks) + "\n}\n"
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check", action="store_true", help="Verify committed layouts without writing"
+    )
+    args = parser.parse_args()
     assets = {
         a["id"]: a for a in json.loads((PACK / "manifest.json").read_text())["assets"]
     }
@@ -619,7 +625,15 @@ def main():
             plans[kind] = plan
             sources.add(plan["source"])
             titles.add(plan["title"])
-    write(plans, ATLAS / "collection.json")
+    path = ATLAS / "collection.json"
+    content = serialize(plans)
+    if args.check:
+        if path.read_text() != content:
+            parser.error(
+                "The encounter list and original artwork do not reproduce the saved layouts"
+            )
+    else:
+        path.write_text(content)
     print(len(plans), Counter(len(p["decks"]) + 1 for p in plans.values()))
 
 

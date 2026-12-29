@@ -63,7 +63,8 @@ The current collection is reproducible from [the encounter list](../scripts/atla
 ```sh
 source .venv/bin/activate
 python -m pip install -r requirements-atlas.txt
-python -m scripts.atlas.build
+python -m scripts.atlas.build --check  # Compare with the saved layouts
+python -m scripts.atlas.build          # Write the new collection
 git diff -- bundled/terrain/atlas-v1/collection.json
 ```
 

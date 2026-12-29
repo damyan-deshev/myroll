@@ -421,3 +421,49 @@ test("filter the expansion and look up related maps in the whole catalog", async
   await expect(dialog.getByRole("button", { name: "Използвай картата · 2D" })).toBeVisible();
   await expect(dialog.locator(".atlas-stage img")).toBeVisible();
 });
+
+test("select the 2D original from a six-level preview and reopen the same board in 3D", async ({
+  page,
+  request
+}) => {
+  test.setTimeout(80000);
+  const campaign = await (
+    await request.post(api + "/api/campaigns", { data: { name: "Original " + Date.now() } })
+  ).json();
+  const link = api + "/api/campaigns/" + campaign.id;
+  const session = await (await request.post(link + "/sessions", { data: { title: "Long night" } })).json();
+  const scene = await (
+    await request.post(link + "/scenes", { data: { title: "Summit", session_id: session.id } })
+  ).json();
+  await page.addInitScript(({ key, selection }) => sessionStorage.setItem(key, JSON.stringify(selection)), {
+    key: WORKSPACE_SELECTION_KEY,
+    selection: { campaignId: campaign.id, sessionId: session.id, sceneId: scene.id }
+  });
+  const original = "myroll.battle_map.fantasy.core.large-sites.arena_lair.006";
+  const path = "/gm/map?levels=6&pack=myroll_battle_maps_production_v1&asset=" + original;
+  await page.setViewportSize({ width: 393, height: 848 });
+  await page.goto(path);
+  const dialog = page.getByRole("dialog", { name: "Преглед на карта" });
+  await expect(dialog.locator(".living-board")).toHaveAttribute("data-ready", "true", { timeout: 20000 });
+  const bar = (await dialog.getByRole("toolbar").boundingBox())!;
+  const canvas = (await dialog.locator("canvas").boundingBox())!;
+  expect(bar.y + bar.height).toBeLessThanOrEqual(canvas.y);
+  expect(canvas.x + canvas.width).toBeLessThanOrEqual(393);
+  await dialog.getByRole("button", { name: "2D оригинал" }).click();
+  await dialog.getByRole("button", { name: "Използвай картата · 2D" }).click();
+  await expect(page.locator(".render-gm")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "3D · 6 нива", exact: true }).click();
+  await expect(page.locator(".living-gm")).toHaveAttribute("data-ready", "true", { timeout: 20000 });
+  await page.goto(path);
+  await dialog.getByRole("button", { name: "2D оригинал" }).click();
+  await dialog.getByRole("button", { name: "Използвай картата · 2D" }).click();
+  await expect(page.locator(".render-gm")).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".render-gm")).toBeVisible();
+  const boards = await (await request.get(link + "/scenes/" + scene.id + "/maps")).json();
+  expect(boards).toHaveLength(1);
+  expect(boards[0].view_3d).toBe(false);
+  expect(boards[0].map.terrain).toBe("rise-arena-lair-006-v1");
+});
