@@ -261,6 +261,7 @@ class SceneMap(Base):
     is_active: Mapped[bool] = mapped_column(default=False, nullable=False)
     player_fit_mode: Mapped[str] = mapped_column(default="fit", nullable=False)
     player_grid_visible: Mapped[bool] = mapped_column(default=True, nullable=False)
+    view_3d: Mapped[bool] = mapped_column(default=False, nullable=False, server_default=text("0"))
     created_at: Mapped[str] = mapped_column(nullable=False)
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
@@ -333,6 +334,8 @@ class SceneMapToken(Base):
     height: Mapped[float] = mapped_column(nullable=False)
     rotation: Mapped[float] = mapped_column(default=0, nullable=False)
     z_index: Mapped[int] = mapped_column(default=0, nullable=False)
+    surface: Mapped[str | None] = mapped_column()
+    miniature: Mapped[str | None] = mapped_column()
     visibility: Mapped[str] = mapped_column(default="gm_only", nullable=False)
     label_visibility: Mapped[str] = mapped_column(default="gm_only", nullable=False)
     shape: Mapped[str] = mapped_column(default="circle", nullable=False)

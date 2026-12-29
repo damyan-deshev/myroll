@@ -46,6 +46,12 @@ At the same moment, the players see this:
 
 That separation is the product. The UI is allowed to be practical. The boundary is not allowed to be vague.
 
+## Living maps
+
+Every map can be played as a 3D tabletop with draggable miniatures. Open **Игра → Карта → Добави карта → Обсидиановият двор · 3D** for a multilevel encounter with a bridge, stairs, a climbable rope and a gallery. The GM and players can orbit independently or turn 180°. The scene runs locally in the browser.
+
+[Controls, publishing and preparing terrain in Blender](docs/living-maps.md) · [Terrain resource credits](frontend/public/terrain/obsidian-v1/CREDITS.md)
+
 ## Bundled Content Is A First-Class Feature
 
 **Need identified:** a GM tool should not start from an empty asset shelf or force every table to import basic encounter content before the product feels useful.

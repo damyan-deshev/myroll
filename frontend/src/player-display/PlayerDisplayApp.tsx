@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Monitor, WifiOff } from "lucide-react";
 
 import { api } from "../api";
+import { LivingMap } from "../map/living/LivingMap";
 import { MapRenderer } from "../map/MapRenderer";
 import {
   makeTransportMessage,
@@ -53,8 +54,11 @@ function tokenPayloadFromUnknown(value: unknown): PublicMapToken | null {
   const shape = payloadString(style, "shape");
   const safeShape = shape === "square" || shape === "portrait" || shape === "marker" || shape === "circle" ? shape : "circle";
   if (!id || x === null || y === null || width === null || height === null) return null;
+  const model = raw.miniature;
   return {
     id,
+    surface: payloadString(raw, "surface"),
+    miniature: model === "azure" || model === "red" || model === "wolf" || model === "chest" ? model : null,
     entity_id: payloadString(raw, "entity_id"),
     asset_id: payloadString(raw, "asset_id"),
     asset_url: payloadString(raw, "asset_url"),
@@ -104,8 +108,13 @@ function mapPayloadFromDisplayState(state: PlayerDisplayState): MapRenderPayload
         }
       : undefined;
   if (!sceneMapId || !mapId || !assetId || !assetUrl || !width || !height) return null;
+  const motion = payload.motion as { id?: unknown; path?: unknown } | null;
+  const terrain = payload.terrain;
   return {
     type: "map",
+    terrain: !rawFog?.enabled && (terrain === "obsidian-v1" || terrain === "table-v1") ? terrain : undefined,
+    motion: typeof motion?.id === "string" && Array.isArray(motion.path) && motion.path.every(Number.isSafeInteger)
+      ? { id: motion.id, path: motion.path } : undefined,
     scene_map_id: sceneMapId,
     map_id: mapId,
     asset_id: assetId,
@@ -368,7 +377,9 @@ export function PlayerDisplaySurface({
     const mapPayload = mapPayloadFromDisplayState(state);
     return (
       <PlayerDisplayFrame className="player-map">
-        <MapRenderer payload={mapPayload} reconnecting={showReconnectOverlay} />
+        {mapPayload?.terrain
+          ? <LivingMap payload={mapPayload} reconnecting={showReconnectOverlay} />
+          : <MapRenderer payload={mapPayload} reconnecting={showReconnectOverlay} />}
         {identifyActive ? <IdentifyOverlay /> : null}
       </PlayerDisplayFrame>
     );

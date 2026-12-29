@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
+from backend.app import terrain
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
 from backend.app.bundled_assets import BundledAssetPackError, BundledMap, find_bundled_map, load_bundled_packs
@@ -471,6 +472,7 @@ class ShowImageIn(BaseModel):
 
 
 class MapOut(BaseModel):
+    terrain: str
     id: str
     campaign_id: str
     asset_id: str
@@ -524,6 +526,7 @@ class BundledPackOut(BaseModel):
 
 
 class BundledMapOut(BaseModel):
+    terrain: str
     id: str
     pack_id: str
     title: str
@@ -585,6 +588,7 @@ class MapGridPatch(BaseModel):
 
 
 class SceneMapOut(BaseModel):
+    view_3d: bool
     id: str
     campaign_id: str
     scene_id: str
@@ -610,6 +614,7 @@ class SceneMapCreate(BaseModel):
 
 
 class SceneMapPatch(BaseModel):
+    view_3d: bool | None = None
     player_fit_mode: str | None = None
     player_grid_visible: bool | None = None
 
@@ -670,6 +675,8 @@ class FogOperationResultOut(BaseModel):
 
 
 class TokenOut(BaseModel):
+    surface: str | None
+    miniature: terrain.Miniature | None
     id: str
     campaign_id: str
     scene_id: str
@@ -698,8 +705,15 @@ class TokenOut(BaseModel):
 
 
 class TokensOut(BaseModel):
+    version: str
     tokens: list[TokenOut]
     updated_at: str
+
+
+class TerrainResult(BaseModel):
+    board: TokensOut
+    route: list[int]
+    player_display: PlayerDisplayOut | None
 
 
 class TokenMutationOut(BaseModel):
@@ -713,6 +727,7 @@ class TokenDeleteOut(BaseModel):
 
 
 class TokenCreate(BaseModel):
+    miniature: terrain.Miniature | None = None
     name: str = Field(default="Token", min_length=1, max_length=160)
     x: float | None = None
     y: float | None = None
@@ -742,6 +757,7 @@ class TokenCreate(BaseModel):
 
 
 class TokenPatch(BaseModel):
+    miniature: terrain.Miniature | None = None
     name: str | None = Field(default=None, min_length=1, max_length=160)
     x: float | None = None
     y: float | None = None
@@ -5542,6 +5558,8 @@ def _token_asset_url(asset_id: str) -> str:
 def _token_out(db: Session, token: SceneMapToken) -> TokenOut:
     asset = db.get(Asset, token.asset_id) if token.asset_id else None
     return TokenOut(
+        surface=token.surface,
+        miniature=token.miniature,
         id=token.id,
         campaign_id=token.campaign_id,
         scene_id=token.scene_id,
@@ -5579,7 +5597,7 @@ def _tokens_response(db: Session, scene_map_id: str) -> TokensOut:
         )
     )
     updated_at = max((token.updated_at for token in tokens), default=utc_now_z())
-    return TokensOut(tokens=[_token_out(db, token) for token in tokens], updated_at=updated_at)
+    return TokensOut(version=terrain.version(tokens), tokens=[_token_out(db, token) for token in tokens], updated_at=updated_at)
 
 
 def _create_asset_record(
@@ -5622,6 +5640,7 @@ def _map_asset_url(asset_id: str) -> str:
 def _map_out(db: Session, campaign_map: CampaignMap) -> MapOut:
     asset = db.get(Asset, campaign_map.asset_id)
     return MapOut(
+        terrain=terrain.terrain_id(asset.checksum if asset else "", campaign_map.width, campaign_map.height),
         id=campaign_map.id,
         campaign_id=campaign_map.campaign_id,
         asset_id=campaign_map.asset_id,
@@ -5655,6 +5674,7 @@ def _bundled_grid_out(bundled_map: BundledMap) -> BundledGridOut:
 
 def _bundled_map_out(pack_id: str, bundled_map: BundledMap) -> BundledMapOut:
     return BundledMapOut(
+        terrain=terrain.terrain_id(bundled_map.checksum_sha256, bundled_map.width, bundled_map.height),
         id=bundled_map.id,
         pack_id=pack_id,
         title=bundled_map.title,
@@ -5739,6 +5759,7 @@ def _fog_out(fog: SceneMapFogMask) -> FogMaskOut:
 def _scene_map_out(db: Session, scene_map: SceneMap) -> SceneMapOut:
     campaign_map = _require_map(db, scene_map.map_id)
     return SceneMapOut(
+        view_3d=scene_map.view_3d,
         id=scene_map.id,
         campaign_id=scene_map.campaign_id,
         scene_id=scene_map.scene_id,
@@ -5932,7 +5953,9 @@ def _public_token_payload(
     return payload
 
 
-def _public_tokens_payload(db: Session, settings, scene_map: SceneMap, campaign_map: CampaignMap) -> list[dict[str, object]]:  # noqa: ANN001
+def _public_tokens_payload(
+    db: Session, settings, scene_map: SceneMap, campaign_map: CampaignMap, *, include_terrain: bool,
+) -> list[dict[str, object]]:  # noqa: ANN001
     fog = _fog_for_scene_map(db, scene_map.id)
     fog_mask = _load_visible_fog_mask(settings, fog, campaign_map.width, campaign_map.height)
     public_tokens: list[dict[str, object]] = []
@@ -5945,11 +5968,15 @@ def _public_tokens_payload(db: Session, settings, scene_map: SceneMap, campaign_
             map_height=campaign_map.height,
         )
         if payload is not None:
+            if include_terrain:
+                payload.update(surface=token.surface, miniature=token.miniature)
             public_tokens.append(payload)
     return public_tokens
 
 
-def _create_public_map_payload(db: Session, settings, scene_map: SceneMap) -> dict[str, object]:  # noqa: ANN001
+def _create_public_map_payload(
+    db: Session, settings, scene_map: SceneMap, *, published: dict[str, object] | None = None,
+) -> dict[str, object]:  # noqa: ANN001
     campaign_map = _require_map(db, scene_map.map_id)
     asset = _require_asset(db, campaign_map.asset_id)
     if asset.visibility != "public_displayable":
@@ -5979,11 +6006,21 @@ def _create_public_map_payload(db: Session, settings, scene_map: SceneMap) -> di
             "color": campaign_map.grid_color,
             "opacity": campaign_map.grid_opacity,
         },
-        "tokens": _public_tokens_payload(db, settings, scene_map, campaign_map),
     }
     fog_payload = _public_fog_payload(db, scene_map)
     if fog_payload is not None:
+        # The existing fog mask describes the source image only. Never publish uncovered
+        # 3D geometry behind it. A new explicit publish is required to switch back.
         public_payload["fog"] = fog_payload
+    else:
+        # Keep a live projection on the variant the GM explicitly published.
+        kind = terrain.terrain_id(asset.checksum, campaign_map.width, campaign_map.height)
+        use_terrain = scene_map.view_3d if published is None else published.get("terrain") == kind
+        if use_terrain:
+            public_payload["terrain"] = kind
+    public_payload["tokens"] = _public_tokens_payload(
+        db, settings, scene_map, campaign_map, include_terrain="terrain" in public_payload
+    )
     return public_payload
 
 
@@ -5996,7 +6033,7 @@ def _public_payload_before_token_mutation(db: Session, settings, scene_map: Scen
     payload = _parse_json_object(display.payload_json) if display else {}
     if display is None or display.mode != "map" or payload.get("scene_map_id") != scene_map.id:
         return None
-    return _create_public_map_payload(db, settings, scene_map)
+    return _create_public_map_payload(db, settings, scene_map, published=payload)
 
 
 def _status_json(value: list[dict[str, object]] | None) -> str:
@@ -6010,6 +6047,11 @@ def _apply_token_data(
     data: dict[str, object],
 ) -> None:
     normalized = _normalize_token_payload(data, campaign_map)
+    if "miniature" in data:
+        token.miniature = data["miniature"]
+    if any(normalized.get(axis) is not None and normalized[axis] != getattr(token, axis) for axis in ("x", "y")):
+        # Dragging on the source image is an explicit GM placement back on the ground.
+        token.surface = None
     if "asset_id" in data:
         asset_id = data["asset_id"]
         _validate_token_asset(db, token.campaign_id, asset_id if asset_id is not None else None)
@@ -6343,14 +6385,22 @@ def _republish_scene_map_if_public_payload_changed(
     settings,  # noqa: ANN001
     scene_map: SceneMap,
     before_payload: dict[str, object] | None = None,
+    motion: tuple[str, list[int]] | None = None,
 ) -> PlayerDisplayOut | None:
     display = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
     payload = _parse_json_object(display.payload_json) if display else {}
     if display is None or display.mode != "map" or payload.get("scene_map_id") != scene_map.id:
         return None
-    next_payload = _create_public_map_payload(db, settings, scene_map)
+    next_payload = _create_public_map_payload(db, settings, scene_map, published=payload)
     if before_payload is not None and _canonical_json(before_payload) == _canonical_json(next_payload):
         return None
+    if motion and next_payload.get("terrain") == terrain.COURT:
+        token_id, path = motion
+        # Only an already visible piece can animate. A late viewer starts at the end.
+        old_ids = {t["id"] for t in payload.get("tokens", [])}
+        new_ids = {t["id"] for t in next_payload["tokens"]}
+        if len(path) > 1 and token_id in old_ids & new_ids:
+            next_payload["motion"] = {"id": token_id, "path": path}
     display.payload_json = json.dumps(next_payload)
     display.revision += 1
     display.updated_at = utc_now_z()
@@ -8263,7 +8313,8 @@ def patch_scene_map(scene_map_id: UUID, payload: SceneMapPatch, db: DbSession) -
         if "player_fit_mode" in data and data["player_fit_mode"] is not None:
             data["player_fit_mode"] = _require_fit_mode(str(data["player_fit_mode"]))
         for key, value in data.items():
-            setattr(scene_map, key, value)
+            if value is not None:
+                setattr(scene_map, key, value)
         scene_map.updated_at = utc_now_z()
     return _scene_map_out(db, scene_map)
 
@@ -8370,6 +8421,7 @@ def create_scene_map_token(
             entity_id=payload.entity_id,
             asset_id=str(payload.asset_id) if payload.asset_id else None,
             name=str(normalized["name"]),
+            miniature=payload.miniature,
             x=float(normalized["x"]),
             y=float(normalized["y"]),
             width=float(normalized["width"]),
@@ -8395,6 +8447,57 @@ def create_scene_map_token(
             before_payload,
         )
     return TokenMutationOut(token=_token_out(db, token), player_display=player_display)
+
+
+def _terrain_turn(db: Session, scene_map_id: UUID, version: str) -> tuple[SceneMap, CampaignMap, str, list[SceneMapToken]]:
+    # Serialize readers intending to move on the same SQLite board before checking occupancy.
+    db.execute(text("BEGIN IMMEDIATE"))
+    scene_map = _require_scene_map(db, scene_map_id)
+    board = _require_map(db, scene_map.map_id)
+    asset = _require_asset(db, board.asset_id)
+    tokens = _tokens_for_scene_map(db, scene_map.id)
+    if not scene_map.view_3d or terrain.version(tokens) != version:
+        raise api_error(409, "board_changed", "Картата е променена. Зареди отново позициите.")
+    return scene_map, board, terrain.terrain_id(asset.checksum, board.width, board.height), tokens
+
+
+@router.post("/api/scene-maps/{scene_map_id}/terrain/move", response_model=TerrainResult)
+def move_miniature(scene_map_id: UUID, payload: terrain.Move, request: Request, db: DbSession) -> TerrainResult:
+    settings = request.app.state.settings
+    with db.begin():
+        scene_map, board, kind, tokens = _terrain_turn(db, scene_map_id, payload.version)
+        token = next((t for t in tokens if t.id == str(payload.token_id)), None)
+        if token is None:
+            raise api_error(404, "token_not_found", "Фигурата липсва от картата.")
+        before = _public_payload_before_token_mutation(db, settings, scene_map)
+        path = terrain.move(token, payload, tokens, kind, board)
+        token.updated_at = utc_now_z()
+        db.flush()
+        display = _republish_scene_map_if_public_payload_changed(db, settings, scene_map, before, (token.id, path))
+        return TerrainResult(board=_tokens_response(db, scene_map.id), route=path, player_display=display)
+
+
+@router.post("/api/scene-maps/{scene_map_id}/terrain/company", response_model=TerrainResult)
+def add_miniatures(scene_map_id: UUID, payload: terrain.BoardRequest, request: Request, db: DbSession) -> TerrainResult:
+    settings = request.app.state.settings
+    with db.begin():
+        scene_map, _, kind, tokens = _terrain_turn(db, scene_map_id, payload.version)
+        if kind != terrain.COURT or tokens:
+            raise api_error(409, "empty_court_required", "Комплектът е за празен Обсидианов двор.")
+        before = _public_payload_before_token_mutation(db, settings, scene_map)
+        now = utc_now_z()
+        for model, (name, color) in terrain.STARTERS.items():
+            index = terrain.BOARD["positions"][model]
+            x, y = terrain.pixels(index)
+            db.add(SceneMapToken(
+                id=_new_id(), scene_map_id=scene_map.id, campaign_id=scene_map.campaign_id,
+                scene_id=scene_map.scene_id, name=name, color=color, miniature=model,
+                x=x, y=y, width=50, height=50, surface=terrain.CELLS[index]["on"],
+                visibility="player_visible", label_visibility="player_visible", created_at=now, updated_at=now,
+            ))
+        db.flush()
+        display = _republish_scene_map_if_public_payload_changed(db, settings, scene_map, before)
+        return TerrainResult(board=_tokens_response(db, scene_map.id), route=[], player_display=display)
 
 
 @router.patch("/api/tokens/{token_id}", response_model=TokenMutationOut)

@@ -136,7 +136,18 @@ export type TokenStyle = {
   opacity: number;
 };
 
+export type Terrain = "obsidian-v1" | "table-v1";
+export type Miniature = "azure" | "red" | "wolf" | "chest";
+export type Landing = { cell: number } | { x: number; y: number };
+export type TerrainResult = {
+  board: TokensResponse;
+  route: number[];
+  player_display: PlayerDisplayState | null;
+};
+
 export type SceneMapToken = {
+  surface?: string | null;
+  miniature?: Miniature | null;
   id: string;
   campaign_id: string;
   scene_id: string;
@@ -165,11 +176,14 @@ export type SceneMapToken = {
 };
 
 export type TokensResponse = {
+  version?: string;
   tokens: SceneMapToken[];
   updated_at: string;
 };
 
 export type PublicMapToken = {
+  surface?: string | null;
+  miniature?: Miniature | null;
   id: string;
   entity_id: string | null;
   asset_id: string | null;
@@ -1211,6 +1225,7 @@ export type Asset = {
 };
 
 export type MapRecord = {
+  terrain?: Terrain;
   id: string;
   campaign_id: string;
   asset_id: string;
@@ -1259,6 +1274,7 @@ export type BundledAssetPack = {
 };
 
 export type BundledMap = {
+  terrain?: Terrain;
   id: string;
   pack_id: string;
   title: string;
@@ -1280,6 +1296,7 @@ export type BundledMapCreateResult = {
 };
 
 export type SceneMap = {
+  view_3d?: boolean;
   id: string;
   campaign_id: string;
   scene_id: string;
@@ -1293,6 +1310,8 @@ export type SceneMap = {
 };
 
 export type MapRenderPayload = {
+  terrain?: Terrain;
+  motion?: { id: string; path: number[] };
   type: "map";
   scene_map_id: string;
   map_id: string;

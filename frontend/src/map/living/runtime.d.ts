@@ -1,0 +1,21 @@
+import type { Landing, MapRenderPayload } from "../../types";
+export type View = "cine" | "scene" | "plan";
+export type Action = View | "in" | "out" | "home" | "drift" | "play" | "flip";
+export type Board = {
+  sync(payload: MapRenderPayload, version?: string): void;
+  begin(id: string, event: PointerEvent): void;
+  command(action: Action): void;
+  dispose(): void;
+};
+export function createBoard(
+  canvas: HTMLCanvasElement,
+  payload: MapRenderPayload,
+  events: {
+    editable: boolean;
+    ready(): void;
+    failure(error: unknown): void;
+    hint(text: string): void;
+    locations(byId: Record<string, string>): void;
+    drop(id: string, target: Landing, previous: Landing | null, version: string): void;
+  }
+): Board;

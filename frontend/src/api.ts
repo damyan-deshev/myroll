@@ -105,6 +105,8 @@ import type {
   TokenDeleteResult,
   TokenMutationResult,
   TokensResponse,
+  Landing,
+  TerrainResult,
   WidgetPatch,
   WorkspaceWidget,
   WorkspaceWidgetsResponse
@@ -897,7 +899,7 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload)
     }),
-  patchSceneMap: (sceneMapId: string, payload: { player_fit_mode?: DisplayFitMode; player_grid_visible?: boolean }) =>
+  patchSceneMap: (sceneMapId: string, payload: { view_3d?: boolean; player_fit_mode?: DisplayFitMode; player_grid_visible?: boolean }) =>
     request<SceneMap>(`/api/scene-maps/${sceneMapId}`, {
       method: "PATCH",
       body: JSON.stringify(payload)
@@ -912,12 +914,23 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ operations })
     }),
+  moveMiniature: (sceneMapId: string, version: string, tokenId: string, landing: Landing) =>
+    request<TerrainResult>(`/api/scene-maps/${sceneMapId}/terrain/move`, {
+      method: "POST",
+      body: JSON.stringify({ version, token_id: tokenId, ...landing })
+    }),
+  addCompany: (sceneMapId: string, version: string) =>
+    request<TerrainResult>(`/api/scene-maps/${sceneMapId}/terrain/company`, {
+      method: "POST",
+      body: JSON.stringify({ version })
+    }),
   sceneMapTokens: (sceneMapId: string) => request<TokensResponse>(`/api/scene-maps/${sceneMapId}/tokens`),
   createSceneMapToken: (
     sceneMapId: string,
     payload: Partial<
       Pick<
         SceneMapToken,
+        | "miniature"
         | "name"
         | "x"
         | "y"
@@ -946,6 +959,7 @@ export const api = {
     payload: Partial<
       Pick<
         SceneMapToken,
+        | "miniature"
         | "name"
         | "x"
         | "y"

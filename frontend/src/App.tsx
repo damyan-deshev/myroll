@@ -43,6 +43,8 @@ import {
   parseWindowMessage,
   PLAYER_DISPLAY_CHANNEL
 } from "./playerDisplayTransport";
+import { LivingMap } from "./map/living/LivingMap";
+import { renderTokensFromSceneTokens } from "./map/tokenProjection";
 import { MapRenderer } from "./map/MapRenderer";
 import { clientToMapPoint, tokenDragPatch } from "./map/pointerGeometry";
 import type { MapBounds } from "./map/pointerGeometry";
@@ -111,7 +113,6 @@ import type {
   ProposalSetSummary,
   PublicSafetyWarning,
   PublicSnippet,
-  PublicMapToken,
   RuntimeState,
   Scene,
   SceneEntityRole,
@@ -3339,28 +3340,6 @@ function NotesScopeWidget(props: SharedWidgetProps) {
       {error ? <ErrorLine error={error} /> : null}
     </div>
   );
-}
-
-function renderTokensFromSceneTokens(tokens: SceneMapToken[] = []): PublicMapToken[] {
-  return tokens.map((token) => ({
-    id: token.id,
-    entity_id: token.entity_id,
-    asset_id: token.asset_id,
-    asset_url: token.asset_url,
-    name: token.label_visibility === "hidden" ? null : token.name,
-    x: token.x,
-    y: token.y,
-    width: token.width,
-    height: token.height,
-    rotation: token.rotation,
-    style: {
-      shape: token.shape,
-      color: token.color,
-      border_color: token.border_color,
-      opacity: token.opacity
-    },
-    status: token.status
-  }));
 }
 
 function fieldValueToDraft(field: CustomFieldDefinition, value: unknown): string {
@@ -6716,6 +6695,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   const [tokenName, setTokenName] = useState("Token");
   const [tokenVisibility, setTokenVisibility] = useState<SceneMapToken["visibility"]>("gm_only");
   const [tokenLabelVisibility, setTokenLabelVisibility] = useState<SceneMapToken["label_visibility"]>("gm_only");
+  const [miniature, setMiniature] = useState<SceneMapToken["miniature"]>(null);
   const [tokenShape, setTokenShape] = useState<SceneMapToken["shape"]>("circle");
   const [tokenColor, setTokenColor] = useState("#D94841");
   const [tokenBorderColor, setTokenBorderColor] = useState("#FFFFFF");
@@ -6805,6 +6785,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       }, []);
     return options.sort((a, b) => a.label.localeCompare(b.label));
   }, [bundledCollection, bundledMapsQuery.data]);
+  const featuredCourt = bundledMapsQuery.data?.find((map) => map.terrain === "obsidian-v1");
   const filteredBundledMaps = useMemo(() => {
     const search = bundledSearch.trim().toLowerCase();
     return (bundledMapsQuery.data ?? [])
@@ -6812,7 +6793,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       .filter((map) => !bundledCategory || map.category_key === bundledCategory)
       .filter((map) => {
         if (!search) return true;
-        const haystack = [map.title, map.collection, map.group, map.category_label, ...map.tags].join(" ").toLowerCase();
+        const haystack = [map.title, map.collection, map.group, map.category_label, ...map.tags, map.terrain === "obsidian-v1" ? "3D Обсидиановият двор" : ""].join(" ").toLowerCase();
         return haystack.includes(search);
       })
       .sort((a, b) => a.title.localeCompare(b.title));
@@ -6901,6 +6882,14 @@ function MapScopeWidget(props: SharedWidgetProps) {
     if (selectedSceneMap) setSelectedMapId(selectedSceneMap.map_id);
   }, [selectedSceneMap?.id, selectedSceneMap?.map_id]);
 
+  // Regular 2D edits return a single token. Only a complete server snapshot can
+  // authorise the next terrain move, so refresh that snapshot when 3D needs it.
+  useEffect(() => {
+    if (selectedSceneMap?.view_3d && tokensQuery.data && !tokensQuery.data.version) {
+      void queryClient.invalidateQueries({ queryKey: ["scene-map-tokens", selectedSceneMap.id] });
+    }
+  }, [selectedSceneMap?.view_3d, selectedSceneMap?.id, tokensQuery.data, queryClient]);
+
   useEffect(() => {
     setLocalTokens(tokensQuery.data?.tokens ?? []);
   }, [tokensQuery.data]);
@@ -6922,7 +6911,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
     gridColor !== gridBaseline.grid_color || gridOpacity !== gridBaseline.grid_opacity));
   const playerSettingsDirty = Boolean(playerSettingsBaseline && (playerFitMode !== playerSettingsBaseline.player_fit_mode ||
     playerGridVisible !== playerSettingsBaseline.player_grid_visible));
-  const tokenDirty = tokenName !== (tokenBaseline?.name ?? "Token") || tokenVisibility !== (tokenBaseline?.visibility ?? "gm_only") ||
+  const tokenDirty = miniature !== (tokenBaseline?.miniature ?? null) || tokenName !== (tokenBaseline?.name ?? "Token") || tokenVisibility !== (tokenBaseline?.visibility ?? "gm_only") ||
     tokenLabelVisibility !== (tokenBaseline?.label_visibility ?? "gm_only") || tokenShape !== (tokenBaseline?.shape ?? "circle") ||
     tokenColor !== (tokenBaseline?.color ?? "#D94841") || tokenBorderColor !== (tokenBaseline?.border_color ?? "#FFFFFF") ||
     tokenOpacity !== (tokenBaseline?.opacity ?? 1) || tokenWidth !== (tokenBaseline?.width ?? 70) ||
@@ -6937,7 +6926,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   };
   const playerSettingsDraft = { player_fit_mode: playerFitMode, player_grid_visible: playerGridVisible };
   const tokenDraftFingerprint = JSON.stringify([
-    tokenName, tokenVisibility, tokenLabelVisibility, tokenShape, tokenColor, tokenBorderColor,
+    tokenName, tokenVisibility, tokenLabelVisibility, miniature, tokenShape, tokenColor, tokenBorderColor,
     tokenOpacity, tokenWidth, tokenHeight, tokenRotation, selectedTokenAssetId, selectedTokenEntityId
   ]);
   // Mutation callbacks may finish after record selection, further typing, or a scope remount.
@@ -6992,6 +6981,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
     setTokenVisibility(token.visibility);
     setTokenLabelVisibility(token.label_visibility);
     setTokenShape(token.shape);
+    setMiniature(token.miniature ?? null);
     setTokenColor(token.color);
     setTokenBorderColor(token.border_color);
     setTokenOpacity(token.opacity);
@@ -7022,7 +7012,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       const tokens = response.tokens ?? [];
       const index = tokens.findIndex((item) => item.id === token.id);
       const next = index === -1 ? [...tokens, token] : tokens.map((item) => (item.id === token.id ? token : item));
-      return { ...response, tokens: next.sort((a, b) => a.z_index - b.z_index || a.name.localeCompare(b.name)), updated_at: token.updated_at };
+      return { ...response, version: undefined, tokens: next.sort((a, b) => a.z_index - b.z_index || a.name.localeCompare(b.name)), updated_at: token.updated_at };
     });
   }
 
@@ -7044,6 +7034,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       visibility: tokenVisibility,
       label_visibility: tokenLabelVisibility,
       shape: tokenShape,
+      miniature,
       color: tokenColor,
       border_color: tokenBorderColor,
       opacity: tokenOpacity,
@@ -7122,6 +7113,10 @@ function MapScopeWidget(props: SharedWidgetProps) {
       }
       queryClient.setQueryData<SceneMap[]>(["scene-maps", sceneMap.campaign_id, sceneMap.scene_id], (old) => old?.map((item) => item.id === sceneMap.id ? sceneMap : item));
     }
+  });
+  const toggleTerrain = useMutation({
+    mutationFn: (map: SceneMap) => api.patchSceneMap(map.id, { view_3d: !map.view_3d }),
+    onSuccess: cacheSceneMap
   });
   const sendMap = useMutation({
     // Publish the saved record. Unsaved grid/token/player drafts remain private.
@@ -7208,7 +7203,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
         setSelectedTokenId((current) => (current === result.deleted_token_id ? null : current));
       }
       queryClient.setQueryData<{ tokens: SceneMapToken[]; updated_at: string }>(["scene-map-tokens", submitted.sceneMapId], (old) =>
-        old ? { ...old, tokens: old.tokens.filter((token) => token.id !== result.deleted_token_id) } : old);
+        old ? { ...old, version: undefined, tokens: old.tokens.filter((token) => token.id !== result.deleted_token_id) } : old);
       applyPlayerDisplayResult(result.player_display);
     },
     onError: (_error, submitted) => {
@@ -7234,7 +7229,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   }, [fogQuery.data, gridColor, gridEnabled, gridOffsetX, gridOffsetY, gridOpacity, gridSize, localTokens, playerFitMode, selectedSceneMap]);
 
   const chooseMap = useMutation({
-    mutationFn: async (choice: { kind: "campaign"; map: MapRecord } | { kind: "bundled"; packId: string; assetId: string } | { kind: "upload"; file: File } | { kind: "asset"; asset: Asset }) => {
+    mutationFn: async (choice: { kind: "campaign"; map: MapRecord } | { kind: "bundled"; packId: string; assetId: string; living?: boolean } | { kind: "upload"; file: File } | { kind: "asset"; asset: Asset }) => {
       const campaignId = props.selectedCampaignId!;
       const editor = latestDraftRef.current;
       let map: MapRecord;
@@ -7267,11 +7262,14 @@ function MapScopeWidget(props: SharedWidgetProps) {
       const existingSceneMap = savedSceneMaps.find((item) => item.map_id === map.id);
       // Persist the working map choice so returning to this scene keeps it.
       // Activating this link does not activate runtime context or publish a display.
-      const sceneMap = existingSceneMap
+      let sceneMap = existingSceneMap
         ? existingSceneMap.is_active ? existingSceneMap : await api.activateSceneMap(existingSceneMap.id)
         : await api.assignSceneMap(campaignId, scene.id, {
           map_id: map.id, is_active: true, player_fit_mode: "fit", player_grid_visible: true
         });
+      if (choice.kind === "bundled" && choice.living && !sceneMap.view_3d) {
+        sceneMap = await api.patchSceneMap(sceneMap.id, { view_3d: true });
+      }
       return { scene, sceneMap, map, editor, createdScene };
     },
     onSuccess: (result) => {
@@ -7520,6 +7518,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
         visibility: tokenVisibility,
         label_visibility: tokenLabelVisibility,
         shape: tokenShape,
+        miniature,
         color: tokenColor,
         border_color: tokenBorderColor,
         opacity: tokenOpacity,
@@ -7617,11 +7616,18 @@ function MapScopeWidget(props: SharedWidgetProps) {
   return (
     <div className="map-widget">
       <div className="map-primary-actions">
-        <div><strong>{selectedSceneMap?.map.name ?? "Карта за играта"}</strong><p className="muted">Личният избор не променя екрана на играчите.</p></div>
+        <div><strong>{selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : selectedSceneMap?.map.name ?? "Карта за играта"}</strong><p className="muted">Личният избор не променя екрана на играчите.</p></div>
         <button onClick={() => setMapPickerOpen((value) => !value)} aria-expanded={mapPickerOpen} disabled={chooseMap.isPending}>
           <Plus size={14} /> {selectedSceneMap ? "Смени карта" : "Добави карта"}
         </button>
-        <button onClick={() => selectedSceneMap && sendMap.mutate(selectedSceneMap.id)} disabled={!selectedSceneMap || sendMap.isPending}>
+        {selectedSceneMap && <button
+          disabled={toggleTerrain.isPending || sendMap.isPending}
+          onClick={() => toggleTerrain.mutate(selectedSceneMap)}>
+          {selectedSceneMap.view_3d ? "2D карта" : selectedSceneMap.map.terrain === "obsidian-v1" ? "3D двор" : "3D маса"}
+        </button>}
+        {toggleTerrain.isError && <span role="alert">Изгледът не беше записан.</span>}
+        {selectedSceneMap?.view_3d && fogQuery.data?.enabled && <span className="map-publish-note">При активна мъгла играчите виждат разкритата част от 2D картата.</span>}
+        <button onClick={() => selectedSceneMap && sendMap.mutate(selectedSceneMap.id)} disabled={!selectedSceneMap || sendMap.isPending || toggleTerrain.isPending}>
           <Send size={14} /> Покажи на играчите
         </button>
         {(gridDirty || playerSettingsDirty || tokenDirty) ? <span className="map-publish-note" role="status">Показва се последният записан вариант. Запазете промените, за да ги покажете.</span> : null}
@@ -7690,6 +7696,11 @@ function MapScopeWidget(props: SharedWidgetProps) {
         </button>
       </div> : null}
       {mapPickerOpen || advancedInterface ? <div className="map-picker" aria-label="Избор на карта" aria-busy={chooseMap.isPending}>
+        {featuredCourt && <button type="button" className="living-feature" disabled={chooseMap.isPending}
+          onClick={() => startMapChoice({ kind: "bundled", packId: featuredCourt.pack_id, assetId: featuredCourt.id, living: true })}>
+          <img src="/terrain/obsidian-v1/preview.jpg" alt="" />
+          <span><strong>Обсидиановият двор · 3D</strong><small>Двор, мост и галерия над лавата</small></span>
+        </button>}
         {!advancedInterface ? <>
           <div className="fog-header"><strong>Избор на карта</strong><button onClick={() => setMapPickerOpen(false)}>Затвори</button></div>
           <label className="map-upload"><span>Качи изображение на карта</span><input type="file" accept="image/*" aria-label="Качи карта" disabled={chooseMap.isPending} onChange={(event) => {
@@ -7800,7 +7811,27 @@ function MapScopeWidget(props: SharedWidgetProps) {
       {chooseMap.isError ? <p role="alert">Картата не е свързана. Опитайте избора отново; вече добавените файлове остават в кампанията.</p> : null}
       </div> : null}
       {previewPayload || advancedInterface ? <>
-      {previewPayload ? <MapRenderer
+      {previewPayload && selectedSceneMap?.view_3d ? (
+        <LivingMap
+          payload={{ ...previewPayload, terrain: selectedSceneMap.map.terrain,
+            tokens: renderTokensFromSceneTokens(tokensQuery.data?.tokens) }}
+          edit={{
+            version: tokensQuery.data?.version,
+            tokens: tokensQuery.data?.tokens ?? [],
+            submit: (version, move) => move
+              ? api.moveMiniature(selectedSceneMap.id, version, move.id, move.target)
+              : api.addCompany(selectedSceneMap.id, version),
+            commit: (result) => {
+              queryClient.setQueryData(["scene-map-tokens", selectedSceneMap.id], result.board);
+              applyPlayerDisplayResult(result.player_display);
+            },
+            refresh: () => {
+              void queryClient.invalidateQueries({ queryKey: ["scene-map-tokens", selectedSceneMap.id] });
+              void queryClient.invalidateQueries({ queryKey: ["scene-maps", selectedSceneMap.campaign_id, selectedSceneMap.scene_id] });
+            }
+          }}
+        />
+      ) : previewPayload ? <MapRenderer
         payload={previewPayload}
         renderMode="gm"
         interactionLayer={
@@ -7813,7 +7844,9 @@ function MapScopeWidget(props: SharedWidgetProps) {
       /> : null}
       <details className="map-context-details" open={advancedInterface || undefined}>
       <summary>Мъгла и разкриване</summary>
-      <div className="fog-editor">
+      {selectedSceneMap?.view_3d ? <button onClick={() => toggleTerrain.mutate(selectedSceneMap)} disabled={toggleTerrain.isPending}>
+        Редактирай мъглата върху 2D картата
+      </button> : <div className="fog-editor">
         <div className="fog-header">
           <strong>{advancedInterface ? "Fog" : "Скриване на картата"}</strong>
           <span className={`fog-save-status status-${fogSaveStatus}`}>
@@ -7877,7 +7910,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
             ? `Revision ${fogQuery.data.revision} · draw on the map to ${fogMode}.`
             : "Enable fog to start from a fully hidden player map."}
         </p>
-      </div>
+      </div>}
       </details>
       <details ref={tokenToolsRef} className="map-context-details" open={advancedInterface || undefined}>
       <summary>Жетони</summary>
@@ -7893,9 +7926,9 @@ function MapScopeWidget(props: SharedWidgetProps) {
           <button onClick={() => createTokenAt()} disabled={!selectedSceneMap || createToken.isPending}>
             <Plus size={14} /> {advancedInterface ? "Create center" : "Добави жетон"}
           </button>
-          <button onClick={() => setPlacingToken((value) => !value)} disabled={!selectedSceneMap || createToken.isPending}>
+          {!selectedSceneMap?.view_3d && <button onClick={() => setPlacingToken((value) => !value)} disabled={!selectedSceneMap || createToken.isPending}>
             <Map size={14} /> {advancedInterface ? (placingToken ? "Click map..." : "Create by click") : (placingToken ? "Посочи място на картата…" : "Постави на картата")}
-          </button>
+          </button>}
           {tokenSaveStatus === "error" || tokensQuery.isError || advancedInterface ? <button onClick={reloadTokens} disabled={!selectedSceneMap || tokensQuery.isFetching}>
             <RotateCcw size={14} /> Reload tokens
           </button> : null}
@@ -7916,6 +7949,16 @@ function MapScopeWidget(props: SharedWidgetProps) {
                   {token.name} · {token.visibility}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            <span>Фигура в 3D</span>
+            <select value={miniature ?? ""} onChange={(e) => setMiniature((e.target.value || null) as SceneMapToken["miniature"])}>
+              <option value="">Жетон</option>
+              <option value="azure">Маг</option>
+              <option value="red">Страж</option>
+              <option value="wolf">Вълк</option>
+              <option value="chest">Сандък</option>
             </select>
           </label>
           <label>
@@ -8029,7 +8072,9 @@ function MapScopeWidget(props: SharedWidgetProps) {
           </button>
           {selectedToken ? (
             <span className="muted">
-              Center {Math.round(selectedToken.x)}, {Math.round(selectedToken.y)} · drag token to move, corner to resize.
+              {selectedSceneMap?.view_3d
+                ? "Влачи от картата или от списъка с фигури."
+                : `Center ${Math.round(selectedToken.x)}, ${Math.round(selectedToken.y)} · drag token to move, corner to resize.`}
             </span>
           ) : (
             <span className="muted">Create a token or select one from the map.</span>

@@ -1,0 +1,183 @@
+.living-board {
+  background: radial-gradient(ellipse at 50% 30%, #2c3849 0%, #131b24 55%, #080b10 100%);
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  color: #f8f2de;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.living-gm {
+  height: clamp(370px, 67vh, 930px);
+  flex: 0 0 auto;
+  border-radius: 10px;
+}
+.living-player {
+  height: 100%;
+}
+.living-board:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+}
+.living-board canvas,
+.living-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+.living-cover {
+  display: grid;
+  place-items: center;
+  background: center / cover no-repeat;
+  letter-spacing: 0.04em;
+}
+.living-bar,
+.living-controls {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 16px);
+}
+.living-bar,
+.living-roster,
+.living-hint {
+  display: flex;
+  padding: 4px;
+  background: #101621de;
+  gap: 3px;
+  border-radius: 11px;
+  border: 1px solid #ede2ca30;
+  box-shadow: 0 6px 24px #02050840;
+}
+.living-bar {
+  top: 10px;
+  width: max-content;
+  flex-wrap: wrap;
+  justify-content: center;
+  transition: opacity 0.25s;
+}
+.living-player:not([data-controls]) .living-bar:not(:has(:focus-visible)) {
+  opacity: 0;
+}
+.living-controls {
+  bottom: 10px;
+  width: max-content;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  pointer-events: none;
+}
+.living-roster {
+  pointer-events: auto;
+  overflow-x: auto;
+  max-width: calc(100cqw - 16px);
+  align-items: stretch;
+}
+.living-roster:empty {
+  display: none;
+}
+.living-hint {
+  padding: 8px 12px;
+  font-size: 13px;
+  text-align: center;
+}
+.living-hint[role="alert"] {
+  color: #ffc0a5;
+}
+.living-board button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 6px 10px;
+  justify-content: center;
+  border: 0;
+  min-height: 32px;
+  border-radius: 7px;
+  color: #eeebdf;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.living-board button svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.living-board button[aria-pressed="true"],
+.living-board button.living-add {
+  background: #edd297;
+  color: #252326;
+}
+.living-board button:hover {
+  background: #425062;
+  color: #fff;
+}
+.living-roster button[data-piece] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  text-align: left;
+}
+.living-roster small {
+  display: block;
+  color: #c4cbd6;
+  font-size: 11px;
+  margin-top: 3px;
+}
+.living-roster button span {
+  overflow: hidden;
+  max-width: 20ch;
+  text-overflow: ellipsis;
+}
+.map-picker .living-feature {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  text-align: left;
+  padding: 0;
+  border-radius: 10px;
+  background: #111923;
+  color: #f7e5c4;
+  border: 1px solid #554638;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.living-feature img {
+  width: min(230px, 38%);
+  height: 100px;
+  object-fit: cover;
+}
+.living-feature span {
+  display: grid;
+  gap: 6px;
+  padding: 0.5rem;
+  white-space: normal;
+}
+.living-feature small {
+  color: #aab8c7;
+}
+@container (max-width: 560px) {
+  .living-bar button {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  .living-roster button[data-piece] {
+    padding-inline: 5px;
+  }
+}
+.flow-player-preview .living-bar {
+  display: none;
+}
+.flow-shell .map-widget:has(.living-gm) .map-primary-actions {
+  position: static;
+}
+.living-gm {
+  scroll-margin-block: 145px 22px;
+}
