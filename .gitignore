@@ -35,3 +35,6 @@ frontend/*.tsbuildinfo
 # Playwright generated reports/traces
 artifacts/playwright-report/
 artifacts/playwright-results/
+
+# Local model weights and derived map embeddings
+data/map-search/

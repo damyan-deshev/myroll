@@ -9,12 +9,15 @@ from backend.tests.test_api import _assign_scene_map, _client, _create_campaign,
 from backend.tests.test_terrain import show
 
 
-def test_atlas_uses_fifty_distinct_existing_maps_and_exact_dimensions():
+def test_atlas_uses_distinct_existing_maps_and_exact_dimensions():
     pack = terrain.ROOT.parent / "asset_packs" / "myroll_battle_maps_production_v1"
     by_id = {a["id"]: a for a in json.loads((pack / "manifest.json").read_text())["assets"]}
-    assert Counter(len(b["decks"]) + 1 for b in terrain.PLANS.values()) == {2: 25, 3: 25}
-    assert len({b["source"] for b in terrain.BOARDS.values()}) == 51
-    assert len({b["title"] for b in terrain.PLANS.values()}) == 50
+    assert Counter(len(b["decks"]) + 1 for b in terrain.PLANS.values()) == {2: 75, 3: 75}
+    assert len({b["source"] for b in terrain.BOARDS.values()}) == 151
+    assert len({b["title"] for b in terrain.PLANS.values()}) == 150
+    assert Counter(len(b["decks"]) + 1 for b in terrain.EXPANSION.values()) == {2: 50, 3: 50}
+    categories = Counter((by_id[p["map"]]["categoryKey"], len(p["decks"])) for p in terrain.EXPANSION.values())
+    assert len(categories) == 50 and set(categories.values()) == {2}
     for kind, plan in terrain.PLANS.items():
         asset = by_id[plan["map"]]
         assert all(asset["grid"][key] == value for key, value in plan["grid"].items())
@@ -76,7 +79,8 @@ def test_registered_layout_publication_and_motion(seeded_settings):
     assert client.get("/api/terrain/unknown").status_code == 404
     cid = _create_campaign(client)["id"]
     sid = _create_scene(client, cid)["id"]
-    for kind in ("rise-merchant-v1", "rise-nebula-v1", "rise-coliseum-v1"):
+    for kind in ("rise-merchant-v1", "rise-nebula-v1", "rise-coliseum-v1",
+                 "rise-hoard-v1", "rise-delta-v1"):
         layout = client.get("/api/terrain/" + kind).json()
         assert layout == terrain.BOARDS[kind]
         board = client.post(f"/api/campaigns/{cid}/bundled-maps", json={

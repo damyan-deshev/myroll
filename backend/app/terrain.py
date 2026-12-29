@@ -21,6 +21,10 @@ TABLE = "table-v1"
 ROOT = Path(__file__).resolve().parents[2] / "bundled" / "terrain"
 BOARD = json.loads((ROOT / COURT / "board.json").read_text())
 PLANS = json.loads((ROOT / "atlas-v1" / "plans.json").read_text())
+EXPANSION = json.loads((ROOT / "atlas-v1" / "expansion.json").read_text())
+if PLANS.keys() & EXPANSION.keys():
+    raise ValueError("Duplicate atlas terrain ID")
+PLANS.update(EXPANSION)
 BOARDS = {COURT: BOARD, **{key: compile_board(plan) for key, plan in PLANS.items()}}
 BY_IMAGE = {
     (b["source"], b["grid"]["cols"] * b["grid"]["pxPerCell"], b["grid"]["rows"] * b["grid"]["pxPerCell"]): key

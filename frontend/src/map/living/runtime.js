@@ -110,7 +110,7 @@ export function createBoard(el, payload, events, layout) {
   const demo = events.demo && layout ? previewTokens(layout) : null;
   const navigation = createNavigation(layout);
   const { cells, ground, cellOf, hits, reachable, linePath, describe, isRope } = navigation;
-  const factor = layout ? layout.grid.cols / 24 : 1;
+  const factor = layout ? Math.max(layout.grid.cols / 24, layout.grid.rows / 18) : 1;
   const cineDistance = layout ? 30 * factor : 24.9;
   const stop = new AbortController(),
     { signal } = stop,

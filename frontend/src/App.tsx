@@ -6842,7 +6842,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
       return;
     }
     if (!selectedBundledPackId || !packs.some((pack) => pack.id === selectedBundledPackId)) {
-      setSelectedBundledPackId(packs[0].id);
+      const requested = initialLevels() && new URLSearchParams(location.search).get("pack");
+      setSelectedBundledPackId(packs.find((pack) => pack.id === requested)?.id ?? packs[0].id);
     }
   }, [bundledPacksQuery.data, selectedBundledPackId]);
 
@@ -7705,8 +7706,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
         </button>
       </div> : null}
       {mapPickerOpen || advancedInterface ? <div className="map-picker" aria-label="Избор на карта" aria-busy={chooseMap.isPending}>
-        <AtlasPicker maps={bundledMapsQuery.data ?? []} disabled={chooseMap.isPending}
-          onSelect={(map) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living: true })} />
+        <AtlasPicker key={selectedBundledPackId} maps={bundledMapsQuery.data ?? []} disabled={chooseMap.isPending}
+          onSelect={(map) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living: !!map.terrain && map.terrain !== "table-v1" })} />
         {featuredCourt && <button type="button" className="living-feature" disabled={chooseMap.isPending}
           onClick={() => startMapChoice({ kind: "bundled", packId: featuredCourt.pack_id, assetId: featuredCourt.id, living: true })}>
           <img src="/terrain/obsidian-v1/preview.jpg" alt="" />

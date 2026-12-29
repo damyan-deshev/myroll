@@ -48,6 +48,8 @@ That separation is the product. The UI is allowed to be practical. The boundary 
 
 ## Living maps
 
+[Browse the atlas](http://127.0.0.1:5173/gm/map?levels=all) by setting or [try the latest layouts](http://127.0.0.1:5173/gm/map?levels=new). The 608-map collection includes 75 two-level layouts, 75 three-level layouts and the Obsidian Court. [Local semantic search and incremental indexing](docs/living-maps.md#finding-an-encounter) use EmbeddingGemma 2.
+
 Every map can be played as a 3D tabletop with draggable miniatures. Open **Игра → Карта → Добави карта → Обсидиановият двор · 3D** for a multilevel encounter with a bridge, stairs, a climbable rope and a gallery. The GM and players can orbit independently or turn 180°. The scene runs locally in the browser.
 
 [Controls, publishing and preparing terrain in Blender](docs/living-maps.md) · [Terrain resource credits](frontend/public/terrain/obsidian-v1/CREDITS.md)

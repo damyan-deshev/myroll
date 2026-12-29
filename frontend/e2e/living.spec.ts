@@ -218,12 +218,14 @@ test("flat art keeps its own dimensions and tokens on a rotatable tabletop", asy
 
 for (const [levels, kind, title] of [
   [2, "rise-merchant-v1", "Къщата на търговеца"],
-  [3, "rise-nebula-v1", "Виолетовата мъглявина"]
+  [3, "rise-nebula-v1", "Виолетовата мъглявина"],
+  [2, "rise-twofires-v1", "Между два огъня"],
+  [3, "rise-hoard-v1", "Хазната на удавниците"]
 ] as const) {
   test(
     "preview and cross " + levels + " playable levels on " + kind,
     async ({ page, context, request }, info) => {
-      test.setTimeout(95000);
+      test.setTimeout(165000);
       const errors: string[] = [];
       const writes: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -251,7 +253,7 @@ for (const [levels, kind, title] of [
       const data = await (await request.get(api + "/api/terrain/" + kind)).json();
       await page.goto("/gm/map?levels=" + levels);
       const picker = page.locator(".atlas");
-      await expect(picker.locator(".atlas-card")).toHaveCount(25, { timeout: 45000 });
+      await expect(picker.locator(".atlas-card")).toHaveCount(75, { timeout: 45000 });
       const card = picker.locator(".atlas-card").filter({ hasText: title });
       await card.scrollIntoViewIfNeeded();
       await expect
@@ -265,7 +267,7 @@ for (const [levels, kind, title] of [
       });
       // Cycle beyond Chromium's WebGL context limit and back to the same entry.
       // A stale renderer would otherwise evict another live canvas on this page.
-      if (levels === 3) {
+      if (kind === "rise-nebula-v1") {
         const titles = await picker.locator(".atlas-card strong").allTextContents();
         const start = titles.findIndex((text) => text.trim() === title);
         for (let i = 1; i <= titles.length; i++) {
@@ -314,7 +316,8 @@ for (const [levels, kind, title] of [
       await board.getByRole("button", { name: "Отгоре" }).click();
       await nextFrames(page);
       const b = (await canvas.boundingBox())!;
-      const scale = (Math.min(b.width / 25.4, b.height / 19.5) * 24) / data.grid.cols;
+      const scale =
+        Math.min(b.width / 25.4, b.height / 19.5) / Math.max(data.grid.cols / 24, data.grid.rows / 18);
       type Cell = { x: number; y: number; on: string };
       const cells: Cell[] = data.cells;
       const deck = "deck" + (levels - 1);
@@ -357,3 +360,38 @@ for (const [levels, kind, title] of [
     }
   );
 }
+
+test("filter the expansion and look up related maps in the whole catalog", async ({ page }) => {
+  test.setTimeout(80000);
+  await page.goto("/gm/map?levels=new");
+  const picker = page.locator(".atlas");
+  const cards = picker.locator(".atlas-card");
+  await expect(cards).toHaveCount(100, { timeout: 45000 });
+  await expect(picker.locator(".atlas-group")).toHaveCount(10);
+  await picker.getByLabel("Брой нива").selectOption("3");
+  await expect(cards).toHaveCount(50);
+  await picker.getByLabel("Атмосфера").selectOption("Огън и буря");
+  await expect(cards).toHaveCount(4);
+  await picker.getByRole("button", { name: "Всички 608" }).click();
+  await expect(cards).toHaveCount(608);
+  const loaded = page.waitForResponse((r) => r.url().endsWith("/search"));
+  await picker.getByLabel("Търси по описание или име").fill("Тюркоазената бездна");
+  const result = await (await loaded).json();
+  await expect(cards.first().locator("strong")).toHaveText("Тюркоазената бездна");
+  if (result.available) expect(new Set(result.ids).size).toBe(608);
+  await cards.first().click();
+  const dialog = page.getByRole("dialog", { name: "Преглед на карта" });
+  const similar = page.waitForResponse((r) => r.url().endsWith("/search"));
+  await dialog.getByRole("button", { name: "Подобни" }).click();
+  const related = await (await similar).json();
+  if (related.available) expect(new Set(related.ids).size).toBe(607);
+  await expect(cards.first()).toBeVisible();
+  await expect(cards.filter({ hasText: "Тюркоазената бездна" })).toHaveCount(0);
+  await picker.getByLabel("Изчисти сходството").click();
+  await expect(cards).toHaveCount(608);
+  await cards
+    .filter({ has: page.locator("small", { hasText: "2D" }) })
+    .first()
+    .click();
+  await expect(dialog.locator(".atlas-stage img")).toBeVisible();
+});

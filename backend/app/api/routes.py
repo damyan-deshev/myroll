@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from backend.app import terrain
+from backend.app import map_search, terrain
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
 from backend.app.bundled_assets import BundledAssetPackError, BundledMap, find_bundled_map, load_bundled_packs
@@ -538,6 +538,19 @@ class BundledMapOut(BaseModel):
     height: int
     tags: list[str]
     grid: BundledGridOut
+
+
+class BundledMapSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    query: str | None = Field(default=None, min_length=1, max_length=300)
+    similar_to: str | None = Field(default=None, min_length=1, max_length=240)
+
+
+class BundledMapMatches(BaseModel):
+    available: bool
+    indexing: bool
+    ids: list[str]
 
 
 class BundledMapCreate(BaseModel):
@@ -6713,6 +6726,8 @@ def list_bundled_asset_packs(request: Request) -> list[BundledPackOut]:
         packs = load_bundled_packs(request.app.state.settings)
     except BundledAssetPackError as error:
         raise api_error(500, error.code, error.message) from error
+    for pack in packs:
+        map_search.schedule(pack)
     return [
         BundledPackOut(
             id=pack.id,
@@ -6730,7 +6745,26 @@ def list_bundled_asset_pack_maps(pack_id: str, request: Request) -> list[Bundled
     try:
         for pack in load_bundled_packs(request.app.state.settings):
             if pack.id == pack_id:
+                map_search.schedule(pack)
                 return [_bundled_map_out(pack.id, bundled_map) for bundled_map in pack.maps]
+    except BundledAssetPackError as error:
+        raise api_error(500, error.code, error.message) from error
+    raise api_error(404, "bundled_pack_not_found", "Bundled asset pack not found")
+
+
+@router.post("/api/bundled-asset-packs/{pack_id}/search", response_model=BundledMapMatches)
+def search_bundled_maps(pack_id: str, body: BundledMapSearch, request: Request) -> BundledMapMatches:
+    if bool(body.query) == bool(body.similar_to):
+        raise api_error(422, "invalid_map_search", "Избери карта или въведи описание.")
+    try:
+        for pack in load_bundled_packs(request.app.state.settings):
+            if pack.id == pack_id:
+                if body.similar_to and not any(m.id == body.similar_to for m in pack.maps):
+                    raise api_error(404, "bundled_map_not_found", "Картата липсва в комплекта.")
+                ids = map_search.search(pack, body.query, body.similar_to)
+                return BundledMapMatches(
+                    available=ids is not None, ids=ids or [], indexing=ids is None and map_search.indexing(pack)
+                )
     except BundledAssetPackError as error:
         raise api_error(500, error.code, error.message) from error
     raise api_error(404, "bundled_pack_not_found", "Bundled asset pack not found")

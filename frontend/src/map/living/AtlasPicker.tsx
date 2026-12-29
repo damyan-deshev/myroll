@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { Layers3, ArrowUpRight, ArrowLeft, ArrowRight, X } from "lucide-react";
-import { atlasEntry, atlasIds } from "./catalog";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Layers3, ArrowUpRight, ArrowLeft, ArrowRight, Search, Images, X } from "lucide-react";
+import { catalog, rankedMaps, type CatalogEntry } from "./catalog";
 import { api } from "../../api";
 import { LivingMap } from "./LivingMap";
 import type { BundledMap } from "../../types";
 
 export function initialLevels() {
   const count = new URLSearchParams(location.search).get("levels");
-  return count === "2" || count === "3" ? Number(count) : 0;
+  return count === "2" || count === "3" || count === "new" || count === "all" ? count : "";
 }
 
 type Props = {
@@ -16,86 +17,222 @@ type Props = {
   onSelect(map: BundledMap): void;
 };
 
+function useMapSearch(packId: string | undefined, query: string, similar?: string) {
+  const [delayed, setDelayed] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDelayed(query), 270);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const active = !!packId && (!!similar || query.length >= 2);
+  const result = useQuery({
+    queryKey: ["map-search", packId, query, similar],
+    enabled: active && (!!similar || delayed === query),
+    queryFn: ({ signal }) =>
+      api.searchBundledMaps(packId!, similar ? { similar_to: similar } : { query }, signal),
+    staleTime: 300000,
+    refetchOnWindowFocus: false,
+    refetchInterval: (state) => (state.state.data?.indexing && !state.state.error ? 4000 : false),
+    retry: false
+  });
+  return {
+    pending: active && result.isPending,
+    indexing: result.data?.indexing,
+    ids: result.data?.available ? result.data.ids : undefined
+  };
+}
+
 export function AtlasPicker({ maps, disabled, onSelect }: Props) {
   const [levels, setLevels] = useState(initialLevels);
-  const [preview, setPreview] = useState<number | null>(null);
-  const [query, setQuery] = useState("");
-  const byTerrain = new Map(maps.map((map) => [map.terrain, map]));
-  const entries = atlasIds.flatMap((id) => {
-    const map = byTerrain.get(id);
-    return map ? [{ ...atlasEntry(id)!, map }] : [];
-  });
-  if (!entries.length) return null;
-  const visible = entries.filter(
-    (entry) =>
-      entry.levels === levels &&
-      [entry.title, entry.about, entry.map.title, entry.map.category_label]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase())
+  const [newLevel, setNewLevel] = useState("");
+  const [group, setGroup] = useState("");
+  const [previewId, setPreviewId] = useState(() =>
+    initialLevels() ? new URLSearchParams(location.search).get("asset") : null
   );
+  const [query, setQuery] = useState("");
+  const [similar, setSimilar] = useState<CatalogEntry | null>(null);
+  const entries = useMemo(() => catalog(maps), [maps]);
+  const term = query.trim();
+  const search = useMapSearch(levels ? maps[0]?.pack_id : undefined, term, similar?.map.id);
+  if (!entries.length) return null;
+  const tabs = [
+    { key: "new", name: "Нови", items: entries.filter((e) => e.isNew) },
+    { key: "2", name: "2 нива", items: entries.filter((e) => e.levels === 2) },
+    { key: "3", name: "3 нива", items: entries.filter((e) => e.levels === 3) },
+    { key: "all", name: "Всички", items: entries }
+  ] as const;
+  const tab = tabs.find((tab) => tab.key === levels);
+  const scope = levels && !tab?.items.length ? "all" : levels;
+  const current = scope === "all" ? entries : (tab?.items ?? []);
+  const selected =
+    scope === "new" && newLevel ? current.filter((e) => e.levels === Number(newLevel)) : current;
+  const groups = new Map<string, CatalogEntry[]>();
+  for (const entry of selected) {
+    if (!groups.has(entry.group)) groups.set(entry.group, []);
+    groups.get(entry.group)!.push(entry);
+  }
+  const candidates = group ? (groups.get(group) ?? []) : [...groups.values()].flat();
+  const searching = !!term || !!similar;
+  const visible = search.pending
+    ? []
+    : searching
+      ? rankedMaps(candidates, term, similar, search.ids)
+      : candidates;
+  const preview = previewId ? visible.findIndex((entry) => entry.map.id === previewId) : -1;
+  function closePreview() {
+    setPreviewId(null);
+    const url = new URL(location.href);
+    if (url.searchParams.has("asset")) {
+      url.searchParams.delete("asset");
+      url.searchParams.delete("pack");
+      history.replaceState(history.state, "", url);
+    }
+  }
   return (
-    <section className="atlas" aria-label="Карти с нива">
+    <section className="atlas" aria-label="Атлас на картите">
       <div className="atlas-top">
         <strong>
-          <Layers3 size={18} /> Карти с нива
+          <Layers3 size={18} /> Атлас на картите
         </strong>
-        {[2, 3].map((n) => (
-          <button
-            type="button"
-            key={n}
-            aria-expanded={levels === n}
-            onClick={() => {
-              setQuery("");
-              setLevels(levels === n ? 0 : n);
-            }}
-          >
-            {n} нива <span>{entries.filter((entry) => entry.levels === n).length}</span>
-          </button>
-        ))}
-        {!!levels && (
-          <input
-            type="search"
-            aria-label="Търси в картите с нива"
-            placeholder="Карта или маршрут"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        )}
-      </div>
-      {!!levels && (
-        <div key={levels + query} className="atlas-grid">
-          {visible.map(({ map, id, title, about, image }, index) => (
+        {tabs
+          .filter((tab) => tab.items.length)
+          .map(({ key, name, items }) => (
             <button
-              key={id}
               type="button"
-              disabled={disabled}
-              className="atlas-card"
-              onClick={() => setPreview(index)}
-              title={map.title}
+              key={key}
+              aria-expanded={scope === key}
+              onClick={() => {
+                setGroup("");
+                setNewLevel("");
+                setLevels(scope === key ? "" : key);
+              }}
             >
-              <img src={image} alt="" loading="lazy" width={640} height={400} />
-              <strong>
-                {title} <ArrowUpRight aria-hidden size={16} />
-              </strong>
-              <span>{about}</span>
+              {name} <span>{items.length}</span>
             </button>
           ))}
-          {!visible.length && <p className="muted">Няма карти за това търсене.</p>}
-        </div>
+      </div>
+      {levels && (
+        <>
+          <div className="atlas-filters">
+            {similar ? (
+              <button
+                className="atlas-similar"
+                type="button"
+                onClick={() => setSimilar(null)}
+                aria-label="Изчисти сходството"
+              >
+                <Images size={16} /> <span>Подобни на „{similar.title}“</span> <X size={15} />
+              </button>
+            ) : (
+              <label className="atlas-search">
+                <Search size={16} aria-hidden />
+                <input
+                  type="search"
+                  aria-label="Търси по описание или име"
+                  maxLength={300}
+                  placeholder="Например „мост над лава“"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+            )}
+            {scope === "new" && (
+              <select
+                aria-label="Брой нива"
+                value={newLevel}
+                onChange={(e) => {
+                  setNewLevel(e.target.value);
+                  setGroup("");
+                }}
+              >
+                <option value="">Всички нива</option>
+                <option value="2">2 нива</option>
+                <option value="3">3 нива</option>
+              </select>
+            )}
+            <select aria-label="Атмосфера" value={group} onChange={(e) => setGroup(e.target.value)}>
+              <option value="">Всички теми · {selected.length}</option>
+              {[...groups].map(([key, values]) => (
+                <option key={key} value={key}>
+                  {key} · {values.length}
+                </option>
+              ))}
+            </select>
+          </div>
+          {searching && (
+            <div role="status" className="atlas-status">
+              {search.pending
+                ? "Търся в картите…"
+                : search.indexing
+                  ? "Индексирам картите · търсене по име"
+                  : search.ids
+                    ? "По сходство"
+                    : similar
+                      ? "От същата категория"
+                      : "По име и описание"}
+              {!search.pending && <span>{visible.length}</span>}
+            </div>
+          )}
+          <div
+            key={JSON.stringify([levels, newLevel, group, term, similar?.map.id])}
+            className="atlas-grid"
+            aria-busy={search.pending}
+          >
+            {visible.map(({ map, title, about, image, label, group: theme }, index) => (
+              <Fragment key={map.id}>
+                {!searching && !group && visible[index - 1]?.group !== theme && (
+                  <h4 className="atlas-group">
+                    {theme}
+                    <span>{groups.get(theme)?.length}</span>
+                  </h4>
+                )}
+                <button
+                  type="button"
+                  disabled={disabled}
+                  className="atlas-card"
+                  onClick={() => setPreviewId(map.id)}
+                  title={map.title}
+                >
+                  <div className="atlas-art">
+                    <img
+                      src={image ?? api.bundledMapPreviewUrl(map.pack_id, map.id)}
+                      alt=""
+                      loading="lazy"
+                      width={640}
+                      height={400}
+                    />
+                    <small>{label}</small>
+                  </div>
+                  <strong>
+                    {title} <ArrowUpRight aria-hidden size={16} />
+                  </strong>
+                  <span>{about}</span>
+                </button>
+              </Fragment>
+            ))}
+            {!visible.length && !search.pending && <p className="muted">Няма карти за това търсене.</p>}
+          </div>
+        </>
       )}
-      {preview !== null && visible[preview] && (
+      {preview >= 0 && visible[preview] && (
         <AtlasPreview
-          map={visible[preview].map}
+          entry={visible[preview]}
           index={preview}
           count={visible.length}
           disabled={disabled}
-          onStep={(delta) => setPreview((preview + delta + visible.length) % visible.length)}
+          onStep={(delta) =>
+            setPreviewId(visible[(preview + delta + visible.length) % visible.length].map.id)
+          }
           onSelect={() => {
-            setPreview(null);
+            closePreview();
             onSelect(visible[preview].map);
           }}
-          onClose={() => setPreview(null)}
+          onSimilar={() => {
+            setSimilar(visible[preview]);
+            closePreview();
+            setQuery("");
+            setGroup("");
+          }}
+          onClose={closePreview}
         />
       )}
     </section>
@@ -103,7 +240,8 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
 }
 
 type PreviewProps = {
-  map: BundledMap;
+  entry: CatalogEntry;
+  onSimilar(): void;
   index: number;
   count: number;
   disabled: boolean;
@@ -112,8 +250,8 @@ type PreviewProps = {
   onSelect(): void;
 };
 
-function AtlasPreview({ map, index, count, disabled, onClose, onSelect, onStep }: PreviewProps) {
-  const entry = atlasEntry(map.terrain)!;
+function AtlasPreview({ entry, index, count, disabled, onClose, onSelect, onStep, onSimilar }: PreviewProps) {
+  const { map } = entry;
   const dialog = useRef<HTMLDialogElement>(null);
   const [original, setOriginal] = useState(false);
   const url = api.bundledMapPreviewUrl(map.pack_id, map.id);
@@ -136,17 +274,19 @@ function AtlasPreview({ map, index, count, disabled, onClose, onSelect, onStep }
       <header>
         <div>
           <strong>{entry.title}</strong>
-          <small>{map.title}</small>
+          <small>{entry.image ? map.title : entry.group}</small>
         </div>
-        <button onClick={() => setOriginal(!original)} type="button">
-          {original ? "3D изглед" : "2D оригинал"}
-        </button>
+        {entry.image && (
+          <button onClick={() => setOriginal(!original)} type="button">
+            {original ? "3D изглед" : "2D оригинал"}
+          </button>
+        )}
         <button type="button" aria-label="Затвори прегледа" onClick={onClose}>
           <X size={18} />
         </button>
       </header>
       <div className="atlas-stage">
-        {original ? (
+        {original || !entry.image ? (
           <img src={url} alt={map.title} />
         ) : (
           <LivingMap
@@ -190,6 +330,9 @@ function AtlasPreview({ map, index, count, disabled, onClose, onSelect, onStep }
           </>
         )}
         <p>{entry.about}</p>
+        <button type="button" onClick={onSimilar}>
+          <Images size={16} /> Подобни
+        </button>
         <button type="button" className="atlas-select" onClick={onSelect} disabled={disabled}>
           Използвай картата
         </button>

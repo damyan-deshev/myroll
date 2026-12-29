@@ -2,7 +2,7 @@
 
 Open **Игра → Карта** at [the GM table](http://127.0.0.1:5173/gm/map). The [player display](http://127.0.0.1:5173/player) has an independent camera.
 
-1. Choose **Добави карта** or **Смени карта**. Under **Карти с нива**, browse [25 two-level maps](http://127.0.0.1:5173/gm/map?levels=2) or [25 three-level maps](http://127.0.0.1:5173/gm/map?levels=3). Each count includes the ground floor. Click a thumbnail to open an interactive preview with four sample figures. Compare **2D оригинал**, rotate the camera and use the arrow keys to browse. **Използвай картата** adds the selected terrain to the current scene. The original **Обсидиановият двор · 3D** is available separately.
+1. Choose **Добави карта** or **Смени карта**. Under **Атлас на картите**, browse [75 two-level maps](http://127.0.0.1:5173/gm/map?levels=2) or [75 three-level maps](http://127.0.0.1:5173/gm/map?levels=3). Each count includes the ground floor. Click a thumbnail to open an interactive preview with four sample figures. Compare **2D оригинал**, rotate the camera and use the arrow keys to browse. **Използвай картата** adds the selected terrain to the current scene. The original **Обсидиановият двор · 3D** is available separately.
 2. On an empty multi-level map, **Добави 4 видими фигури** creates four player-visible campaign tokens. For individual pieces, use **Жетони → Фигура в 3D** and save the token. A portrait or colored pawn works too. On maps without a layout choose **3D маса** to use the original art as a playing surface with the same miniatures.
 3. Choose **Покажи на играчите** when the scene is ready. The 2D and 3D view buttons change the GM's saved choice. Publish again to change the audience's view. Once a map is live, edits to visible tokens appear on the player display.
 4. Drag a figure by its model or from the strip along the bottom. Dots show reachable cells on each level. At an overlap, use Tab, Shift+Tab, the wheel or a sustained touch to cycle between possible destinations. Escape cancels. Undo submits the previous landing for validation against the current board.
@@ -21,6 +21,29 @@ In the Obsidian Court the guard and mage start at M9 on different levels. Try dr
 
 Solid geometry occludes the pieces. Changing the camera never moves a piece. The environment keeps moving during a drag and while a piece follows its route. Reduced motion starts the atmosphere paused.
 
+## Finding an encounter
+
+[Нови](http://127.0.0.1:5173/gm/map?levels=new) contains the latest 100 layouts. Combine **Брой нива** and **Атмосфера** to narrow the selection. [Всички](http://127.0.0.1:5173/gm/map?levels=all) includes every map in the selected pack. The current pack contains 608 artworks across ten themes. **Подобни** in a preview uses that artwork as a reference. Switch to **Всички** to include the rest of the pack.
+
+With local EmbeddingGemma 2 installed, try **дъждовна нощ над покривите**, **мост над лава** or **мрачно място за засада над вода**. The first query loads the model. **По сходство** shows up to 36 matches after filtering. The model compares the query with the original images, descriptions and available 3D previews. Exact title matches come first. For a broad query, narrow the theme, compare the 2D original and use **Подобни** from the closest scene. While a new index builds, **По име и описание** uses the local catalog text. The same text search works without model dependencies.
+
+### After generating a new map pack
+
+1. Publish a validated pack under `bundled/asset_packs/` or a directory in `MYROLL_BUNDLED_ASSET_PACKS_DIR`. The [pack format](BATTLE-MAP-ASSET-HANDOFF.md) includes artwork, descriptive titles, tags, category files and checksums. Publish the entire immutable version together. MyRoll detects a new or replaced manifest on the next catalog request.
+2. With the local model installed, opening the catalog schedules an index check in the background. Each registered pack has a separate index. New categories use their supplied labels and tags. Optional Bulgarian groups and descriptions live in [themes.json](../bundled/terrain/atlas-v1/themes.json).
+3. After publishing 3D thumbnails or as a final generation step, run the command below to finish indexing before play. The CLI and the server use the same validated registry and builder. Each image, text and scene preview is cached by content and model version. An updated complete index replaces the old file atomically. An incompatible snapshot is ignored.
+
+```sh
+source .venv/bin/activate
+python -m pip install -c requirements.txt -r requirements-map-search.txt
+# Place the local EmbeddingGemma 2 SentenceTransformers snapshot in
+# $MYROLL_DATA_DIR/map-search/embeddinggemma-2 (default data/map-search/embeddinggemma-2).
+python -m scripts.index_maps
+python -m scripts.index_maps --pack myroll_battle_maps_production_v1 --html MyRoll-Atlas.html
+```
+
+The optional HTML file contains thumbnails, keyword search and 24 precomputed neighbours per map. Open a scene directly from a card. Use `--url` for a different MyRoll frontend. Set `MYROLL_MAP_SEARCH_DIR` to relocate the entire model, cache and index directory, `MYROLL_AUTO_INDEX=0` for CLI-only updates, or `MYROLL_EMBED_DEVICE=cpu` to override Apple GPU selection. Queries stay local. The catalog excludes campaign uploads and private player state.
+
 ## State and visibility
 
 The scene map stores the view choice. A token retains its source-image pixel coordinates, miniature and supporting surface. Moving on the original 2D image places the token back on the ground. Renaming it or resizing it preserves its level. On multi-level maps each figure occupies one playable cell. A figure underneath a bridge can share the same source coordinates with a figure on it. The flat table accepts positions in the original image's coordinate system.
@@ -29,7 +52,7 @@ The server checks the board version, occupancy and route in one SQLite transacti
 
 ## Adding a map to the atlas
 
-Each entry in [plans.json](../bundled/terrain/atlas-v1/plans.json) links to an existing bundled image by its stable asset ID, SHA-256 and exact grid. The atlas order controls the picker. Each map supplies a Bulgarian title, a tactical description, an initial camera azimuth in degrees, a material palette, ground features and one or two elevated decks. The original artwork remains the ground texture. The browser builds the raised surfaces, supports, stairs, animated ornaments and local lighting from the shared layout.
+Each entry in [plans.json](../bundled/terrain/atlas-v1/plans.json) or [expansion.json](../bundled/terrain/atlas-v1/expansion.json) links to an existing bundled image by its stable asset ID, SHA-256 and exact grid. The atlas order controls the picker. Each map supplies a Bulgarian title, a tactical description, an initial camera azimuth in degrees, a material palette, ground features and one or two elevated decks. The original artwork remains the ground texture. The browser builds the raised surfaces, supports, stairs, animated ornaments and local lighting from the shared layout.
 
 Use grid units from the top left of the original map. The scene uses positive X east and positive Y north, with height in Z. The graphics layer converts this to Three.js coordinates.
 
@@ -53,7 +76,9 @@ node scripts/render-atlas.mjs
 cp ../artifacts/atlas/rise-*-v1.jpg public/terrain/atlas-v1/
 ```
 
-Pass short names such as `nebula coliseum` to re-render individual entries. Use `PLAYWRIGHT_BASE_URL` to select another Vite port and `CHROMIUM_PATH` for a local Chromium executable.
+For a single render, publish and index step, run `scripts/prepare_atlas.sh --new` from the project root with the optional search dependencies installed. The renderer looks up each terrain in the registered packs. It copies only completed previews into the public directory before refreshing the indexes.
+
+Use `--new` to render the expansion. Pass short names such as `nebula coliseum` to re-render individual entries. Use `PLAYWRIGHT_BASE_URL` to select another Vite port and `CHROMIUM_PATH` for a local Chromium executable.
 
 ## Preparing the Obsidian Court
 

@@ -1,0 +1,1552 @@
+{
+  "rise-delta-v1": {
+    "map": "myroll.battle_map.fantasy.core.dungeon.cave_complex.020",
+    "source": "389007dfb306b1ad49fd130804b6ce8666fa3c1b2faf546bf2f24587de064a88",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Подземната делта",
+    "about": "Прехвърли се от скалния език към брега над завоя на реката.",
+    "style": "cavern",
+    "angle": 17,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[0, 7, 9, 0, 11, 0, 4, 8, 6, 11, 11, 12, 22, 6, 12, 15, 9, 16, 8, 13, 0, 12, 4, 11], [12, 0, 14, 0, 12, 9, 11, 8]],
+    "sites": [["rock", 9.0, 6.0, 1.8], ["crystal", 16.0, 7.0, 1.25], ["crystal", 6.0, 14.0, 1.0], ["rock", 20.0, 3.0, 2.0]],
+    "decks": [
+      {"title": "Скален език", "tiles": [[3, 6, 11, 8], [9, 7, 11, 12], [9, 10, 19, 12], [17, 9, 21, 13]], "stairs": [[5, 6, "N", 2], [19, 9, "N", 1]]}
+    ]
+  },
+  "rise-deepwell-v1": {
+    "map": "myroll.battle_map.fantasy.core.dungeon.cave_complex.028",
+    "source": "4a552fb65cbe8f885b387a3ceb6ad5e7a2641ef997c83938d74ef61e9cb88494",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Без дъно",
+    "about": "Задръж разклона над синия кладенец, докато отрядът обикаля през мината.",
+    "style": "mine",
+    "angle": -24,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[12, 12, 1.9], [21, 15, 1.4], [4, 14, 1.3], [6, 4, 1.4]],
+    "sites": [["crystal", 12.0, 12.0, 1.6], ["tree", 9.0, 6.0, 1.2], ["torch", 16.0, 5.0, 1.1], ["crate", 19.0, 10.0, 1.3]],
+    "decks": [
+      {"title": "Товарен кран", "tiles": [[5, 7, 18, 9], [11, 7, 14, 13], [5, 6, 8, 10], [17, 5, 19, 9]], "stairs": [[12, 7, "N", 2], [5, 6, "N", 2]]}
+    ]
+  },
+  "rise-mycelium-v1": {
+    "map": "myroll.battle_map.fantasy.core.dungeon.cave_complex.024",
+    "source": "2d15b98d8d74153c257cdbe3918d5f54f770f424ffea8349f13cf941a04cba42",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Гъбарникът",
+    "about": "Скрий засадата зад гъбите или следи езерото от високото гнездо.",
+    "style": "fungal",
+    "angle": 23,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[13, 11, 2.9], [5, 4, 2], [20, 3, 2.7], [7, 13, 1.3], [4, 16, 1.8], [22, 1, 23, 2]],
+    "sites": [["mushroom", 4.0, 10.0, 1.65], ["mushroom", 18.0, 7.0, 1.55], ["mushroom", 16.0, 15.0, 1.1], ["torch", 8.0, 9.0, 0.9]],
+    "decks": [
+      {"title": "Коренище", "tiles": [[5, 5, 15, 7], [13, 6, 15, 14], [13, 12, 21, 14], [5, 5, 8, 10]], "stairs": [[13, 10, "W", 1], [5, 9, "S", 2]]},
+      {"title": "Гнездо", "tiles": [[9, 6, 16, 8], [8, 5, 11, 9]], "stairs": [[15, 7, "S", 1]]}
+    ]
+  },
+  "rise-spark-v1": {
+    "map": "myroll.battle_map.fantasy.core.dungeon.cave_complex.035",
+    "source": "5ab683b12320ad18aa0f0e67a2a90ab1f719de378c13e1a5011d6906ea60a989",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Синята искра",
+    "about": "Отведи пазача при лагерния огън и се качи до върха на кристала.",
+    "style": "cavern",
+    "angle": -16,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[10, 7, 1.55], [5, 4, 1.6], [14, 12, 1.7]],
+    "sites": [["crystal", 10.0, 7.0, 1.9], ["torch", 3.0, 14.0, 1.2], ["torch", 20.0, 4.0, 1.0], ["crystal", 16.0, 10.0, 1.3], ["tree", 8.0, 14.0, 1.0]],
+    "decks": [
+      {"title": "Свод", "tiles": [[4, 9, 20, 11], [6, 4, 8, 10], [15, 5, 18, 10], [17, 10, 20, 14]], "stairs": [[17, 5, "E", 2], [4, 10, "S", 2]]},
+      {"title": "Син връх", "tiles": [[10, 8, 2.5], [10, 7, 16, 9]], "stairs": [[11, 6, "E", 1], [11, 9, "E", 1]]}
+    ]
+  },
+  "rise-oldguard-v1": {
+    "map": "myroll.battle_map.fantasy.core.dungeon.stone_complex.012",
+    "source": "a9906f73287e0a70b67011a60928291e80e3849d04a64d0e41d221e65abb13b6",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Постът на изоставения форт",
+    "about": "От стената между двата двора се вижда кой влиза при олтара.",
+    "style": "citadel",
+    "angle": -18,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[6, 7, 10, 8], [6, 13, 10, 14], [13, 6, 15, 8], [17, 8, 19, 10]],
+    "sites": [["beacon", 8.0, 11.0, 1.7], ["tower", 18.0, 8.0, 1.5], ["torch", 20.0, 12.0, 1.2], ["pillar", 4.0, 5.0, 1.35]],
+    "decks": [
+      {"title": "Крепостен вал", "tiles": [[5, 5, 8, 9], [7, 6, 14, 8], [12, 7, 14, 14], [13, 12, 19, 14]], "stairs": [[10, 7, "S", 2], [16, 12, "N", 1]]}
+    ]
+  },
+  "rise-ablution-v1": {
+    "map": "myroll.battle_map.fantasy.core.dungeon.stone_complex.022",
+    "source": "4471a79eee7ed0ee78dae89029bc51a111f105ebd7bdf286ce0e266ea26be1fc",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Потъналият баптистерий",
+    "about": "Обходи саркофазите по галерията и слез в задната част на храма.",
+    "style": "ruin",
+    "angle": 28,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[4, 10, 3], [5, 15, 9, 17], [15, 11, 18, 14], [10, 6, 12, 9]],
+    "sites": [["orb", 4.0, 10.0, 1.65], ["pillar", 8.0, 7.0, 1.6], ["pillar", 17.0, 5.0, 1.45], ["crate", 20.0, 14.0, 1.25]],
+    "decks": [
+      {"title": "Галерия", "tiles": [[4, 8, 8, 11], [7, 9, 20, 11], [13, 4, 15, 10], [17, 9, 20, 13]], "stairs": [[10, 9, "N", 2], [14, 7, "E", 2]]}
+    ]
+  },
+  "rise-undertomb-v1": {
+    "map": "myroll.battle_map.fantasy.core.dungeon.stone_complex.010",
+    "source": "7513a0a683b212072ac1731cf905f96f5f448c9c13a2c0bc3c8a647e5a73a33a",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Проходът на покойниците",
+    "about": "Изпрати разузнавач над водата, докато другите претърсват криптата.",
+    "style": "bone",
+    "angle": 21,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[18, 2, 23, 2, 23, 7, 16, 9, 13, 8, 17, 6], [1, 9, 4, 9, 6, 16, 1, 13], [20, 14, 23, 13, 23, 18, 17, 18]],
+    "sites": [["bone", 3.0, 5.0, 1.3], ["bone", 16.0, 12.0, 1.45], ["beacon", 10.0, 14.0, 1.3], ["torch", 20.0, 9.0, 1.0]],
+    "decks": [
+      {"title": "Погребален път", "tiles": [[5, 5, 8, 12], [7, 10, 19, 12], [17, 6, 20, 11], [9, 9, 12, 14]], "stairs": [[7, 5, "E", 2], [19, 6, "N", 1], [12, 11, "S", 1]]},
+      {"title": "Таен проход", "tiles": [[7, 6, 10, 9], [8, 7, 18, 9], [15, 5, 18, 8]], "stairs": [[10, 8, "S", 1]]}
+    ]
+  },
+  "rise-votive-v1": {
+    "map": "myroll.battle_map.fantasy.core.dungeon.stone_complex.028",
+    "source": "faeac49c3bed618f83642bf278570fb418823ed6777d3e61ca70159e5da58f42",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Оброчните ниши",
+    "about": "Под огнената корона има по-тих път между гробниците.",
+    "style": "citadel",
+    "angle": -22,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[10, 4, 1.6], [6, 12, 1.8], [19, 14, 1.6]],
+    "sites": [["torch", 7.0, 5.0, 1.4], ["torch", 19.0, 6.0, 1.1], ["beacon", 14.0, 8.0, 1.35], ["tower", 11.0, 14.0, 1.25], ["torch", 3.0, 10.0, 1.0]],
+    "decks": [
+      {"title": "Катакомби", "tiles": [[4, 8, 20, 10], [4, 5, 7, 12], [17, 8, 20, 14], [11, 6, 14, 12]], "stairs": [[17, 12, "W", 2], [5, 11, "S", 2], [11, 6, "N", 2]]},
+      {"title": "Огнена корона", "tiles": [[12, 9, 3]], "stairs": [[9, 10, "W", 1], [9, 7, "W", 2]]}
+    ]
+  },
+  "rise-lodger-v1": {
+    "map": "myroll.battle_map.fantasy.core.interior.house_floor.020",
+    "source": "7d718b2b9cd5d232103660798259e439795b2e05b0c36178f2bc0341359fa5b4",
+    "grid": {"cols": 16, "rows": 12, "pxPerCell": 80, "feetPerCell": 5},
+    "title": "Стаята без ключ",
+    "about": "Излез на балкона над двора, преди преследвачите да стигнат вратата.",
+    "style": "inn",
+    "angle": 20,
+    "land": [[1, 1, 15, 11]],
+    "holes": [[2, 6, 7, 10]],
+    "sites": [["tree", 5.0, 8.0, 1.35], ["crate", 12.0, 7.0, 0.95], ["torch", 10.0, 3.0, 0.8]],
+    "decks": [
+      {"title": "Балкон", "tiles": [[3, 4, 10, 6], [9, 4, 12, 9], [11, 7, 14, 9]], "stairs": [[3, 5, "S", 1], [13, 7, "N", 1]]}
+    ]
+  },
+  "rise-spice-v1": {
+    "map": "myroll.battle_map.fantasy.core.interior.house_floor.026",
+    "source": "8072125ff06e59a3ebb3529270dab7970cd53cfbf2118d73ca6a27d892999cb3",
+    "grid": {"cols": 16, "rows": 12, "pxPerCell": 80, "feetPerCell": 5},
+    "title": "Къщата на подправките",
+    "about": "Пренеси стоката от склада по тесния коридор за слугите.",
+    "style": "bazaar",
+    "angle": -21,
+    "land": [[1, 1, 15, 11]],
+    "holes": [[6, 2, 7, 6], [12, 9, 15, 11]],
+    "sites": [["crate", 3.0, 7.0, 1.15], ["crate", 11.0, 4.0, 1.3], ["torch", 8.0, 9.0, 0.8]],
+    "decks": [
+      {"title": "Скрит коридор", "tiles": [[3, 5, 13, 7], [4, 4, 7, 7], [10, 3, 13, 6]], "stairs": [[10, 3, "W", 1]]}
+    ]
+  },
+  "rise-reveille-v1": {
+    "map": "myroll.battle_map.fantasy.core.interior.house_floor.033",
+    "source": "702f44777d0fb7aa657e38aaca7c7a211d32360a8f1296067bfd2359dadeeac6",
+    "grid": {"cols": 16, "rows": 12, "pxPerCell": 80, "feetPerCell": 5},
+    "title": "Преди тръбата",
+    "about": "Стигни до караула, докато стражата вечеря в двора на казармата.",
+    "style": "citadel",
+    "angle": 17,
+    "land": [[1, 1, 15, 11]],
+    "holes": [[5, 6, 8, 8]],
+    "sites": [["beacon", 6.0, 7.0, 1.15], ["crate", 12.0, 8.0, 0.95], ["torch", 9.0, 3.0, 0.85]],
+    "decks": [
+      {"title": "Столова", "tiles": [[2, 4, 14, 6], [3, 5, 5, 9], [10, 5, 14, 8]], "stairs": [[4, 8, "E", 1], [2, 5, "S", 1]]},
+      {"title": "Караул", "tiles": [[7, 3, 10, 6]], "stairs": [[7, 4, "W", 1]]}
+    ]
+  },
+  "rise-mess-v1": {
+    "map": "myroll.battle_map.fantasy.core.interior.house_floor.010",
+    "source": "e1e99c0b4ad0e536bc0ba44c2e16a4d70c9c74a7240976af89e9052bc627253d",
+    "grid": {"cols": 16, "rows": 12, "pxPerCell": 80, "feetPerCell": 5},
+    "title": "Обърнатата маса",
+    "about": "От тавана можеш да проследиш кой се прокрадва край огнището.",
+    "style": "inn",
+    "angle": -26,
+    "land": [[1, 1, 15, 11]],
+    "holes": [[9, 5, 10, 8]],
+    "sites": [["torch", 4.0, 7.0, 1.2], ["crate", 11.0, 9.0, 1.15], ["vial", 13.0, 3.0, 1.0]],
+    "decks": [
+      {"title": "Кухненски навес", "tiles": [[1, 6, 15, 8], [10, 3, 13, 8], [4, 4, 7, 7]], "stairs": [[8, 6, "N", 2], [2, 6, "N", 1]]},
+      {"title": "Таван", "tiles": [[6, 6, 10, 9], [8, 4, 10, 7]], "stairs": [[9, 7, "E", 1], [6, 7, "W", 1]]}
+    ]
+  },
+  "rise-wyrm-v1": {
+    "map": "myroll.battle_map.fantasy.core.large-sites.arena_lair.017",
+    "source": "3f11196ad20f96e47106d2a0d86084972ba8cb8ce4d19f3ff6fd376ab02fe8ed",
+    "grid": {"cols": 32, "rows": 24, "pxPerCell": 48, "feetPerCell": 5},
+    "title": "Щабът на змеелова",
+    "about": "Отсечи пътя между командната шатра и лагера отвъд рова.",
+    "style": "wild",
+    "angle": -27,
+    "land": [[1, 1, 31, 23]],
+    "holes": [[11, 2, 16, 2, 15, 13, 17, 20, 11, 21, 13, 12]],
+    "sites": [["tent", 8.0, 8.0, 1.7], ["tree", 19.0, 5.0, 1.5], ["tower", 25.0, 11.0, 1.65], ["torch", 8.0, 17.0, 1.2], ["crate", 22.0, 17.0, 1.3]],
+    "decks": [
+      {"title": "Полеви мост", "tiles": [[5, 10, 10, 15], [9, 11, 23, 14], [21, 7, 24, 18], [23, 15, 28, 18]], "stairs": [[5, 14, "S", 2], [26, 15, "N", 2], [16, 11, "N", 2]]}
+    ]
+  },
+  "rise-tusk-v1": {
+    "map": "myroll.battle_map.fantasy.core.large-sites.arena_lair.029",
+    "source": "406ec922654a3f6caa621013e4fd895a794ac424bfe62a8a48dbeb1ff42817d5",
+    "grid": {"cols": 32, "rows": 24, "pxPerCell": 48, "feetPerCell": 5},
+    "title": "Бивниците",
+    "about": "Два лагера делят водоемите. Дръж завоя на палисадата между тях.",
+    "style": "arena",
+    "angle": 21,
+    "land": [[1, 1, 31, 23]],
+    "holes": [[5, 5, 1.7], [9, 19, 2.9], [23, 9, 2.4], [28, 6, 2.2], [29, 19, 1.7]],
+    "sites": [["rock", 14.0, 8.0, 2.2], ["tent", 6.0, 12.0, 1.8], ["beacon", 20.0, 16.0, 1.6], ["tower", 26.0, 13.0, 1.45], ["crate", 13.0, 19.0, 1.4]],
+    "decks": [
+      {"title": "Палисада", "tiles": [[6, 8, 10, 13], [9, 8, 19, 10], [16, 9, 19, 17], [18, 15, 26, 17], [24, 12, 27, 17]], "stairs": [[6, 9, "W", 2], [25, 16, "S", 1], [17, 8, "N", 2]]}
+    ]
+  },
+  "rise-orcforge-v1": {
+    "map": "myroll.battle_map.fantasy.core.large-sites.arena_lair.025",
+    "source": "399bbcce4037a3da6933280504e69448e51b755d6ae236c3151687df18da7c8f",
+    "grid": {"cols": 32, "rows": 24, "pxPerCell": 48, "feetPerCell": 5},
+    "title": "Синята ковачница",
+    "about": "Мини над пукнатините в лавата и изненадай ковача откъм резервоара.",
+    "style": "forge",
+    "angle": -19,
+    "land": [[1, 1, 31, 23]],
+    "holes": [[8, 17, 2.8], [17, 11, 2], [28, 3, 31, 20], [3, 21, 27, 23]],
+    "sites": [["furnace", 13.0, 7.0, 1.8], ["crystal", 17.0, 11.0, 1.65], ["furnace", 23.0, 16.0, 1.65], ["rock", 6.0, 7.0, 2.0], ["torch", 10.0, 19.0, 1.4]],
+    "decks": [
+      {"title": "Леярна", "tiles": [[5, 9, 26, 12], [6, 9, 9, 18], [8, 16, 21, 18], [22, 6, 26, 11]], "stairs": [[6, 14, "W", 2], [25, 11, "S", 1], [19, 9, "N", 2]]},
+      {"title": "Греда на крана", "tiles": [[12, 6, 15, 17], [13, 6, 23, 8], [10, 14, 15, 18]], "stairs": [[10, 14, "N", 1], [14, 16, "E", 1]]}
+    ]
+  },
+  "rise-pikes-v1": {
+    "map": "myroll.battle_map.fantasy.core.large-sites.arena_lair.027",
+    "source": "6e917f71fea0bed341b04ed802bbf61e3bc9aefdc7ca6fd1271955b14a9551c3",
+    "grid": {"cols": 32, "rows": 24, "pxPerCell": 48, "feetPerCell": 5},
+    "title": "Кръгът на копията",
+    "about": "Предизвикай шампиона на ринга или стигни до ложата от трибуните.",
+    "style": "arena",
+    "angle": 25,
+    "land": [[1, 1, 31, 23]],
+    "holes": [[16, 13, 2.4], [11, 7, 1.9], [22, 15, 2]],
+    "sites": [["pillar", 5.0, 12.0, 1.85], ["pillar", 27.0, 12.0, 1.85], ["tower", 19.0, 5.0, 1.55], ["beacon", 16.0, 13.0, 1.45], ["tent", 16.0, 20.0, 1.55]],
+    "decks": [
+      {"title": "Трибуни", "tiles": [[6, 6, 10, 18], [8, 6, 24, 9], [22, 6, 26, 18], [7, 16, 25, 18]], "stairs": [[10, 6, "N", 2], [23, 17, "S", 2], [24, 6, "N", 2]]},
+      {"title": "Ложа", "tiles": [[14, 5, 19, 10], [15, 9, 17, 17], [13, 15, 20, 18]], "stairs": [[19, 15, "E", 2], [14, 7, "W", 1]]}
+    ]
+  },
+  "rise-toll-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.forest_road.005",
+    "source": "e043d58ceb5a7a501866416282010f16ef17a63d0d341e65fce434267481bbd7",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Пътният налог",
+    "about": "Устрой засада над разклона, преди керванът да стигне реката.",
+    "style": "wild",
+    "angle": 22,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[21, 0, 24, 18], [8, 6, 16, 12]],
+    "sites": [["tree", 10.0, 6.0, 1.8], ["tree", 14.0, 9.0, 1.6], ["tree", 4.0, 13.0, 1.25], ["crate", 18.0, 4.0, 1.1]],
+    "decks": [
+      {"title": "Горски пост", "tiles": [[4, 7, 9, 10], [8, 8, 18, 10], [16, 5, 19, 12]], "stairs": [[6, 7, "N", 2], [16, 11, "S", 1]]}
+    ]
+  },
+  "rise-mirage-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.forest_road.021",
+    "source": "c10f22425677f8bb200b5ab8fabced6e914b6e220af1ef279ebb3480d81e8cb1",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Лъжливият оазис",
+    "about": "Измъкни се от лагера над водата, докато следотърсачите обикалят езерото.",
+    "style": "sand",
+    "angle": -19,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[12, 7, 3.2], [1, 9, 7, 12], [20, 12, 23, 17], [21, 2, 2]],
+    "sites": [["tree", 5.0, 12.0, 1.3], ["tree", 17.0, 7.0, 1.5], ["crate", 7.0, 4.0, 1.2], ["tent", 11.0, 14.0, 1.2]],
+    "decks": [
+      {"title": "Сухият път", "tiles": [[4, 6, 7, 12], [6, 6, 17, 8], [15, 8, 17, 13], [15, 11, 20, 13]], "stairs": [[15, 11, "W", 2], [4, 6, "N", 2]]}
+    ]
+  },
+  "rise-cindertrail-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.forest_road.028",
+    "source": "3ac460fd9fee1f3034ba362d0a68f1078a697ccbc64f662135e5862e8fa5cc2d",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Следа от пепел",
+    "about": "Угасналият огън издава лагера. Наблюдавай пътеката от скалите.",
+    "style": "moon",
+    "angle": -24,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[8, 3, 10, 9], [13, 10, 17, 14]],
+    "sites": [["torch", 11.0, 6.0, 1.4], ["rock", 7.0, 10.0, 2.0], ["tree", 17.0, 6.0, 1.5], ["tree", 3.0, 6.0, 1.7]],
+    "decks": [
+      {"title": "Ловна пътека", "tiles": [[3, 9, 21, 11], [4, 5, 7, 9], [14, 10, 17, 15], [18, 5, 21, 11]], "stairs": [[9, 10, "S", 2], [19, 10, "S", 2], [3, 10, "S", 2]]},
+      {"title": "Орлови скали", "tiles": [[10, 6, 13, 12], [8, 7, 16, 9]], "stairs": [[15, 7, "E", 2], [10, 6, "W", 1]]}
+    ]
+  },
+  "rise-firefly-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.forest_road.024",
+    "source": "9e76547493cacdfcb603a0eea35b91aa9764b701e082f422ddeaadc9c3395605",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Поляната на светулките",
+    "about": "Заеми скритата площадка над огъня, за да покриеш двата изхода от поляната.",
+    "style": "wild",
+    "angle": 26,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[9, 4, 17, 8], [15, 11, 18, 13]],
+    "sites": [["tree", 11.0, 5.0, 1.6], ["tree", 17.0, 10.0, 1.8], ["torch", 8.0, 9.0, 1.1], ["tree", 20.0, 4.0, 1.2]],
+    "decks": [
+      {"title": "Между дъбовете", "tiles": [[6, 4, 8, 14], [6, 6, 19, 8], [16, 6, 19, 13], [7, 12, 17, 14]], "stairs": [[14, 6, "N", 2], [7, 11, "E", 1]]},
+      {"title": "Скрито гнездо", "tiles": [[11, 6, 14, 11], [9, 9, 16, 11]], "stairs": [[11, 6, "W", 2]]}
+    ]
+  },
+  "rise-bend-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.river_crossings.006",
+    "source": "ac1a18c0b2820c30a5e1b67692e4805683d9b65b4759f9dd920dd7ef0e942d57",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Завоят на салджиите",
+    "about": "Който държи завоя, може да спре пренасянето на товара от реката.",
+    "style": "port",
+    "angle": -26,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[2, 4, 16, 3, 16, 6, 9, 9, 2, 7], [12, 12, 14, 17], [6, 8, 7, 9]],
+    "sites": [["crate", 7.0, 10.0, 1.35], ["tree", 18.0, 13.0, 1.7], ["mast", 15.0, 7.0, 1.35], ["rock", 5.0, 9.0, 1.5]],
+    "decks": [
+      {"title": "Дървен мол", "tiles": [[4, 4, 8, 7], [7, 5, 14, 7], [12, 6, 14, 11], [11, 10, 18, 13]], "stairs": [[9, 6, "S", 1], [17, 10, "E", 1]]}
+    ]
+  },
+  "rise-saltroad-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.river_crossings.029",
+    "source": "a127e2a6bfa4bce121ac3836081a78d3ecbb76d4d01ff87453029d78e45e56fe",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Соленият път",
+    "about": "Прехвърли товара по каменния мост между двете сухи била.",
+    "style": "sand",
+    "angle": 21,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[15, 0, 18, 0, 14, 6, 16, 12, 13, 13, 10, 7], [20, 2, 23, 9], [1, 12, 5, 14, 2, 17]],
+    "sites": [["rock", 8.0, 9.0, 1.9], ["rock", 18.0, 5.0, 1.7], ["crate", 6.0, 14.0, 1.2], ["tree", 19.0, 14.0, 1.3]],
+    "decks": [
+      {"title": "Солници", "tiles": [[5, 7, 10, 11], [9, 8, 19, 10], [17, 8, 19, 14], [16, 12, 21, 15]], "stairs": [[5, 7, "N", 2], [14, 9, "S", 2]]}
+    ]
+  },
+  "rise-oxbow-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.river_crossings.001",
+    "source": "82578e9d5b84a77d068b7c51b04edc5f368439977bc67cd0237c1f63aef35fe3",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Подковата",
+    "about": "От високата арка можеш да заобиколиш стражата на бродовете.",
+    "style": "ruin",
+    "angle": -15,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 5, 6, 9, 4, 15, 1, 16], [12, 11, 2.4], [15, 14, 21, 14, 23, 5, 23, 17, 13, 17], [18, 12, 1.7], [19, 13, 20, 14]],
+    "sites": [["tree", 10.0, 14.0, 1.55], ["tower", 18.0, 7.0, 1.45], ["rock", 7.0, 5.0, 1.45], ["beacon", 21.0, 14.0, 1.0]],
+    "decks": [
+      {"title": "Бродове", "tiles": [[4, 6, 20, 8], [6, 6, 9, 14], [8, 12, 18, 14], [16, 7, 18, 13]], "stairs": [[13, 12, "N", 1], [19, 6, "N", 1]]},
+      {"title": "Висока арка", "tiles": [[11, 6, 14, 14], [9, 8, 15, 11]], "stairs": [[11, 11, "W", 2], [11, 6, "W", 1]]}
+    ]
+  },
+  "rise-sentinel-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.river_crossings.015",
+    "source": "9c86a653f20aa7d6586173f079cf08523a91d811550d54b58693da96718af963",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Стражи на разлома",
+    "about": "Раздели отряда между старите устои и часовия над водата.",
+    "style": "wild",
+    "angle": 23,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[4, 9, 2], [7, 4, 10, 4, 11, 7, 21, 10, 19, 14, 10, 10], [15, 5, 2], [20, 5, 1.5]],
+    "sites": [["tree", 6.0, 13.0, 1.5], ["rock", 14.0, 10.0, 1.5], ["tower", 18.0, 6.0, 1.5], ["tree", 21.0, 14.0, 1.0]],
+    "decks": [
+      {"title": "Стари устои", "tiles": [[3, 8, 8, 11], [7, 9, 20, 11], [17, 7, 21, 12], [11, 4, 13, 10]], "stairs": [[11, 4, "W", 2], [18, 11, "S", 1]]},
+      {"title": "Часови пост", "tiles": [[9, 9, 15, 11], [13, 7, 16, 12]], "stairs": [[9, 10, "W", 1], [15, 7, "E", 2]]}
+    ]
+  },
+  "rise-hag-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.swamp_marsh.035",
+    "source": "c4aab98044fd8054f2931f361593ddec2d11fb67aae4dc00a45960d483cd6b15",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Огледалото на вещицата",
+    "about": "Проследи вещицата от кея до колибата край черното езеро.",
+    "style": "fungal",
+    "angle": -19,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[6, 5, 10, 5, 11, 11, 8, 14, 5, 13], [14, 7, 16, 9]],
+    "sites": [["tree", 5.0, 6.0, 1.65], ["mushroom", 12.0, 13.0, 1.3], ["tent", 19.0, 9.0, 1.5], ["mushroom", 4.0, 12.0, 1.1]],
+    "decks": [
+      {"title": "Изгнил кей", "tiles": [[5, 9, 16, 11], [13, 6, 16, 13], [15, 6, 20, 8], [6, 7, 9, 10]], "stairs": [[5, 10, "S", 2], [18, 6, "N", 2]]}
+    ]
+  },
+  "rise-fen-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.swamp_marsh.021",
+    "source": "62a774cf4bf950a6ffbecc44a370b272dc7bc2b82c83fb06ebe45258044b2dd4",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Капан в тръстиките",
+    "about": "Пресрещни лодкаря, преди да изчезне зад зелената мъгла.",
+    "style": "sewer",
+    "angle": 26,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[2, 16, 5, 10, 6, 11, 4, 17], [11, 14, 19, 12, 20, 15, 10, 17], [18, 4, 21, 9, 20, 11, 17, 5]],
+    "sites": [["beacon", 8.0, 11.0, 1.3], ["tree", 13.0, 5.0, 1.6], ["mushroom", 5.0, 7.0, 1.1], ["rock", 19.0, 13.0, 1.45]],
+    "decks": [
+      {"title": "Пътека над тинята", "tiles": [[3, 10, 7, 13], [5, 8, 13, 10], [11, 6, 14, 12], [13, 9, 19, 11], [17, 9, 19, 14]], "stairs": [[13, 11, "S", 1], [6, 8, "N", 2], [11, 6, "N", 1]]}
+    ]
+  },
+  "rise-bullrush-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.swamp_marsh.012",
+    "source": "3976db1c2bea45bedcabe6fc3c969283872964474a970fc20a631fa7c81e89ba",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Тръстиковият кръг",
+    "about": "Заобиколи ритуалните камъни по скелето и отнеси дара до върха.",
+    "style": "fungal",
+    "angle": -25,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[9, 5, 1.65], [8, 11, 1.3], [17, 11, 1.6], [3, 14, 1.2]],
+    "sites": [["pillar", 5.0, 7.0, 1.6], ["pillar", 13.0, 7.0, 1.55], ["pillar", 19.0, 11.0, 1.5], ["mushroom", 11.0, 14.0, 1.3]],
+    "decks": [
+      {"title": "Ритуално скеле", "tiles": [[4, 5, 7, 12], [6, 10, 20, 12], [17, 4, 20, 11], [9, 8, 14, 11]], "stairs": [[8, 11, "S", 2], [17, 4, "W", 2]]},
+      {"title": "Дарохранителница", "tiles": [[10, 7, 14, 12], [8, 6, 15, 8]], "stairs": [[10, 8, "W", 2], [13, 8, "E", 2]]}
+    ]
+  },
+  "rise-sink-v1": {
+    "map": "myroll.battle_map.fantasy.core.wilderness.swamp_marsh.027",
+    "source": "42c7117eb3f57437f643abebbcb87607d0322c2a042925e8f8c715da3e1337cb",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Пътят на удавниците",
+    "about": "Преди да слезеш при дълбокия вир, огледай пътя от високата кула.",
+    "style": "moon",
+    "angle": 17,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[8, 5, 1.8], [14, 7, 20, 4, 19, 8, 14, 9], [15, 13, 2.3], [5, 10, 1.45], [21, 14, 1.85]],
+    "sites": [["tree", 11.0, 6.0, 1.55], ["rock", 9.0, 11.0, 1.5], ["mast", 18.0, 9.0, 1.8], ["orb", 15.0, 13.0, 1.3]],
+    "decks": [
+      {"title": "Понтон", "tiles": [[3, 6, 20, 8], [8, 6, 10, 13], [9, 11, 19, 13], [17, 7, 19, 12]], "stairs": [[8, 6, "N", 2], [19, 6, "N", 1], [3, 7, "S", 2]]},
+      {"title": "Фар", "tiles": [[11, 4, 14, 10], [12, 8, 16, 10]], "stairs": [[13, 6, "E", 2]]}
+    ]
+  },
+  "rise-spring-v1": {
+    "map": "myroll.battle_map.fantasy.core.ruins.temple_shrine.027",
+    "source": "24f77e8b1573ca33bf5ecf162a060d3748d2daf4dde4e8ceb52f459d8ff3d981",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Изворът на поклонниците",
+    "about": "Премини по древния акведукт към олтара отвъд планинския поток.",
+    "style": "ruin",
+    "angle": 20,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[12, 0, 14, 0, 13, 10, 9, 14, 5, 11, 10, 11, 12, 7], [21, 11, 23, 9, 23, 17, 21, 16]],
+    "sites": [["pillar", 7.0, 6.0, 1.7], ["pillar", 18.0, 5.0, 1.65], ["tree", 16.0, 14.0, 1.3], ["crystal", 6.0, 13.0, 1.0]],
+    "decks": [
+      {"title": "Акведукт", "tiles": [[6, 4, 10, 8], [8, 6, 19, 8], [16, 7, 19, 13]], "stairs": [[10, 7, "S", 2], [13, 7, "S", 2]]}
+    ]
+  },
+  "rise-sunken-v1": {
+    "map": "myroll.battle_map.fantasy.core.ruins.temple_shrine.002",
+    "source": "a330200ebfbb9698936db7a7890a0d121158d0234f3264af99a42576f35c6397",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Пясък под олтара",
+    "about": "От обредната тераса има пряк път към напуканата плоча.",
+    "style": "sand",
+    "angle": -23,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[4, 14, 2.1], [11, 16, 1.35], [18, 12, 22, 15], [15, 5, 17, 11]],
+    "sites": [["beacon", 9.0, 9.0, 1.6], ["pillar", 5.0, 8.0, 1.5], ["pillar", 13.0, 11.0, 1.2], ["tree", 19.0, 11.0, 1.5]],
+    "decks": [
+      {"title": "Обредна тераса", "tiles": [[5, 5, 14, 7], [5, 5, 7, 12], [6, 11, 13, 13], [12, 9, 15, 13]], "stairs": [[13, 5, "E", 2], [5, 11, "S", 1]]}
+    ]
+  },
+  "rise-cenote-v1": {
+    "map": "myroll.battle_map.fantasy.core.ruins.temple_shrine.010",
+    "source": "304b6785e9d78dded82c1afa6f1ef09a7cc9fe9d094af4b290b2e6387a4bd798",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Нефритените очи",
+    "about": "Задръж центъра на колонадата между свещените извори.",
+    "style": "marble",
+    "angle": 21,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[3, 10, 2], [10, 9, 1.9], [14, 6, 1.6], [17, 15, 2], [21, 5, 1.6]],
+    "sites": [["orb", 14.0, 6.0, 1.55], ["crystal", 10.0, 9.0, 1.2], ["pillar", 6.0, 6.0, 1.45], ["pillar", 19.0, 11.0, 1.4]],
+    "decks": [
+      {"title": "Колонада", "tiles": [[3, 8, 21, 10], [6, 5, 9, 12], [15, 7, 18, 14], [12, 12, 17, 14]], "stairs": [[17, 12, "E", 2], [3, 8, "N", 1], [11, 8, "N", 2]]},
+      {"title": "Храмово око", "tiles": [[12, 9, 2.8], [11, 6, 13, 9]], "stairs": [[11, 11, "W", 1], [14, 8, "E", 1]]}
+    ]
+  },
+  "rise-scarab-v1": {
+    "map": "myroll.battle_map.fantasy.core.ruins.temple_shrine.030",
+    "source": "227d584c2588e14d154bb6ca161efa63d9a1984aaf9a0e7904e1ec9580574539",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Стъпалата на скарабея",
+    "about": "Примами преследвачите към криптата и се върни през горния портал.",
+    "style": "sand",
+    "angle": -17,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[6, 5, 9, 8], [4, 15, 1.4], [13, 13, 1.7], [19, 5, 21, 8]],
+    "sites": [["beacon", 13.0, 4.0, 1.6], ["torch", 8.0, 14.0, 1.1], ["torch", 20.0, 14.0, 1.3], ["pillar", 4.0, 7.0, 1.6]],
+    "decks": [
+      {"title": "Стълбище на фараона", "tiles": [[4, 7, 7, 13], [5, 7, 19, 9], [17, 7, 20, 12], [9, 6, 15, 10]], "stairs": [[16, 7, "N", 2], [5, 7, "N", 2], [10, 9, "S", 1]]},
+      {"title": "Портал", "tiles": [[10, 4, 14, 9], [12, 8, 15, 12]], "stairs": [[10, 8, "W", 1], [14, 10, "E", 2]]}
+    ]
+  },
+  "rise-harbour-v1": {
+    "map": "myroll.battle_map.fantasy.core.settlement.streets_squares.027",
+    "source": "76c1c3922989d43958a0b33001a4c52b6bdb2c3d4212d93ef8ba365e8aaec4a4",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Кладенецът на моряците",
+    "about": "Избягай през терасата между двата двора на пристанището.",
+    "style": "bazaar",
+    "angle": 19,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[10, 8, 2.5], [16, 8, 2.5]],
+    "sites": [["tree", 10.0, 8.0, 1.65], ["tree", 16.0, 8.0, 1.4], ["crate", 6.0, 12.0, 1.1], ["mast", 20.0, 6.0, 1.3]],
+    "decks": [
+      {"title": "Крайбрежна тераса", "tiles": [[5, 6, 9, 10], [8, 7, 15, 9], [13, 7, 15, 14], [14, 12, 20, 14]], "stairs": [[7, 6, "N", 2], [19, 12, "N", 1]]}
+    ]
+  },
+  "rise-silk-v1": {
+    "map": "myroll.battle_map.fantasy.core.settlement.streets_squares.023",
+    "source": "c5e5a61283a4ec8f6ac7fa34b8707a2ace66c6a978ec68f4311b77c57264131d",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Улицата на коприната",
+    "about": "От платнените навеси можеш да пресрещнеш куриера на площада.",
+    "style": "bazaar",
+    "angle": -21,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[6, 8, 1.35], [13, 11, 1.3], [17, 11, 1.3]],
+    "sites": [["tree", 9.0, 7.0, 1.4], ["tent", 4.0, 13.0, 1.5], ["tent", 19.0, 7.0, 1.2], ["crate", 13.0, 14.0, 1.0]],
+    "decks": [
+      {"title": "Търговски навеси", "tiles": [[4, 5, 11, 7], [9, 6, 11, 13], [10, 10, 17, 13], [15, 7, 18, 11]], "stairs": [[10, 6, "E", 2], [16, 11, "E", 2]]}
+    ]
+  },
+  "rise-firewatch-v1": {
+    "map": "myroll.battle_map.fantasy.core.settlement.streets_squares.004",
+    "source": "aebbcc4313648d36404f16a4a2484fea827df657390d015207dd52b6b86dd435",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "След пожара",
+    "about": "Пресечи изгорелия квартал по стрехите и намери поста над фонтана.",
+    "style": "rain",
+    "angle": 24,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[6, 10, 1.9], [13, 2, 16, 6, 22, 11, 23, 17, 20, 16, 20, 12, 14, 7]],
+    "sites": [["beacon", 6.0, 10.0, 1.4], ["tower", 11.0, 6.0, 1.6], ["crate", 9.0, 14.0, 1.2], ["torch", 18.0, 12.0, 1.1]],
+    "decks": [
+      {"title": "Оцелели стрехи", "tiles": [[3, 6, 6, 13], [4, 11, 20, 13], [10, 8, 13, 13], [17, 6, 20, 13]], "stairs": [[17, 6, "N", 1], [4, 6, "N", 2]]},
+      {"title": "Пожарна кула", "tiles": [[9, 10, 15, 12], [11, 6, 14, 11]], "stairs": [[13, 8, "E", 2], [9, 11, "W", 1]]}
+    ]
+  },
+  "rise-brokenoar-v1": {
+    "map": "myroll.battle_map.fantasy.core.settlement.streets_squares.016",
+    "source": "4271b608760b413c3f2671d63d32b51dea8cd81fb97e588091305966e9f346d9",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "До Счупеното весло",
+    "about": "От табелата на кръчмата до капитанския балкон има скрит път над улицата.",
+    "style": "port",
+    "angle": -28,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[3, 5, 7, 8], [16, 6, 21, 7], [10, 11, 12, 15]],
+    "sites": [["mast", 9.0, 6.0, 1.7], ["crate", 16.0, 13.0, 1.3], ["tower", 20.0, 10.0, 1.35], ["torch", 5.0, 12.0, 1.0]],
+    "decks": [
+      {"title": "Пристанищни покриви", "tiles": [[4, 6, 8, 11], [7, 7, 20, 9], [14, 7, 17, 14], [15, 11, 20, 14]], "stairs": [[6, 6, "N", 2], [14, 12, "W", 2], [12, 7, "N", 2]]},
+      {"title": "Капитански балкон", "tiles": [[11, 6, 15, 9], [9, 8, 12, 12]], "stairs": [[11, 9, "E", 2], [14, 7, "E", 1]]}
+    ]
+  },
+  "rise-scribe-v1": {
+    "map": "myroll.battle_map.fantasy.core.interior.small_chamber.009",
+    "source": "0cdae9e8309ead6fa5f911142723682b421a156113621445cdfdce17b3d6638e",
+    "grid": {"cols": 10, "rows": 10, "pxPerCell": 128, "feetPerCell": 5},
+    "title": "Печатът на писаря",
+    "about": "Прекоси библиотеката над рафтовете и слез при кръга за призоваване.",
+    "style": "alchemy",
+    "angle": -14,
+    "land": [[1, 1, 9, 9]],
+    "holes": [[6, 7, 1]],
+    "sites": [["orb", 6.5, 7.5, 1.1], ["crate", 2.0, 7.0, 0.8], ["vial", 8.0, 2.0, 0.8]],
+    "decks": [
+      {"title": "Високи лавици", "tiles": [[1, 2, 7, 4], [5, 3, 7, 6]], "stairs": [[4, 3, "S", 1], [1, 3, "S", 2]]}
+    ]
+  },
+  "rise-candlewick-v1": {
+    "map": "myroll.battle_map.fantasy.core.interior.small_chamber.038",
+    "source": "af318971ab507e238d348af7b6011c538cfb740d3faae24680083d564e6ca2b3",
+    "grid": {"cols": 10, "rows": 10, "pxPerCell": 128, "feetPerCell": 5},
+    "title": "Кладенецът на свещите",
+    "about": "Завий при фенера над кладенеца, за да стигнеш до кабинета.",
+    "style": "moon",
+    "angle": 26,
+    "land": [[1, 1, 9, 9]],
+    "holes": [[6, 5, 7, 7]],
+    "sites": [["torch", 2.0, 2.0, 0.9], ["vial", 8.0, 6.0, 0.86], ["crystal", 6.0, 6.0, 0.7]],
+    "decks": [
+      {"title": "Архив", "tiles": [[2, 2, 4, 8], [3, 6, 7, 8]], "stairs": [[6, 6, "N", 1]]}
+    ]
+  },
+  "rise-hoard-v1": {
+    "map": "myroll.battle_map.fantasy.core.interior.small_chamber.005",
+    "source": "faaee79b2204df192ac53db6dd17890bee7d63e9dee21073fc3acbbe0b2c4e3b",
+    "grid": {"cols": 10, "rows": 10, "pxPerCell": 128, "feetPerCell": 5},
+    "title": "Хазната на удавниците",
+    "about": "Пазачите на трезора виждат всяка пътека между плитчините.",
+    "style": "sand",
+    "angle": -23,
+    "land": [[1, 1, 9, 9]],
+    "holes": [[2, 8, 1.1], [7, 1, 1]],
+    "sites": [["beacon", 5.0, 3.0, 1.0], ["crate", 8.0, 7.0, 0.8]],
+    "decks": [
+      {"title": "Пътека на монетите", "tiles": [[1, 2, 9, 4], [7, 3, 9, 7]], "stairs": [[3, 3, "S", 1], [6, 3, "S", 1]]},
+      {"title": "Трезор", "tiles": [[6, 2, 9, 5]], "stairs": [[6, 2, "W", 1]]}
+    ]
+  },
+  "rise-ashes-v1": {
+    "map": "myroll.battle_map.fantasy.core.interior.small_chamber.022",
+    "source": "11d46f44fddaa718665557704578eac3263d168c3f20287072923e9508d721d4",
+    "grid": {"cols": 10, "rows": 10, "pxPerCell": 128, "feetPerCell": 5},
+    "title": "Пепел и тамян",
+    "about": "Достигни скритото светилище по билото над разрушения под.",
+    "style": "ruin",
+    "angle": 19,
+    "land": [[1, 1, 9, 9]],
+    "holes": [[5, 3, 1]],
+    "sites": [["crystal", 5.0, 3.0, 0.8], ["torch", 8.0, 6.0, 0.8], ["pillar", 3.0, 8.0, 0.95]],
+    "decks": [
+      {"title": "Надлъжен кораб", "tiles": [[1, 1, 4, 9], [3, 7, 7, 9]], "stairs": [[3, 3, "E", 2], [3, 6, "E", 1]]},
+      {"title": "Светилище", "tiles": [[2, 6, 5, 9]], "stairs": [[2, 6, "N", 1]]}
+    ]
+  },
+  "rise-glasshouse-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.011",
+    "source": "7ca255d99c965b5c42cb2c1b94b05a7113ceb84d671a4245b1fbc42009f707b1",
+    "grid": {"cols": 16, "rows": 12, "pxPerCell": 80, "feetPerCell": 5},
+    "title": "Стъклената градина",
+    "about": "Край басейна има тясна галерия с изглед към работните маси.",
+    "style": "alchemy",
+    "angle": 18,
+    "land": [[1, 1, 15, 11]],
+    "holes": [[1, 1, 3, 10], [4, 1, 9, 3], [5, 10, 12, 11], [14, 3, 15, 10]],
+    "sites": [["vial", 6.0, 6.0, 1.05], ["crystal", 12.0, 4.0, 0.9], ["orb", 10.0, 9.0, 1.0]],
+    "decks": [
+      {"title": "Стъклена галерия", "tiles": [[4, 4, 12, 6], [10, 5, 13, 9], [4, 3, 6, 7]], "stairs": [[10, 7, "W", 1], [5, 3, "E", 1]]}
+    ]
+  },
+  "rise-twincores-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.007",
+    "source": "44e618220e748603a073201c69efdda468304570941a00c92a51731693dcb0cd",
+    "grid": {"cols": 16, "rows": 12, "pxPerCell": 80, "feetPerCell": 5},
+    "title": "Двойно запалване",
+    "about": "По сервизния мост стигаш от едната горивна камера до другата.",
+    "style": "forge",
+    "angle": -22,
+    "land": [[1, 1, 15, 11]],
+    "holes": [[1, 7, 5, 11], [13, 1, 15, 3]],
+    "sites": [["furnace", 3.0, 4.0, 1.35], ["furnace", 10.0, 5.0, 1.4], ["crate", 13.0, 9.0, 1.1]],
+    "decks": [
+      {"title": "Сервизен мост", "tiles": [[3, 5, 8, 7], [6, 4, 9, 7], [8, 4, 13, 6], [11, 6, 13, 9]], "stairs": [[11, 8, "W", 1], [6, 4, "W", 1]]}
+    ]
+  },
+  "rise-retort-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.005",
+    "source": "45ee24c82e7daa9eb8a4f1d957ea7cf0ad4c88f93386d328b8513f06b1b1f6e2",
+    "grid": {"cols": 16, "rows": 12, "pxPerCell": 80, "feetPerCell": 5},
+    "title": "Месинговата реторта",
+    "about": "От манометъра се вижда цялата зала за трансмутации.",
+    "style": "clockwork",
+    "angle": 15,
+    "land": [[1, 1, 15, 11]],
+    "holes": [[7, 7, 1.6]],
+    "sites": [["orb", 7.0, 7.0, 1.4], ["vial", 12.0, 3.0, 1.0], ["crystal", 3.0, 9.0, 0.95]],
+    "decks": [
+      {"title": "Меден обръч", "tiles": [[2, 4, 14, 6], [3, 5, 5, 9], [11, 5, 13, 9], [5, 8, 11, 10]], "stairs": [[13, 5, "S", 1], [4, 7, "E", 1]]},
+      {"title": "Манометър", "tiles": [[7, 4, 10, 8]], "stairs": [[7, 5, "W", 1]]}
+    ]
+  },
+  "rise-ether-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.arcane.prismatic_laboratory.001",
+    "source": "c34928d0aaeafced95ecb48d8e87c91ec227d0d344381476b2aa5f91f3c73e95",
+    "grid": {"cols": 16, "rows": 12, "pxPerCell": 80, "feetPerCell": 5},
+    "title": "Етерна станция",
+    "about": "Единият пазач остава при цистерната, другият поема към антената.",
+    "style": "alchemy",
+    "angle": -24,
+    "land": [[1, 1, 15, 11]],
+    "holes": [[8, 4, 10, 6], [7, 8, 1.15]],
+    "sites": [["vial", 9.0, 5.0, 1.4], ["orb", 7.0, 8.0, 1.2], ["vial", 12.0, 2.0, 1.1]],
+    "decks": [
+      {"title": "Тръбен мост", "tiles": [[1, 6, 14, 8], [3, 4, 7, 7], [11, 3, 14, 7]], "stairs": [[11, 3, "W", 1], [1, 6, "N", 2]]},
+      {"title": "Антена", "tiles": [[6, 5, 9, 8], [8, 7, 11, 9]], "stairs": [[8, 6, "E", 1]]}
+    ]
+  },
+  "rise-blacksun-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.013",
+    "source": "963fa25c41b0438d98c7ed2eeaa898fd96788cfaaf9c34e357fb87bd3e79cf6e",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Черното слънце",
+    "about": "Направи обход по базалтовия мост над огнения басейн.",
+    "style": "volcano",
+    "angle": -20,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[12, 8, 3.8], [4, 8, 1.6], [19, 8, 1.7]],
+    "sites": [["orb", 12.0, 8.0, 1.65], ["furnace", 6.0, 5.0, 1.35], ["crystal", 20.0, 14.0, 1.45], ["rock", 9.0, 13.0, 1.4]],
+    "decks": [
+      {"title": "Базалтов мост", "tiles": [[5, 8, 9, 12], [8, 9, 18, 11], [16, 6, 20, 11], [11, 6, 13, 10]], "stairs": [[9, 9, "N", 1], [18, 6, "N", 2], [16, 10, "S", 2]]}
+    ]
+  },
+  "rise-amethyst-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.002",
+    "source": "dd07a78710ee06cb2c0108fdbadeb839405941fd6c3205de822b24493b1ea5e9",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Зъбите на аметиста",
+    "about": "Зад големите кристали има заслон за стрелец срещу западния вход.",
+    "style": "cavern",
+    "angle": 27,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[5, 14, 2], [20, 4, 1.8], [21, 14, 1.8], [4, 4, 1.5]],
+    "sites": [["crystal", 5.0, 14.0, 1.7], ["crystal", 20.0, 4.0, 1.8], ["crystal", 21.0, 14.0, 1.6], ["crystal", 4.0, 4.0, 1.5], ["rock", 10.0, 7.0, 1.25]],
+    "decks": [
+      {"title": "Кристален ръб", "tiles": [[6, 5, 9, 12], [8, 10, 15, 12], [13, 6, 15, 11], [14, 6, 19, 9]], "stairs": [[16, 6, "N", 2], [6, 7, "W", 2]]}
+    ]
+  },
+  "rise-turquoise-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.010",
+    "source": "e26794570b0ee406b466cdf8124682bd959d1d0cb7b9efc460a2708ed28f3552",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Тюркоазената бездна",
+    "about": "От върха на скалата проследи пътеката сред светещите гъби.",
+    "style": "wild",
+    "angle": 23,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 7, 5, 10, 9, 16, 1, 17], [19, 14, 2], [21, 4, 1.7]],
+    "sites": [["mushroom", 6.0, 10.0, 1.5], ["mushroom", 18.0, 13.0, 1.25], ["crystal", 12.0, 7.0, 1.5], ["tree", 19.0, 6.0, 1.4]],
+    "decks": [
+      {"title": "Гъбена пътека", "tiles": [[4, 6, 20, 8], [7, 7, 10, 12], [9, 10, 17, 12], [15, 8, 17, 14]], "stairs": [[15, 12, "W", 2], [4, 6, "N", 1]]},
+      {"title": "Синя скала", "tiles": [[10, 5, 14, 9], [12, 8, 14, 12]], "stairs": [[12, 9, "W", 2], [10, 6, "W", 1]]}
+    ]
+  },
+  "rise-basalt-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.cavern.crystal_blackrock.018",
+    "source": "04a52416c23c437405761363c5202a1c3a16024e0c0df325e696367b42045a37",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Сводът на геодата",
+    "about": "Изчакай под моста, докато съгледвачът достигне лилавия връх.",
+    "style": "astral",
+    "angle": -16,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[5, 14, 2.1], [21, 5, 2], [12, 15, 1.5]],
+    "sites": [["crystal", 5.0, 14.0, 1.9], ["crystal", 21.0, 5.0, 1.7], ["crystal", 12.0, 15.0, 1.3], ["rock", 8.0, 7.0, 1.25], ["crystal", 4.0, 4.0, 1.5]],
+    "decks": [
+      {"title": "Черен базалт", "tiles": [[4, 8, 20, 10], [5, 5, 9, 9], [15, 9, 19, 13], [11, 6, 14, 12]], "stairs": [[11, 10, "W", 2], [13, 6, "E", 1], [15, 12, "W", 1]]},
+      {"title": "Лунен връх", "tiles": [[12, 9, 2.7], [11, 4, 13, 8]], "stairs": [[12, 11, "E", 1], [14, 8, "E", 1]]}
+    ]
+  },
+  "rise-smoke-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.urban.rooftops_fog.007",
+    "source": "9283f8ffd9d0e7eee6d67e4a5e36ea5b3230f95d604d1c96271edd6623bfa90e",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Последният комин",
+    "about": "Премини по мокрите керемиди между двата горящи покрива.",
+    "style": "rain",
+    "angle": 19,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[2, 4, 7, 8], [18, 4, 22, 8], [10, 12, 15, 16]],
+    "sites": [["tower", 5.0, 5.0, 1.6], ["torch", 19.0, 5.0, 1.4], ["furnace", 12.0, 13.0, 1.4], ["crate", 15.0, 9.0, 1.2]],
+    "decks": [
+      {"title": "Керемиди", "tiles": [[4, 6, 10, 9], [9, 7, 11, 12], [10, 10, 19, 12], [17, 6, 20, 10]], "stairs": [[6, 8, "S", 2], [18, 11, "S", 1]]}
+    ]
+  },
+  "rise-drizzle-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.urban.rooftops_fog.002",
+    "source": "337460795cd8c9a42d2f7bae4f2eb846e340717389eb1e6de854c2264cd64eff",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Дъжд по медните улуци",
+    "about": "Пресрещни крадеца на тесния прелез между двата квартала.",
+    "style": "rain",
+    "angle": -24,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[10, 5, 13, 5, 11, 15, 6, 16], [16, 6, 18, 7, 17, 15, 14, 15]],
+    "sites": [["beacon", 7.0, 8.0, 1.25], ["tower", 20.0, 6.0, 1.5], ["crate", 6.0, 13.0, 1.15], ["torch", 14.0, 4.0, 1.0]],
+    "decks": [
+      {"title": "Медни улуци", "tiles": [[4, 7, 8, 12], [7, 8, 19, 10], [17, 5, 21, 10], [11, 9, 14, 14]], "stairs": [[13, 10, "E", 2], [19, 9, "S", 2]]}
+    ]
+  },
+  "rise-slatewalk-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.urban.rooftops_fog.005",
+    "source": "ec192238929773b6493cff6f63a0950338fff422b0f86ab2dcd798a16cf5592c",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Над мъглата",
+    "about": "От часовниковата кула провери кой е стъпил на дъсчения мост.",
+    "style": "moon",
+    "angle": 25,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[4, 8, 7, 11], [14, 6, 18, 8], [18, 13, 21, 15]],
+    "sites": [["tower", 20.0, 5.0, 1.65], ["tree", 8.0, 7.0, 1.3], ["torch", 4.0, 12.0, 1.3], ["crate", 12.0, 11.0, 1.15]],
+    "decks": [
+      {"title": "Дъсчен мост", "tiles": [[3, 5, 7, 11], [5, 9, 20, 11], [17, 8, 21, 14], [10, 5, 12, 10]], "stairs": [[8, 10, "S", 2], [17, 8, "N", 2]]},
+      {"title": "Часовникова кула", "tiles": [[9, 8, 14, 12], [12, 6, 15, 9]], "stairs": [[9, 9, "W", 1], [13, 10, "E", 2]]}
+    ]
+  },
+  "rise-arcades-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.urban.rooftops_fog.009",
+    "source": "1ba70dda202493f0972b73325d09b25efb8d92208ad374b2e38b94ebd0bde100",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Затвореният квартал",
+    "about": "Обиколи канала по аркадите и скочи в боя откъм покрития пазар.",
+    "style": "rain",
+    "angle": -18,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[4, 6, 6, 6, 7, 12, 16, 12, 20, 7, 21, 9, 17, 15, 5, 14]],
+    "sites": [["tree", 9.0, 10.0, 1.2], ["tower", 17.0, 6.0, 1.45], ["crate", 14.0, 13.0, 1.05], ["torch", 4.0, 8.0, 1.2]],
+    "decks": [
+      {"title": "Аркади", "tiles": [[5, 5, 8, 13], [7, 5, 19, 7], [16, 6, 19, 13], [7, 11, 17, 13]], "stairs": [[16, 9, "W", 2], [7, 7, "E", 2]]},
+      {"title": "Покрит пазар", "tiles": [[10, 5, 14, 8], [11, 8, 13, 13], [9, 10, 14, 13]], "stairs": [[10, 5, "W", 2], [13, 11, "E", 1]]}
+    ]
+  },
+  "rise-flotsam-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.017",
+    "source": "33516fce1d4f8079af793575c21c96c38183dffc33cc750896af33a3b9171621",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Пиратска митница",
+    "about": "Вземи товара от пристана и го пренеси над пясъка до палмите.",
+    "style": "port",
+    "angle": -19,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[3, 2, 6, 2, 6, 11, 3, 11], [1, 11, 6, 17]],
+    "sites": [["tree", 11.0, 5.0, 1.5], ["tree", 20.0, 5.0, 1.65], ["mast", 3.0, 9.0, 1.5], ["crate", 13.0, 12.0, 1.45], ["rock", 17.0, 13.0, 1.5]],
+    "decks": [
+      {"title": "Кей за контрабанда", "tiles": [[2, 6, 9, 8], [8, 6, 11, 12], [10, 10, 17, 12], [15, 9, 18, 13]], "stairs": [[3, 6, "N", 2], [17, 10, "E", 2]]}
+    ]
+  },
+  "rise-reef-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.014",
+    "source": "d62cf366aeeadffe1ec3ec807548db9d230e2d229d9721e9d4e0d93ef8269788",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Бисерът на рифа",
+    "about": "Приближи синия камък откъм сушата или по моста от брега.",
+    "style": "sand",
+    "angle": 16,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 7, 4, 12, 4, 17, 1, 17], [16, 8, 2]],
+    "sites": [["orb", 16.0, 8.0, 1.85], ["crate", 8.0, 13.0, 1.25], ["rock", 5.0, 6.0, 1.4], ["mast", 13.0, 4.0, 1.15]],
+    "decks": [
+      {"title": "Коралова арка", "tiles": [[5, 8, 13, 10], [11, 6, 18, 8], [11, 7, 13, 11], [16, 6, 19, 12]], "stairs": [[7, 8, "N", 2], [18, 11, "S", 1]]}
+    ]
+  },
+  "rise-breakers-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.016",
+    "source": "eaa54de9f15eb24f488e039fd3190b2954c19f095c47eeefe8c8939adc4243e8",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Заливът на бурята",
+    "about": "Изведи оцелелите от разбития кораб до поста на скалата.",
+    "style": "port",
+    "angle": 24,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 7, 5, 2, 7, 10, 6, 16, 1, 16], [18, 6, 1.5], [21, 13, 1.45]],
+    "sites": [["mast", 4.0, 11.0, 1.75], ["rock", 9.0, 6.0, 1.65], ["rock", 17.0, 7.0, 1.5], ["crate", 12.0, 13.0, 1.15], ["tree", 9.0, 15.0, 1.3]],
+    "decks": [
+      {"title": "Останки от палубата", "tiles": [[4, 9, 20, 11], [8, 6, 11, 10], [14, 10, 18, 14], [17, 7, 20, 10]], "stairs": [[17, 12, "E", 2], [6, 9, "N", 2], [18, 7, "N", 1]]},
+      {"title": "Буревестник", "tiles": [[10, 9, 15, 12], [12, 5, 14, 10]], "stairs": [[10, 10, "W", 1], [14, 10, "E", 1]]}
+    ]
+  },
+  "rise-horizon-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.coast.shipwreck_beach.013",
+    "source": "56099ac5e3d96dd88b3d710460f8567b5f5052b8a66948275ed54cd05103aaaf",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Отвъд палмите",
+    "about": "Стражът в гнездото вижда всяка лодка по пътя към плажа.",
+    "style": "wild",
+    "angle": -23,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 7, 4, 10, 4, 17, 1, 17], [18, 5, 1.5]],
+    "sites": [["tree", 3.0, 5.0, 1.65], ["tree", 5.0, 14.0, 1.3], ["tree", 21.0, 11.0, 1.65], ["crate", 12.0, 9.0, 1.3], ["mast", 15.0, 5.0, 1.5]],
+    "decks": [
+      {"title": "Палмов заслон", "tiles": [[5, 5, 8, 13], [6, 7, 20, 9], [16, 6, 20, 12], [9, 8, 12, 13]], "stairs": [[17, 6, "N", 2], [8, 8, "S", 1]]},
+      {"title": "Гарваново гнездо", "tiles": [[11, 6, 15, 10], [9, 7, 12, 9]], "stairs": [[14, 8, "E", 1], [11, 6, "W", 1]]}
+    ]
+  },
+  "rise-moss-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.fey.fey_clearing.003",
+    "source": "0a570a419c775baa5cb0d9baeeed21d0cbe7b164cbe56f24ffbd069d18896abe",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Кадифеният мъх",
+    "about": "Изненадай пътниците при малкия извор от клона над поляната.",
+    "style": "fey",
+    "angle": 17,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[4, 9, 1.7], [7, 14, 1.25]],
+    "sites": [["flower", 4.0, 8.0, 1.5], ["mushroom", 14.0, 9.0, 1.4], ["tree", 20.0, 9.0, 1.6], ["mushroom", 7.0, 13.0, 1.1], ["tree", 7.0, 4.0, 1.4]],
+    "decks": [
+      {"title": "Нисък клон", "tiles": [[4, 7, 13, 9], [10, 6, 13, 12], [12, 10, 18, 12], [5, 9, 8, 13]], "stairs": [[12, 11, "S", 2], [5, 7, "N", 1]]}
+    ]
+  },
+  "rise-dewdrop-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.fey.fey_clearing.006",
+    "source": "8588562bff61cf73dcc007615b1de9af7bb78dc5c121af7313e3ceab5ed08d34",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Лунна роса",
+    "about": "Обгради каменния кладенец по обраслата с бръшлян беседка.",
+    "style": "wild",
+    "angle": -21,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[12, 10, 1.4], [3, 4, 5, 13], [19, 5, 21, 11]],
+    "sites": [["orb", 12.0, 10.0, 1.35], ["tree", 6.0, 5.0, 1.6], ["tree", 17.0, 13.0, 1.45], ["flower", 9.0, 14.0, 1.4]],
+    "decks": [
+      {"title": "Беседка", "tiles": [[7, 6, 17, 8], [7, 7, 10, 13], [15, 7, 17, 13], [9, 11, 16, 13]], "stairs": [[7, 10, "W", 2], [16, 7, "E", 2]]}
+    ]
+  },
+  "rise-toadstool-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.fey.fey_clearing.013",
+    "source": "63f4a4272b47ca1b82f88a072889ab7df991d313b11b983aa87df8fe446990f9",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Съветът на гъбите",
+    "about": "Влез в кръга по корените и изкачи шапката на най-старата гъба.",
+    "style": "fungal",
+    "angle": -18,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[5, 6, 7, 10], [17, 4, 19, 11], [10, 13, 15, 15]],
+    "sites": [["mushroom", 6.0, 6.0, 1.7], ["mushroom", 16.0, 12.0, 1.9], ["mushroom", 11.0, 6.0, 1.35], ["tree", 20.0, 9.0, 1.5], ["flower", 7.0, 12.0, 1.2]],
+    "decks": [
+      {"title": "Коренна мрежа", "tiles": [[4, 7, 20, 9], [6, 7, 8, 13], [8, 11, 17, 13], [15, 8, 17, 12]], "stairs": [[17, 8, "S", 2], [5, 8, "S", 1]]},
+      {"title": "Алена шапка", "tiles": [[12, 8, 3.1]], "stairs": [[9, 7, "W", 1], [14, 7, "E", 1]]}
+    ]
+  },
+  "rise-wisp-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.fey.fey_clearing.014",
+    "source": "e0654067836157be361054bbfd81679cd7c7a952bdfe861bf807cdf270483415",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Танцът на светлите духове",
+    "about": "Последвай златната искра до цветето над поляната.",
+    "style": "fey",
+    "angle": 24,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[14, 9, 1.7], [21, 15, 1.25]],
+    "sites": [["orb", 9.0, 7.0, 1.35], ["flower", 14.0, 9.0, 1.8], ["flower", 21.0, 15.0, 1.6], ["tree", 4.0, 5.0, 1.65], ["mushroom", 6.0, 14.0, 1.05]],
+    "decks": [
+      {"title": "Цъфнали клони", "tiles": [[5, 6, 19, 8], [8, 6, 10, 14], [14, 7, 16, 12], [12, 11, 20, 13]], "stairs": [[6, 7, "S", 2], [16, 6, "N", 2], [12, 6, "N", 2]]},
+      {"title": "Златно цвете", "tiles": [[10, 6, 14, 9], [12, 8, 15, 11]], "stairs": [[13, 7, "E", 1], [10, 6, "W", 1]]}
+    ]
+  },
+  "rise-twofires-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.hazards.lava_bridges.003",
+    "source": "0e195b0cd2b6631e42d0a54a6c3bdddc1f4a8079f443136c9a7e44f9c006132c",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Между два огъня",
+    "about": "Заобиколи пещта по моста над скалистия остров.",
+    "style": "volcano",
+    "angle": -18,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 6, 17], [18, 1, 23, 17], [4, 16, 20, 18]],
+    "sites": [["furnace", 11.0, 5.0, 1.9], ["torch", 6.0, 12.0, 1.3], ["rock", 15.0, 13.0, 1.65], ["torch", 18.0, 8.0, 1.35]],
+    "decks": [
+      {"title": "Железен мост", "tiles": [[4, 6, 8, 10], [7, 7, 17, 9], [15, 6, 20, 10], [10, 8, 13, 12]], "stairs": [[12, 10, "E", 2], [16, 6, "N", 2], [6, 6, "N", 2]]}
+    ]
+  },
+  "rise-crucible-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.hazards.lava_bridges.016",
+    "source": "a85c7c9afbc146732907ab29208eca8ccad2a017fc722c9d849e60091463faf4",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Тигелът",
+    "about": "Пренеси охладения метал над двора до разбитите порти.",
+    "style": "forge",
+    "angle": 21,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 5, 16], [19, 1, 23, 17], [4, 16, 19, 18], [12, 9, 2], [1, 16, 2, 17], [2, 16, 3, 17], [3, 16, 4, 17]],
+    "sites": [["crystal", 12.0, 9.0, 1.45], ["furnace", 17.0, 4.0, 1.6], ["torch", 8.0, 12.0, 1.2], ["rock", 14.0, 13.0, 1.45]],
+    "decks": [
+      {"title": "Порта на ковачите", "tiles": [[7, 5, 10, 12], [8, 5, 17, 7], [15, 6, 17, 12], [10, 10, 14, 12]], "stairs": [[15, 7, "W", 1], [9, 8, "E", 1]]}
+    ]
+  },
+  "rise-hearth-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.hazards.lava_bridges.011",
+    "source": "57dd6c44ed2da854f2fbdb6e3c8e29a6306a9a81f53452d4851c19a9619d50fa",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Четирите клади",
+    "about": "Отвлечи защитниците към външните клади и овладей средната площадка.",
+    "style": "volcano",
+    "angle": 25,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 5, 17], [19, 1, 23, 17], [4, 14, 8, 17], [16, 14, 20, 17]],
+    "sites": [["beacon", 7.0, 4.0, 1.4], ["beacon", 17.0, 4.0, 1.55], ["beacon", 8.0, 14.0, 1.25], ["beacon", 16.0, 14.0, 1.45]],
+    "decks": [
+      {"title": "Овъглен вал", "tiles": [[4, 8, 20, 10], [6, 5, 9, 12], [15, 6, 18, 13], [10, 7, 14, 11]], "stairs": [[12, 7, "N", 1], [15, 12, "W", 1], [9, 8, "N", 1]]},
+      {"title": "Каменен трон", "tiles": [[10, 6, 14, 10], [11, 10, 13, 13]], "stairs": [[11, 10, "W", 2]]}
+    ]
+  },
+  "rise-anvil-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.hazards.lava_bridges.018",
+    "source": "8dccd79e68486755e1e70029509bb08ecc8ad4b6a6635a21ed534b66af97ef83",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Наковалнята",
+    "about": "Изкачи решетките край лавата, за да стигнеш до чука над наковалнята.",
+    "style": "forge",
+    "angle": -22,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 5, 17], [19, 1, 23, 17], [4, 14, 8, 17], [15, 14, 20, 17], [10, 6, 14, 10]],
+    "sites": [["furnace", 12.0, 8.0, 1.7], ["beacon", 5.0, 5.0, 1.25], ["beacon", 18.0, 12.0, 1.35], ["crate", 9.0, 13.0, 1.1]],
+    "decks": [
+      {"title": "Чугунени решетки", "tiles": [[5, 5, 19, 7], [5, 6, 8, 13], [16, 6, 19, 13], [8, 11, 16, 13]], "stairs": [[8, 11, "N", 1], [9, 6, "S", 1]]},
+      {"title": "Чукът", "tiles": [[11, 5, 13, 13], [9, 6, 15, 9]], "stairs": [[12, 9, "E", 2], [12, 5, "E", 1]]}
+    ]
+  },
+  "rise-barrel-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.interior.tavern_night.001",
+    "source": "9ca84427d39e6a5d34773ad161fffd70779f2ebd64043edf8fed7d76e5b35621",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Търкулнатата бъчва",
+    "about": "Пресрещни беглеца от чардака, докато заобикаля огъня.",
+    "style": "inn",
+    "angle": 23,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[4, 3, 7, 5], [9, 14, 13, 16]],
+    "sites": [["torch", 12.0, 9.0, 1.35], ["crate", 5.0, 6.0, 1.5], ["tree", 19.0, 14.0, 1.65], ["crate", 17.0, 7.0, 1.05]],
+    "decks": [
+      {"title": "Чардак", "tiles": [[4, 5, 7, 12], [5, 5, 16, 7], [14, 6, 16, 11], [13, 10, 19, 12]], "stairs": [[13, 11, "S", 2], [8, 6, "S", 2], [4, 11, "S", 2]]}
+    ]
+  },
+  "rise-horseshoe-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.interior.tavern_night.011",
+    "source": "4b60829bc32c649cb54c5438bea6a6624dc89687b072c17f364fdf994ec72aa1",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Подковата и котвата",
+    "about": "От пруста на конюшнята пази вратата към кея.",
+    "style": "port",
+    "angle": -17,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[15, 14, 23, 17], [16, 3, 20, 7]],
+    "sites": [["crate", 6.0, 13.0, 1.25], ["torch", 17.0, 6.0, 1.2], ["mast", 8.0, 4.0, 1.45], ["crate", 19.0, 11.0, 1.15]],
+    "decks": [
+      {"title": "Пруст", "tiles": [[5, 6, 8, 13], [6, 6, 19, 8], [16, 7, 19, 11]], "stairs": [[11, 6, "N", 2], [7, 8, "E", 2]]}
+    ]
+  },
+  "rise-lanterns-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.interior.tavern_night.007",
+    "source": "99ae9695f2dc473433ada6e17464dcbdea9d37490412558fcd34281977061dc2",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Задният двор на фенерджията",
+    "about": "Сред фенерите има тайна пътека към стаята на ханджията.",
+    "style": "inn",
+    "angle": -26,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[3, 4, 6, 7], [10, 11, 13, 14], [18, 7, 21, 11]],
+    "sites": [["torch", 5.0, 5.0, 1.35], ["torch", 13.0, 6.0, 1.1], ["torch", 20.0, 9.0, 1.3], ["tree", 8.0, 10.0, 1.3], ["crate", 14.0, 13.0, 1.15]],
+    "decks": [
+      {"title": "Гостенски балкон", "tiles": [[4, 6, 20, 8], [6, 7, 8, 14], [7, 12, 15, 14], [13, 7, 16, 13]], "stairs": [[9, 12, "N", 2], [16, 7, "S", 2], [4, 7, "S", 1]]},
+      {"title": "Стая на ханджията", "tiles": [[11, 5, 15, 9], [10, 8, 12, 12]], "stairs": [[11, 6, "W", 1], [14, 6, "E", 1]]}
+    ]
+  },
+  "rise-hearthside-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.interior.tavern_night.013",
+    "source": "74197cf918b2810676c3a4c0681ea53e312be937d02500b59ef06659ba9bc15f",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Край огнището",
+    "about": "Изнеси сандъка през гредите, преди залата да се напълни.",
+    "style": "inn",
+    "angle": 18,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[2, 5, 5, 12], [19, 3, 22, 14], [8, 14, 12, 16]],
+    "sites": [["torch", 12.0, 9.0, 1.3], ["crate", 7.0, 8.0, 1.2], ["crate", 17.0, 11.0, 1.35], ["torch", 4.0, 14.0, 1.0]],
+    "decks": [
+      {"title": "Галерия на музикантите", "tiles": [[5, 5, 8, 13], [7, 5, 18, 7], [16, 6, 19, 13], [7, 11, 17, 13]], "stairs": [[18, 6, "N", 1], [11, 11, "N", 1], [12, 6, "S", 1]]},
+      {"title": "Тавански греди", "tiles": [[6, 8, 18, 10], [10, 7, 14, 11]], "stairs": [[10, 10, "W", 1], [13, 7, "E", 1]]}
+    ]
+  },
+  "rise-buttercup-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.013",
+    "source": "854fcd4e04a366eaa947cf7cee3a412ee905e7c19aede16d4d88adc3ea2e6297",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Пътеката на лютичетата",
+    "about": "Изчакай колоната при крайречните камъни и пресечи над завоя.",
+    "style": "wild",
+    "angle": -15,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 5, 17], [13, 12, 1.2], [21, 6, 1.5]],
+    "sites": [["rock", 13.0, 12.0, 1.5], ["rock", 21.0, 6.0, 1.8], ["flower", 10.0, 9.0, 1.25], ["flower", 16.0, 5.0, 1.1]],
+    "decks": [
+      {"title": "Крайречна пътека", "tiles": [[4, 7, 10, 9], [8, 6, 11, 13], [10, 11, 17, 13], [15, 9, 18, 12]], "stairs": [[17, 9, "E", 2], [5, 7, "N", 1]]}
+    ]
+  },
+  "rise-fogbank-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.017",
+    "source": "6ee5512590f69abe53a1383bf7f009be3ea8f92724f3c0784d22f770fbc78493",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Прагът на мъглата",
+    "about": "От наблюдателницата има пряк път до брега между дърветата.",
+    "style": "wild",
+    "angle": 22,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 5, 1, 3, 10, 5, 17, 1, 17], [16, 9, 1.4]],
+    "sites": [["tree", 8.0, 6.0, 1.7], ["tree", 19.0, 5.0, 1.55], ["tree", 17.0, 15.0, 1.5], ["rock", 16.0, 9.0, 1.7]],
+    "decks": [
+      {"title": "Наблюдателница", "tiles": [[4, 8, 16, 10], [7, 8, 9, 13], [12, 5, 15, 9], [14, 5, 18, 7]], "stairs": [[11, 9, "S", 2], [6, 9, "S", 1]]}
+    ]
+  },
+  "rise-grassland-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.007",
+    "source": "2fb7272d544fae56385448c5fbef2d5f4ac5e468e543565def3f24654c957783",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Зеленият брод",
+    "about": "Отвори път от брода до руините на скалистото плато.",
+    "style": "ruin",
+    "angle": 17,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 5, 17], [9, 5, 1.45], [17, 5, 1.7]],
+    "sites": [["rock", 18.0, 5.0, 1.8], ["tree", 9.0, 5.0, 1.55], ["rock", 15.0, 14.0, 1.45], ["tree", 7.0, 11.0, 1.25]],
+    "decks": [
+      {"title": "Древна стена", "tiles": [[4, 8, 21, 10], [10, 5, 13, 10], [7, 9, 10, 14], [16, 9, 19, 14]], "stairs": [[16, 10, "W", 2], [5, 8, "N", 1], [10, 9, "S", 1]]},
+      {"title": "Врата на платото", "tiles": [[11, 7, 16, 11], [13, 5, 15, 7]], "stairs": [[15, 9, "E", 1], [11, 8, "W", 1]]}
+    ]
+  },
+  "rise-spray-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.012",
+    "source": "61dfd19555edd59d80064c303f866f78c4d86e0bbfd1b10acd7436fe0d3471de",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Под водната завеса",
+    "about": "Проследи беглеца по скелето до заслона над водопада.",
+    "style": "port",
+    "angle": -24,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 5, 17], [7, 10, 1.95], [20, 6, 1.35]],
+    "sites": [["rock", 7.0, 10.0, 2.1], ["rock", 20.0, 6.0, 1.5], ["mast", 11.0, 5.0, 1.35], ["tree", 17.0, 14.0, 1.45]],
+    "decks": [
+      {"title": "Измокрено скеле", "tiles": [[5, 5, 8, 13], [6, 6, 18, 8], [13, 7, 16, 13], [8, 11, 19, 13]], "stairs": [[15, 9, "E", 1], [9, 6, "N", 1], [12, 6, "N", 2]]},
+      {"title": "Заслон", "tiles": [[8, 8, 15, 10], [10, 6, 13, 11]], "stairs": [[10, 7, "W", 1], [10, 10, "W", 1]]}
+    ]
+  },
+  "rise-dust-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.ruins.clean_arena.008",
+    "source": "0951228bbfe0eb740da4d34ef3eb83a0aeba26f755b24eaeb986c03030930586",
+    "grid": {"cols": 32, "rows": 24, "pxPerCell": 48, "feetPerCell": 5},
+    "title": "Пясък в очите",
+    "about": "Използвай страничната трибуна, за да заобиколиш дуела при скалите.",
+    "style": "arena",
+    "angle": 23,
+    "land": [[1, 1, 31, 23]],
+    "holes": [[4, 5, 7, 10], [24, 14, 29, 18], [16, 12, 1.5]],
+    "sites": [["rock", 17.0, 12.0, 1.8], ["tree", 26.0, 6.0, 1.7], ["tree", 6.0, 17.0, 1.65], ["beacon", 11.0, 7.0, 1.5]],
+    "decks": [
+      {"title": "Странична трибуна", "tiles": [[7, 6, 11, 16], [9, 14, 20, 17], [18, 10, 21, 15], [20, 10, 26, 12]], "stairs": [[14, 14, "N", 2], [24, 10, "N", 1], [7, 6, "W", 1]]}
+    ]
+  },
+  "rise-laurels-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.ruins.clean_arena.004",
+    "source": "0cdaf4aeac1bb274e44a1375fc6861e1be48c232ac60dc92858aaef231d52c8f",
+    "grid": {"cols": 32, "rows": 24, "pxPerCell": 48, "feetPerCell": 5},
+    "title": "Лавровият венец",
+    "about": "Първенецът трябва да премине по извитата галерия до портата.",
+    "style": "citadel",
+    "angle": -18,
+    "land": [[1, 1, 31, 23]],
+    "holes": [[14, 14, 1.5], [19, 11, 1.25]],
+    "sites": [["rock", 14.0, 14.0, 1.8], ["pillar", 7.0, 8.0, 1.65], ["pillar", 25.0, 8.0, 1.75], ["tower", 19.0, 19.0, 1.7]],
+    "decks": [
+      {"title": "Галерия на победителите", "tiles": [[6, 8, 10, 14], [9, 6, 15, 9], [13, 5, 20, 8], [18, 7, 24, 10], [22, 9, 26, 16]], "stairs": [[11, 8, "S", 2], [25, 14, "E", 2]]}
+    ]
+  },
+  "rise-banners-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.ruins.clean_arena.006",
+    "source": "a3e175e8cf920dda5c419318bbadcb37bcdc4321db6b1b37253571df0b89b3f5",
+    "grid": {"cols": 32, "rows": 24, "pxPerCell": 48, "feetPerCell": 5},
+    "title": "Падналите знамена",
+    "about": "От централния мост пази знамената на срещуположните трибуни.",
+    "style": "arena",
+    "angle": 17,
+    "land": [[16, 12, 11], [4, 7, 28, 17]],
+    "holes": [],
+    "sites": [["mast", 8.0, 7.0, 1.65], ["mast", 25.0, 17.0, 1.7], ["tower", 25.0, 7.0, 1.5], ["tower", 7.0, 17.0, 1.45]],
+    "decks": [
+      {"title": "Почетен кръг", "tiles": [[6, 7, 10, 18], [8, 6, 24, 9], [22, 7, 26, 18], [9, 16, 24, 19]], "stairs": [[16, 8, "S", 2], [13, 16, "N", 2], [21, 8, "S", 1]]},
+      {"title": "Мост на знамената", "tiles": [[8, 11, 24, 13], [14, 8, 18, 16]], "stairs": [[17, 14, "E", 2], [9, 11, "N", 2]]}
+    ]
+  },
+  "rise-fallen-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.ruins.clean_arena.014",
+    "source": "0ad7ee1fc2101b0b1126573fd5a6fdf7464cc041ba891c8229aa0c87cb7d61e2",
+    "grid": {"cols": 32, "rows": 24, "pxPerCell": 48, "feetPerCell": 5},
+    "title": "Счупените колони",
+    "about": "Прокрадни се между отломките под балкона на императора.",
+    "style": "sand",
+    "angle": -25,
+    "land": [[1, 1, 31, 23]],
+    "holes": [[6, 14, 2], [11, 18, 1.7], [24, 8, 2]],
+    "sites": [["pillar", 6.0, 14.0, 1.95], ["pillar", 11.0, 18.0, 1.65], ["pillar", 24.0, 8.0, 2.1], ["rock", 16.0, 12.0, 1.55], ["torch", 21.0, 16.0, 1.15]],
+    "decks": [
+      {"title": "Сенчести порти", "tiles": [[6, 10, 26, 13], [7, 6, 11, 11], [21, 12, 25, 18], [14, 7, 17, 16]], "stairs": [[16, 7, "E", 2], [21, 17, "S", 1], [6, 11, "W", 1]]},
+      {"title": "Императорски балкон", "tiles": [[13, 9, 19, 14], [17, 7, 21, 10]], "stairs": [[13, 11, "W", 2], [18, 11, "E", 2]]}
+    ]
+  },
+  "rise-sludge-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.008",
+    "source": "f0d0fd1ee1c4aa292b4514de13d96c524230f105710afb2c68121b438614a20e",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Зелената бездна",
+    "about": "Спри контрабандистите при съединението на двата отровни канала.",
+    "style": "sewer",
+    "angle": 22,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 2, 15, 5], [16, 2, 23, 5], [11, 4, 14, 9], [15, 10, 17, 15], [1, 13, 6, 16], [7, 13, 23, 16]],
+    "sites": [["vial", 8.0, 10.0, 1.4], ["vial", 12.0, 10.0, 1.1], ["mushroom", 3.0, 11.0, 1.3]],
+    "decks": [
+      {"title": "Дъсчена връзка", "tiles": [[6, 6, 8, 12], [7, 7, 20, 9], [17, 8, 20, 12], [10, 6, 14, 8]], "stairs": [[18, 11, "S", 2], [6, 6, "N", 2]]}
+    ]
+  },
+  "rise-rust-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.012",
+    "source": "01c8ec59ec3e258f707cf3581976ce3680b98ba9e395d2c37a2c995f13208747",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Ръждивите решетки",
+    "about": "Отрежи достъпа до тръбите по ръждивия обход над канала.",
+    "style": "sewer",
+    "angle": -20,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 23, 5], [1, 13, 23, 17], [11, 5, 12, 9]],
+    "sites": [["vial", 6.0, 8.0, 1.35], ["crate", 17.0, 10.0, 1.25], ["beacon", 13.0, 6.0, 1.15]],
+    "decks": [
+      {"title": "Обслужващ мост", "tiles": [[6, 6, 10, 10], [9, 8, 17, 10], [14, 6, 18, 9]], "stairs": [[17, 8, "E", 1], [6, 9, "W", 1]]}
+    ]
+  },
+  "rise-vapour-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.004",
+    "source": "477a129301a4f3ebbb119854265203ba7e7904407fdcc5e65ced9b087ad24bfe",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Пара под налягане",
+    "about": "Намери път от изпускателния клапан до командния мост над парата.",
+    "style": "sewer",
+    "angle": 18,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 1, 23, 4], [1, 13, 23, 17], [1, 3, 3, 14], [21, 4, 23, 14]],
+    "sites": [["vial", 8.0, 10.0, 1.55], ["furnace", 15.0, 7.0, 1.3], ["vial", 19.0, 11.0, 1.35], ["mushroom", 5.0, 6.0, 1.15]],
+    "decks": [
+      {"title": "Стоманена решетка", "tiles": [[4, 6, 20, 8], [4, 7, 7, 13], [17, 7, 20, 13], [6, 11, 18, 13]], "stairs": [[6, 8, "E", 1], [17, 8, "W", 1]]},
+      {"title": "Команден мост", "tiles": [[10, 5, 14, 8], [11, 7, 13, 13]], "stairs": [[12, 9, "E", 2], [11, 12, "W", 1]]}
+    ]
+  },
+  "rise-distill-v1": {
+    "map": "myroll.battle_map.fantasy.diverse.underground.toxic_sewer_canals.014",
+    "source": "4574e213b7f14577c99fd2ed8fd20ba08a568373ab58e237f6d3adbd8bb4f23f",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Последната капка",
+    "about": "Поеми по тръбите над двата отвора и стигни до дестилатора.",
+    "style": "alchemy",
+    "angle": -24,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[1, 2, 10, 5], [13, 2, 15, 5], [18, 2, 23, 5], [1, 13, 23, 17], [7, 7, 1.2], [15, 10, 1.45]],
+    "sites": [["vial", 7.0, 7.0, 1.45], ["vial", 15.0, 10.0, 1.55], ["crystal", 19.0, 7.0, 1.15]],
+    "decks": [
+      {"title": "Тръбопровод", "tiles": [[3, 8, 21, 10], [5, 6, 9, 11], [16, 7, 19, 12], [10, 5, 13, 10]], "stairs": [[5, 6, "N", 1], [15, 8, "N", 1]]},
+      {"title": "Дестилатор", "tiles": [[10, 7, 15, 11]], "stairs": [[10, 10, "W", 1], [10, 7, "W", 2]]}
+    ]
+  },
+  "rise-ghostfire-v1": {
+    "map": "myroll.battle_map.fantasy.weird.abyss.bone_cathedral.010",
+    "source": "aad681623bf896dc98a1e3644c11f4fbc1ccf93bff7c396893571186daa38091",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Зеленият помен",
+    "about": "Наблюдавай призрачния пламък от моста между двата параклиса.",
+    "style": "bone",
+    "angle": 22,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[4, 3, 8, 7], [17, 3, 22, 9], [14, 13, 16, 16]],
+    "sites": [["bone", 6.0, 6.0, 1.55], ["bone", 19.0, 7.0, 1.6], ["beacon", 11.0, 11.0, 1.2], ["torch", 5.0, 14.0, 1.0]],
+    "decks": [
+      {"title": "Мост на опечалените", "tiles": [[4, 7, 9, 10], [8, 8, 18, 10], [16, 6, 20, 10], [13, 9, 15, 14]], "stairs": [[16, 6, "N", 2], [8, 9, "S", 2]]}
+    ]
+  },
+  "rise-ashfall-v1": {
+    "map": "myroll.battle_map.fantasy.weird.abyss.bone_cathedral.007",
+    "source": "9a331d22a1c6aa1793cf78e5b7177a8ebccd17b45e6d8b4ac2f90ac3044cb22f",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Пепелта на кралете",
+    "about": "От балдахина над олтара се виждат зелените огньове в четирите ниши.",
+    "style": "bone",
+    "angle": -16,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[2, 3, 7, 7], [3, 13, 6, 16], [17, 12, 22, 16]],
+    "sites": [["bone", 6.0, 5.0, 1.55], ["orb", 17.0, 6.0, 1.35], ["beacon", 11.0, 15.0, 1.25], ["bone", 18.0, 13.0, 1.45]],
+    "decks": [
+      {"title": "Кралски балдахин", "tiles": [[5, 8, 7, 13], [5, 7, 15, 9], [13, 8, 16, 12], [15, 10, 20, 12]], "stairs": [[19, 11, "S", 1], [8, 8, "S", 2]]}
+    ]
+  },
+  "rise-mosaic-v1": {
+    "map": "myroll.battle_map.fantasy.weird.abyss.bone_cathedral.011",
+    "source": "e77a281bd6be4bd712957992fc8b3d6298905d0447aec2a71f0b74055d60edf6",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Мозайката на черепите",
+    "about": "Слез от олтара по страничното рамо на каменния кръст.",
+    "style": "bone",
+    "angle": 19,
+    "land": [[5, 2, 19, 3, 21, 9, 16, 16, 6, 16, 3, 9]],
+    "holes": [[6, 5, 8, 8], [16, 11, 19, 14]],
+    "sites": [["bone", 6.0, 6.0, 1.6], ["bone", 19.0, 12.0, 1.7], ["beacon", 11.0, 6.0, 1.35], ["pillar", 13.0, 13.0, 1.35]],
+    "decks": [
+      {"title": "Напречен кораб", "tiles": [[4, 7, 20, 10], [10, 4, 14, 14], [5, 6, 8, 12], [16, 5, 19, 11]], "stairs": [[8, 9, "S", 2], [13, 4, "E", 1], [10, 4, "W", 1]]},
+      {"title": "Черен олтар", "tiles": [[10, 6, 14, 11], [8, 8, 15, 10]], "stairs": [[13, 6, "E", 1], [13, 10, "E", 1]]}
+    ]
+  },
+  "rise-vigil-v1": {
+    "map": "myroll.battle_map.fantasy.weird.abyss.bone_cathedral.008",
+    "source": "043b40966f3729666a2ec61a2d0f63c9fcc6204384ee4d42342ad6997858f479",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Нощно бдение",
+    "about": "Пази бокала на горния олтар от сенките под двата свода.",
+    "style": "bone",
+    "angle": -26,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[8, 5, 11, 8], [14, 9, 17, 12]],
+    "sites": [["beacon", 8.0, 9.0, 1.45], ["beacon", 15.0, 9.0, 1.65], ["bone", 5.0, 13.0, 1.3], ["bone", 19.0, 5.0, 1.5], ["orb", 12.0, 5.0, 1.15]],
+    "decks": [
+      {"title": "Двойни сводове", "tiles": [[4, 6, 20, 8], [5, 7, 8, 13], [8, 11, 17, 13], [15, 7, 18, 13], [11, 7, 13, 11]], "stairs": [[6, 6, "N", 2], [18, 7, "S", 1]]},
+      {"title": "Олтар на сенките", "tiles": [[10, 5, 14, 8], [10, 7, 12, 13], [12, 10, 15, 13]], "stairs": [[10, 10, "W", 1], [13, 6, "E", 1]]}
+    ]
+  },
+  "rise-daybreak-v1": {
+    "map": "myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.004",
+    "source": "294bcd9b04dfc9e06edafa278d63a11a34f2b37c7da19e863e798560b0568c9e",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Зората на ковача",
+    "about": "Премини по слънчевия лъч от ръба на острова до тигела.",
+    "style": "solar",
+    "angle": 23,
+    "land": [[12, 9, 8.5], [2, 8, 22, 10]],
+    "holes": [[9, 6, 1], [16, 12, 1]],
+    "sites": [["pillar", 8.0, 6.0, 1.35], ["pillar", 16.0, 12.0, 1.55], ["orb", 12.0, 9.0, 1.4], ["beacon", 17.0, 6.0, 1.2]],
+    "decks": [
+      {"title": "Слънчев лъч", "tiles": [[3, 8, 15, 10], [11, 5, 14, 12], [13, 6, 19, 8]], "stairs": [[17, 7, "S", 2], [6, 9, "S", 2]]}
+    ]
+  },
+  "rise-meridian-v1": {
+    "map": "myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.015",
+    "source": "5f324319246dae0881f6a27bead6ac8d916d6a3cc92043f41047bd5b9c2ae5e3",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Златният меридиан",
+    "about": "По меридиана между полюсите стигаш до златната астролабия.",
+    "style": "clockwork",
+    "angle": -21,
+    "land": [[3, 8, 8, 2, 16, 2, 22, 8, 17, 16, 7, 16]],
+    "holes": [[17, 5, 1], [8, 13, 1]],
+    "sites": [["orb", 12.0, 9.0, 1.8], ["crystal", 7.0, 6.0, 1.4], ["crystal", 17.0, 5.0, 1.45], ["crystal", 8.0, 13.0, 1.2]],
+    "decks": [
+      {"title": "Астролабия", "tiles": [[11, 3, 13, 15], [7, 7, 17, 10], [9, 5, 14, 8]], "stairs": [[15, 9, "S", 1], [9, 9, "S", 2]]}
+    ]
+  },
+  "rise-eclipse-v1": {
+    "map": "myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.008",
+    "source": "d42c37f6ef2060c685c294e889f49dd014f0171a878592e9b037f6985bdb460d",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Затъмнението",
+    "about": "Изведи пазителите на външната орбита и завземи слънчевия трон.",
+    "style": "solar",
+    "angle": -18,
+    "land": [[12, 9, 8], [3, 6, 21, 12]],
+    "holes": [[12, 8, 1.4], [17, 11, 1.3]],
+    "sites": [["orb", 12.0, 8.0, 1.35], ["beacon", 7.0, 6.0, 1.45], ["beacon", 17.0, 11.0, 1.55], ["pillar", 8.0, 12.0, 1.2]],
+    "decks": [
+      {"title": "Външна орбита", "tiles": [[5, 6, 8, 12], [6, 5, 18, 7], [16, 6, 19, 12], [6, 11, 18, 13]], "stairs": [[7, 9, "E", 1], [16, 10, "W", 1]]},
+      {"title": "Слънчев трон", "tiles": [[10, 5, 14, 13], [9, 7, 16, 10]], "stairs": [[10, 10, "W", 1], [13, 6, "E", 1]]}
+    ]
+  },
+  "rise-bluegiant-v1": {
+    "map": "myroll.battle_map.fantasy.weird.celestial.starforge_sanctum.016",
+    "source": "953508482940c5226a2ad098518b07684793e1fe61b02599a3980668db2aa943",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Синият гигант",
+    "about": "От мраморния мост изкачи звездния връх над синия извор.",
+    "style": "marble",
+    "angle": 21,
+    "land": [[2, 9, 9, 2, 15, 2, 22, 9, 15, 16, 9, 16]],
+    "holes": [[11, 10, 1.5]],
+    "sites": [["orb", 11.0, 10.0, 1.6], ["pillar", 8.0, 5.0, 1.4], ["pillar", 16.0, 12.0, 1.5], ["crystal", 15.0, 6.0, 1.1]],
+    "decks": [
+      {"title": "Мраморен мост", "tiles": [[4, 8, 20, 10], [7, 6, 10, 11], [14, 7, 17, 13]], "stairs": [[10, 8, "N", 2], [14, 11, "W", 2]]},
+      {"title": "Звезден връх", "tiles": [[12, 9, 2.6], [11, 6, 13, 9]], "stairs": [[14, 8, "E", 1], [9, 8, "W", 1]]}
+    ]
+  },
+  "rise-breaker-v1": {
+    "map": "myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.012",
+    "source": "53792d9391153e5c8477afd974bcccbfd7b44b53ee4ff3be15a61f69860e1750",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Гръмоотводът",
+    "about": "Минете покрай пилоните от двете страни на заредения кристал.",
+    "style": "storm",
+    "angle": -24,
+    "land": [[3, 2, 21, 16]],
+    "holes": [[11, 7, 14, 10], [5, 13, 7, 15]],
+    "sites": [["crystal", 12.0, 9.0, 1.7], ["tower", 6.0, 6.0, 1.5], ["tower", 18.0, 12.0, 1.45], ["crystal", 5.0, 14.0, 1.4]],
+    "decks": [
+      {"title": "Заземител", "tiles": [[5, 7, 12, 9], [10, 5, 14, 8], [12, 7, 19, 9], [16, 8, 19, 13]], "stairs": [[17, 7, "N", 2], [7, 7, "N", 1]]}
+    ]
+  },
+  "rise-tempest-v1": {
+    "map": "myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.015",
+    "source": "d9d038610b0875adbf64cf2ed9aac4b6594526f07aeb6d7d4c3b2d3209c53014",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Буря в стъкло",
+    "about": "Прехвърли се от клетка в клетка по проводника над разрядите.",
+    "style": "storm",
+    "angle": 17,
+    "land": [[2, 2, 22, 16]],
+    "holes": [[4, 4, 1.65], [12, 4, 1.8], [16, 8, 1.6], [5, 13, 1.5], [10, 14, 1.6], [19, 11, 1.25], [2, 2, 3, 3]],
+    "sites": [["orb", 4.0, 4.0, 1.4], ["orb", 12.0, 4.0, 1.45], ["crystal", 16.0, 8.0, 1.5], ["crystal", 5.0, 13.0, 1.5], ["orb", 10.0, 14.0, 1.3]],
+    "decks": [
+      {"title": "Син проводник", "tiles": [[5, 6, 10, 8], [8, 6, 10, 12], [9, 10, 16, 12], [14, 6, 17, 11], [17, 6, 20, 8]], "stairs": [[17, 7, "S", 2], [8, 10, "W", 2]]}
+    ]
+  },
+  "rise-violet-v1": {
+    "map": "myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.017",
+    "source": "a8da47fb6f4cb5a59efc7089621e948338725f70bd70e9b081c84b7ce899cbe1",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Виолетовият фронт",
+    "about": "Дръж тесния път между двата края на площада под купола.",
+    "style": "storm",
+    "angle": 24,
+    "land": [[1, 4, 7, 3, 16, 7, 22, 3, 21, 11, 17, 16, 6, 15]],
+    "holes": [[14, 10, 1.9], [6, 6, 1.2]],
+    "sites": [["orb", 14.0, 10.0, 1.6], ["crystal", 6.0, 6.0, 1.45], ["tower", 19.0, 6.0, 1.5], ["crystal", 9.0, 13.0, 1.2]],
+    "decks": [
+      {"title": "Мокри плочи", "tiles": [[4, 7, 21, 9], [6, 5, 9, 12], [16, 7, 19, 13], [9, 11, 16, 13]], "stairs": [[8, 6, "E", 1], [16, 10, "W", 1], [5, 8, "S", 1]]},
+      {"title": "Буреносен купол", "tiles": [[11, 6, 15, 10], [13, 9, 16, 12]], "stairs": [[11, 7, "W", 2], [14, 7, "E", 1]]}
+    ]
+  },
+  "rise-prismkeep-v1": {
+    "map": "myroll.battle_map.fantasy.weird.elemental.storm_glass_citadel.010",
+    "source": "ffe4751b49458a6928db6ab4ae28f1b1a21de2955354635e58f4974ab44bb70c",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Ледената пресечка",
+    "about": "Премини между ледените стени и пази наблюдателния пост при буря.",
+    "style": "storm",
+    "angle": -20,
+    "land": [[2, 2, 22, 16]],
+    "holes": [[5, 10, 1.3], [18, 9, 1.3], [11, 6, 1.2]],
+    "sites": [["crystal", 5.0, 10.0, 1.65], ["crystal", 18.0, 9.0, 1.7], ["orb", 11.0, 6.0, 1.35], ["crystal", 13.0, 14.0, 1.25]],
+    "decks": [
+      {"title": "Леден проход", "tiles": [[4, 7, 20, 9], [7, 8, 10, 14], [13, 4, 16, 9], [9, 11, 17, 13]], "stairs": [[6, 7, "N", 2], [15, 5, "E", 2], [7, 12, "W", 1]]},
+      {"title": "Стражеви пост", "tiles": [[10, 6, 14, 10], [10, 9, 12, 13]], "stairs": [[10, 8, "W", 1], [11, 12, "E", 1]]}
+    ]
+  },
+  "rise-pollen-v1": {
+    "map": "myroll.battle_map.fantasy.weird.fey.giant_flower_court.001",
+    "source": "74d5929a3884cf6d9f55790b6396b83bedf7a25f558e0396a439ff38979605f7",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Жълтият прашец",
+    "about": "По висящите лози можеш да заобиколиш езерото в средата на поляната.",
+    "style": "fey",
+    "angle": 17,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[12, 9, 2.15], [4, 4, 1.6]],
+    "sites": [["flower", 4.0, 4.0, 1.95], ["flower", 17.0, 4.0, 1.65], ["tree", 19.0, 12.0, 1.5], ["orb", 12.0, 9.0, 1.2]],
+    "decks": [
+      {"title": "Висящи лози", "tiles": [[5, 7, 8, 13], [6, 11, 17, 13], [15, 6, 18, 12], [11, 5, 16, 7]], "stairs": [[13, 6, "S", 2], [5, 7, "N", 1], [17, 11, "S", 1]]}
+    ]
+  },
+  "rise-pinkcourt-v1": {
+    "map": "myroll.battle_map.fantasy.weird.fey.giant_flower_court.009",
+    "source": "84cd06ba006944117e0eeafe0a680e8ffdc2fa516b3620423507b698a8bb8f84",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Розовият двор",
+    "about": "Три големи цвята пазят входа към градината под венчелистчетата.",
+    "style": "fey",
+    "angle": -22,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[5, 4, 1.8], [20, 5, 1.75], [6, 14, 1.6]],
+    "sites": [["flower", 5.0, 4.0, 2.05], ["flower", 20.0, 5.0, 1.85], ["flower", 6.0, 14.0, 1.8], ["tree", 19.0, 14.0, 1.5]],
+    "decks": [
+      {"title": "Цветен венец", "tiles": [[6, 5, 9, 12], [8, 7, 17, 9], [15, 5, 18, 10], [10, 8, 12, 13]], "stairs": [[10, 7, "N", 2], [16, 9, "S", 2]]}
+    ]
+  },
+  "rise-blossom-v1": {
+    "map": "myroll.battle_map.fantasy.weird.fey.giant_flower_court.003",
+    "source": "4b1825b225216fff7ef65765371beff6f36f99ab91bb92397c3b75519a6e2e6c",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Кладенецът на пчелите",
+    "about": "Събери нектара от върха на лозата над синия кладенец.",
+    "style": "fey",
+    "angle": -26,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[11, 9, 1.8], [4, 5, 1.7], [20, 14, 1.6]],
+    "sites": [["flower", 4.0, 5.0, 1.85], ["flower", 20.0, 14.0, 1.9], ["flower", 20.0, 5.0, 1.6], ["flower", 6.0, 14.0, 1.75], ["crystal", 11.0, 9.0, 1.3]],
+    "decks": [
+      {"title": "Лозница", "tiles": [[4, 7, 20, 9], [7, 6, 9, 13], [15, 6, 17, 13], [8, 11, 16, 13]], "stairs": [[12, 7, "N", 2], [7, 10, "W", 2]]},
+      {"title": "Нектар", "tiles": [[12, 8, 2.7], [11, 9, 14, 12]], "stairs": [[14, 8, "E", 1], [9, 8, "W", 1]]}
+    ]
+  },
+  "rise-orchard-v1": {
+    "map": "myroll.battle_map.fantasy.weird.fey.giant_flower_court.018",
+    "source": "36700920bc681fa8205e3c570abe68700500de06c62f6f069ccbc4de8f21f027",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Шестте семена",
+    "about": "Остави примамка в откритата поляна между зелените арки.",
+    "style": "wild",
+    "angle": 23,
+    "land": [[1, 1, 23, 17]],
+    "holes": [[5, 5, 1.6], [19, 5, 1.6], [5, 13, 1.25], [19, 13, 1.25]],
+    "sites": [["flower", 5.0, 5.0, 1.7], ["flower", 19.0, 5.0, 1.8], ["flower", 5.0, 13.0, 1.45], ["flower", 19.0, 13.0, 1.55], ["tree", 5.0, 9.0, 1.25], ["tree", 19.0, 9.0, 1.4]],
+    "decks": [
+      {"title": "Зелени арки", "tiles": [[5, 5, 20, 7], [5, 6, 8, 13], [17, 6, 20, 13], [8, 11, 17, 13]], "stairs": [[10, 11, "N", 2], [13, 6, "S", 1], [8, 6, "S", 2]]},
+      {"title": "Сплетени корони", "tiles": [[10, 6, 12, 12], [13, 6, 15, 12], [11, 8, 14, 10]], "stairs": [[14, 10, "E", 2], [14, 6, "E", 2]]}
+    ]
+  },
+  "rise-astrarium-v1": {
+    "map": "myroll.battle_map.fantasy.weird.void.astral_orrery.002",
+    "source": "05841961b96d522f2cfc514eb509f25d88b8dc3656903ca844925c140f9c922e",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Плаващите руни",
+    "about": "Прикрий астронома на път към огнения фенер над висящите руни.",
+    "style": "astral",
+    "angle": 24,
+    "land": [[3, 2, 21, 16]],
+    "holes": [[8, 5, 10, 8], [15, 10, 18, 13]],
+    "sites": [["beacon", 5.0, 4.0, 1.45], ["beacon", 19.0, 14.0, 1.5], ["orb", 12.0, 8.0, 1.55], ["tree", 6.0, 11.0, 1.35]],
+    "decks": [
+      {"title": "Рунна пътека", "tiles": [[5, 5, 8, 11], [7, 6, 14, 8], [12, 7, 14, 12], [13, 10, 20, 12]], "stairs": [[13, 8, "E", 2], [7, 10, "E", 1]]}
+    ]
+  },
+  "rise-brass-v1": {
+    "map": "myroll.battle_map.fantasy.weird.void.astral_orrery.009",
+    "source": "732ea9fe359ebf69afd5dfa8a89385adbecfe2299c35445ad612ca7c6fef8269",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Пристан за комети",
+    "about": "Достигни средния остров по месинговия мост над пустотата.",
+    "style": "clockwork",
+    "angle": -20,
+    "land": [[2, 2, 22, 16]],
+    "holes": [[6, 5, 13, 5, 10, 8, 7, 12, 4, 12], [14, 8, 19, 9, 19, 15, 15, 14]],
+    "sites": [["mast", 18.0, 5.0, 1.4], ["orb", 12.0, 10.0, 1.4], ["crystal", 7.0, 13.0, 1.5], ["beacon", 5.0, 6.0, 1.15]],
+    "decks": [
+      {"title": "Месингов мост", "tiles": [[4, 6, 12, 8], [10, 7, 14, 12], [12, 10, 21, 12], [18, 6, 20, 11]], "stairs": [[18, 8, "W", 2], [4, 7, "S", 2], [9, 7, "S", 1]]}
+    ]
+  },
+  "rise-starroad-v1": {
+    "map": "myroll.battle_map.fantasy.weird.void.astral_orrery.003",
+    "source": "4563b78493bc3948b861b9726f373f99c23e134143edd4a39f26a466b2210a30",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Четири хоризонта",
+    "about": "От синия провлак се изкачваш към моста между звездните острови.",
+    "style": "astral",
+    "angle": -17,
+    "land": [[3, 3, 21, 7], [10, 6, 14, 13], [3, 12, 21, 16]],
+    "holes": [],
+    "sites": [["orb", 12.0, 9.0, 1.35], ["crystal", 6.0, 5.0, 1.5], ["crystal", 18.0, 13.0, 1.55], ["pillar", 17.0, 5.0, 1.35]],
+    "decks": [
+      {"title": "Звезден мост", "tiles": [[4, 5, 20, 7], [10, 6, 14, 13], [4, 11, 20, 13]], "stairs": [[18, 11, "N", 2], [4, 11, "N", 2], [14, 11, "N", 2]]},
+      {"title": "Полярна звезда", "tiles": [[11, 5, 13, 13], [9, 8, 15, 11]], "stairs": [[11, 6, "W", 1], [11, 12, "W", 1]]}
+    ]
+  },
+  "rise-heavens-v1": {
+    "map": "myroll.battle_map.fantasy.weird.void.astral_orrery.007",
+    "source": "73e349235845f0c1f2e8e03e71fa6e93e97127f3c9f8ad8090126e7dab81cae3",
+    "grid": {"cols": 24, "rows": 18, "pxPerCell": 64, "feetPerCell": 5},
+    "title": "Механиката на небето",
+    "about": "Свери горния циферблат, преди стражите да затворят пътя между колелата.",
+    "style": "clockwork",
+    "angle": 19,
+    "land": [[2, 3, 22, 7], [8, 6, 17, 15], [14, 12, 20, 16]],
+    "holes": [],
+    "sites": [["orb", 13.0, 9.0, 1.4], ["crystal", 5.0, 4.0, 1.4], ["beacon", 18.0, 14.0, 1.35], ["tower", 10.0, 13.0, 1.45]],
+    "decks": [
+      {"title": "Зъбни колела", "tiles": [[4, 5, 20, 7], [8, 6, 11, 14], [13, 6, 16, 13], [10, 11, 19, 13]], "stairs": [[18, 11, "N", 1], [10, 13, "E", 1]]},
+      {"title": "Циферблат", "tiles": [[12, 8, 3], [11, 5, 13, 11]], "stairs": [[9, 6, "W", 1], [13, 5, "E", 1]]}
+    ]
+  }
+}

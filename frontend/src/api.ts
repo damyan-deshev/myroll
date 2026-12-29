@@ -860,6 +860,12 @@ export const api = {
   },
   bundledAssetPacks: () => request<BundledAssetPack[]>("/api/bundled-asset-packs"),
   bundledAssetPackMaps: (packId: string) => request<BundledMap[]>(`/api/bundled-asset-packs/${encodeURIComponent(packId)}/maps`),
+  searchBundledMaps: (packId: string, search: { query: string } | { similar_to: string }, signal: AbortSignal) =>
+    request<{ available: boolean; indexing: boolean; ids: string[] }>(`/api/bundled-asset-packs/${encodeURIComponent(packId)}/search`, {
+      method: "POST",
+      body: JSON.stringify(search),
+      signal
+    }),
   bundledMapPreviewUrl: (packId: string, assetId: string) =>
     `/api/bundled-asset-packs/${encodeURIComponent(packId)}/maps/${encodeURIComponent(assetId)}/preview`,
   addBundledMapToCampaign: (campaignId: string, payload: { pack_id: string; asset_id: string; name?: string | null }) =>

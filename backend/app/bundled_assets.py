@@ -61,12 +61,28 @@ class BundledPack:
 
 
 def clear_bundled_pack_cache() -> None:
-    _load_bundled_packs_cached.cache_clear()
+    _validated_pack.cache_clear()
 
 
 def load_bundled_packs(settings: Settings) -> tuple[BundledPack, ...]:
-    roots = tuple(str(path) for path in settings.bundled_asset_pack_dirs)
-    return _load_bundled_packs_cached(roots)
+    packs: list[BundledPack] = []
+    seen_pack_ids: set[str] = set()
+    for scan_root in settings.bundled_asset_pack_dirs:
+        if not scan_root.exists():
+            continue
+        if not scan_root.is_dir():
+            raise BundledAssetPackError("bundled_pack_root_invalid", "Bundled asset pack root is invalid")
+        for candidate in sorted(scan_root.iterdir(), key=lambda item: item.name):
+            if not candidate.is_dir() or not (candidate / "manifest.json").is_file():
+                continue
+            # A new immutable release can be added while the app is running.
+            stamp = (candidate / "manifest.json").stat()
+            pack = _validated_pack(candidate, stamp.st_ino, stamp.st_mtime_ns, stamp.st_size)
+            if pack.id in seen_pack_ids:
+                raise BundledAssetPackError("bundled_pack_duplicate", f"Duplicate bundled asset pack id: {pack.id}")
+            seen_pack_ids.add(pack.id)
+            packs.append(pack)
+    return tuple(packs)
 
 
 def find_bundled_map(settings: Settings, pack_id: str, asset_id: str) -> tuple[BundledPack, BundledMap]:
@@ -80,25 +96,9 @@ def find_bundled_map(settings: Settings, pack_id: str, asset_id: str) -> tuple[B
     raise BundledAssetPackError("bundled_pack_not_found", "Bundled asset pack not found")
 
 
-@lru_cache(maxsize=16)
-def _load_bundled_packs_cached(scan_roots: tuple[str, ...]) -> tuple[BundledPack, ...]:
-    packs: list[BundledPack] = []
-    seen_pack_ids: set[str] = set()
-    for scan_root_raw in scan_roots:
-        scan_root = Path(scan_root_raw)
-        if not scan_root.exists():
-            continue
-        if not scan_root.is_dir():
-            raise BundledAssetPackError("bundled_pack_root_invalid", "Bundled asset pack root is invalid")
-        for candidate in sorted(scan_root.iterdir(), key=lambda item: item.name):
-            if not candidate.is_dir() or not (candidate / "manifest.json").is_file():
-                continue
-            pack = _load_pack(candidate)
-            if pack.id in seen_pack_ids:
-                raise BundledAssetPackError("bundled_pack_duplicate", f"Duplicate bundled asset pack id: {pack.id}")
-            seen_pack_ids.add(pack.id)
-            packs.append(pack)
-    return tuple(packs)
+@lru_cache(maxsize=32)
+def _validated_pack(root: Path, inode: int, modified: int, size: int) -> BundledPack:
+    return _load_pack(root)
 
 
 def _load_json(path: Path) -> dict[str, Any]:

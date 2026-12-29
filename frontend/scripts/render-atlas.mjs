@@ -2,9 +2,13 @@
 import { chromium } from "playwright";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-const plans = JSON.parse(
+const original = JSON.parse(
   await readFile(new URL("../../bundled/terrain/atlas-v1/plans.json", import.meta.url))
 );
+const expansion = JSON.parse(
+  await readFile(new URL("../../bundled/terrain/atlas-v1/expansion.json", import.meta.url))
+);
+const plans = process.argv.includes("--new") ? expansion : { ...original, ...expansion };
 const output = process.env.ATLAS_OUT ?? "../artifacts/atlas";
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
@@ -30,35 +34,50 @@ try {
     })
   );
   await page.goto("/__terrain");
-  const filter = process.argv.slice(2);
+  const sources = await page.evaluate(async () => {
+    const urls = {};
+    for (const pack of await (await fetch("/api/bundled-asset-packs")).json()) {
+      const prefix = "/api/bundled-asset-packs/" + encodeURIComponent(pack.id) + "/maps";
+      for (const map of await (await fetch(prefix)).json()) {
+        if (map.terrain !== "table-v1")
+          urls[map.terrain] = prefix + "/" + encodeURIComponent(map.id) + "/preview";
+      }
+    }
+    return urls;
+  });
+  const filter = process.argv.slice(2).filter((arg) => arg !== "--new");
   for (const id of Object.keys(plans)) {
     if (filter.length && !filter.some((name) => id === "rise-" + name + "-v1")) continue;
-    await page.evaluate(async (id) => {
-      window.atlasBoard?.dispose();
-      document.querySelector("canvas").replaceWith(document.createElement("canvas"));
-      const { createBoard } = await import("/src/map/living/runtime.js");
-      const response = await fetch("/api/terrain/" + id);
-      if (!response.ok) throw Error("No board " + id);
-      const layout = await response.json();
-      const {
-        grid: { cols, rows, pxPerCell: unit }
-      } = layout;
-      const payload = {
-        width: cols * unit,
-        height: rows * unit,
-        terrain: id,
-        asset_url: "/api/bundled-asset-packs/myroll_battle_maps_production_v1/maps/" + layout.map + "/preview"
-      };
-      await new Promise((resolve, reject) => {
-        window.atlasBoard = createBoard(
-          document.querySelector("canvas"),
-          payload,
-          { ready: resolve, failure: reject, locations() {}, hint() {}, editable: false, demo: true },
-          layout
-        );
-      });
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    }, id);
+    if (!sources[id]) throw Error("No registered artwork for " + id);
+    await page.evaluate(
+      async ({ id, url }) => {
+        window.atlasBoard?.dispose();
+        document.querySelector("canvas").replaceWith(document.createElement("canvas"));
+        const { createBoard } = await import("/src/map/living/runtime.js");
+        const response = await fetch("/api/terrain/" + id);
+        if (!response.ok) throw Error("No board " + id);
+        const layout = await response.json();
+        const {
+          grid: { cols, rows, pxPerCell: unit }
+        } = layout;
+        const payload = {
+          width: cols * unit,
+          height: rows * unit,
+          terrain: id,
+          asset_url: url
+        };
+        await new Promise((resolve, reject) => {
+          window.atlasBoard = createBoard(
+            document.querySelector("canvas"),
+            payload,
+            { ready: resolve, failure: reject, locations() {}, hint() {}, editable: false, demo: true },
+            layout
+          );
+        });
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      },
+      { id, url: sources[id] }
+    );
     if (errors.length) throw Error(id + " " + errors.join("\n"));
     await page.screenshot({ path: join(output, id + ".jpg"), quality: width > 900 ? 93 : 84 });
     console.log(id);
