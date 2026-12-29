@@ -136,7 +136,7 @@ export type TokenStyle = {
   opacity: number;
 };
 
-export type Terrain = "obsidian-v1" | "table-v1";
+export type Terrain = "obsidian-v1" | "table-v1" | import("./map/living/catalog").AtlasId;
 export type Miniature = "azure" | "red" | "wolf" | "chest";
 export type Landing = { cell: number } | { x: number; y: number };
 export type TerrainResult = {

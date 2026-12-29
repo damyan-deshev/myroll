@@ -1,3 +1,4 @@
+import { atlasEntry } from "./catalog";
 import { useEffect, useRef, useState } from "react";
 import {
   Camera,
@@ -27,7 +28,7 @@ type Edit = {
   commit(result: TerrainResult): void;
   refresh(): void;
 };
-type Props = { payload: MapRenderPayload; edit?: Edit; reconnecting?: boolean };
+type Props = { payload: MapRenderPayload; edit?: Edit; reconnecting?: boolean; demo?: boolean };
 
 export function LivingMap(props: Props) {
   const { payload } = props;
@@ -39,14 +40,15 @@ export function LivingMap(props: Props) {
   );
 }
 
-function BoardView({ payload, edit, reconnecting }: Props) {
-  const court = payload.terrain === "obsidian-v1";
+function BoardView({ payload, edit, reconnecting, demo }: Props) {
+  const entry = atlasEntry(payload.terrain);
+  const layered = !!entry || payload.terrain === "obsidian-v1";
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<Board | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [view, setView] = useState<View>(court ? "cine" : "scene");
+  const [view, setView] = useState<View>(layered ? "cine" : "scene");
   const [full, setFull] = useState(false);
   const [drift, setDrift] = useState(false);
   const [live, setLive] = useState(() => !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -104,26 +106,40 @@ function BoardView({ payload, edit, reconnecting }: Props) {
         setFailed(true);
       }
     };
-    void import("./runtime.js")
-      .then(({ createBoard }) => {
+    const stop = new AbortController();
+    const layout = entry
+      ? fetch("/api/terrain/" + entry.id, { signal: stop.signal }).then((response) => {
+          if (!response.ok) throw Error("Missing terrain " + entry.id);
+          return response.json();
+        })
+      : undefined;
+    void Promise.all([import("./runtime.js"), layout])
+      .then(([{ createBoard }, geometry]) => {
         if (closed || !canvas.current) return;
         const { payload, edit } = latest.current;
-        board.current = createBoard(canvas.current, payload, {
-          editable: !!edit,
-          ready: () => setReady(true),
-          failure,
-          hint: (text) => {
-            if (text) setError("");
-            setHint(text);
+        board.current = createBoard(
+          canvas.current,
+          payload,
+          {
+            editable: !!edit,
+            demo,
+            ready: () => setReady(true),
+            failure,
+            hint: (text) => {
+              if (text) setError("");
+              setHint(text);
+            },
+            locations: setLocations,
+            drop: (id, target, from, version) => void latest.current.submit(version, { id, target }, from)
           },
-          locations: setLocations,
-          drop: (id, target, from, version) => void latest.current.submit(version, { id, target }, from)
-        });
+          geometry
+        );
         board.current.sync(payload, edit?.version);
       })
       .catch(failure);
     return () => {
       closed = true;
+      stop.abort();
       board.current?.dispose();
       board.current = null;
       document.removeEventListener("fullscreenchange", onFull);
@@ -157,10 +173,9 @@ function BoardView({ payload, edit, reconnecting }: Props) {
           role="status"
           className="living-cover"
           style={
-            court
+            layered
               ? {
-                  backgroundImage:
-                    "linear-gradient(#080b12aa,#080b12bb), url(/terrain/obsidian-v1/preview.jpg)"
+                  backgroundImage: `linear-gradient(#080b12aa,#080b12bb), url(${entry?.image ?? "/terrain/obsidian-v1/preview.jpg"})`
                 }
               : undefined
           }
@@ -173,7 +188,7 @@ function BoardView({ payload, edit, reconnecting }: Props) {
           <div className="living-bar" role="toolbar" aria-label="Камера">
             {views.map(
               ([key, title]) =>
-                (court || key !== "cine") && (
+                (layered || key !== "cine") && (
                   <button
                     key={key}
                     aria-pressed={key === view}
@@ -200,7 +215,7 @@ function BoardView({ payload, edit, reconnecting }: Props) {
             <button title="Начален изглед" aria-label="Начален изглед" onClick={() => command("home")}>
               <RotateCcw />
             </button>
-            {court && view === "cine" && (
+            {layered && view === "cine" && (
               <button
                 title="Плавно движение на камерата"
                 aria-label="Плавно движение на камерата"
@@ -213,7 +228,7 @@ function BoardView({ payload, edit, reconnecting }: Props) {
                 <Camera />
               </button>
             )}
-            {(court || payload.tokens?.some((t) => t.miniature && t.miniature !== "chest")) && (
+            {(layered || payload.tokens?.some((t) => t.miniature && t.miniature !== "chest")) && (
               <button
                 title={playing}
                 aria-label={playing}
@@ -263,7 +278,7 @@ function BoardView({ payload, edit, reconnecting }: Props) {
                     </span>
                   </button>
                 ))}
-                {court && edit.version && edit.tokens.length === 0 && (
+                {layered && edit.version && edit.tokens.length === 0 && (
                   <button
                     className="living-add"
                     disabled={pending}

@@ -43,6 +43,8 @@ import {
   parseWindowMessage,
   PLAYER_DISPLAY_CHANNEL
 } from "./playerDisplayTransport";
+import { AtlasPicker, initialLevels } from "./map/living/AtlasPicker";
+import { atlasEntry } from "./map/living/catalog";
 import { LivingMap } from "./map/living/LivingMap";
 import { renderTokensFromSceneTokens } from "./map/tokenProjection";
 import { MapRenderer } from "./map/MapRenderer";
@@ -6663,7 +6665,7 @@ export function MapDisplayWidget(props: SharedWidgetProps) {
 function MapScopeWidget(props: SharedWidgetProps) {
   const queryClient = useQueryClient();
   const advancedInterface = props.advancedInterface ?? false;
-  const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const [mapPickerOpen, setMapPickerOpen] = useState(() => !!initialLevels());
   const pickerCreatedSceneRef = useRef<Scene | null>(null);
   const tokenToolsRef = useRef<HTMLDetailsElement | null>(null);
   const mountedRef = useRef(false);
@@ -6793,7 +6795,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
       .filter((map) => !bundledCategory || map.category_key === bundledCategory)
       .filter((map) => {
         if (!search) return true;
-        const haystack = [map.title, map.collection, map.group, map.category_label, ...map.tags, map.terrain === "obsidian-v1" ? "3D Обсидиановият двор" : ""].join(" ").toLowerCase();
+        const vertical = atlasEntry(map.terrain);
+        const haystack = [vertical && `3D ${vertical.title} ${vertical.levels} нива ${vertical.about}`, map.title, map.collection, map.group, map.category_label, ...map.tags, map.terrain === "obsidian-v1" ? "3D Обсидиановият двор" : ""].join(" ").toLowerCase();
         return haystack.includes(search);
       })
       .sort((a, b) => a.title.localeCompare(b.title));
@@ -6816,6 +6819,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       null,
     [activeSceneMap, sceneMapsQuery.data, selectedSceneMapId]
   );
+  const selectedAtlas = atlasEntry(selectedSceneMap?.map.terrain);
   const fogQuery = useQuery({
     queryKey: ["scene-map-fog", selectedSceneMap?.id],
     queryFn: () => api.sceneMapFog(selectedSceneMap!.id),
@@ -7283,6 +7287,11 @@ function MapScopeWidget(props: SharedWidgetProps) {
       setSelectedSceneMapId(result.sceneMap.id);
       loadGridDraft(result.map);
       loadPlayerSettingsDraft(result.sceneMap);
+      if (initialLevels()) {
+        const url = new URL(location.href);
+        url.searchParams.delete("levels");
+        history.replaceState(history.state, "", url);
+      }
       setMapPickerOpen(false);
       if (result.scene.id !== props.selectedSceneId) props.setSelectedSceneId(result.scene.id);
     },
@@ -7616,14 +7625,14 @@ function MapScopeWidget(props: SharedWidgetProps) {
   return (
     <div className="map-widget">
       <div className="map-primary-actions">
-        <div><strong>{selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : selectedSceneMap?.map.name ?? "Карта за играта"}</strong><p className="muted">Личният избор не променя екрана на играчите.</p></div>
+        <div><strong>{selectedSceneMap?.view_3d && selectedAtlas ? `${selectedAtlas.title} · ${selectedAtlas.levels} нива` : selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : selectedSceneMap?.map.name ?? "Карта за играта"}</strong><p className="muted">Личният избор не променя екрана на играчите.</p></div>
         <button onClick={() => setMapPickerOpen((value) => !value)} aria-expanded={mapPickerOpen} disabled={chooseMap.isPending}>
           <Plus size={14} /> {selectedSceneMap ? "Смени карта" : "Добави карта"}
         </button>
         {selectedSceneMap && <button
           disabled={toggleTerrain.isPending || sendMap.isPending}
           onClick={() => toggleTerrain.mutate(selectedSceneMap)}>
-          {selectedSceneMap.view_3d ? "2D карта" : selectedSceneMap.map.terrain === "obsidian-v1" ? "3D двор" : "3D маса"}
+          {selectedSceneMap.view_3d ? "2D карта" : selectedAtlas ? `3D · ${selectedAtlas.levels} нива` : selectedSceneMap.map.terrain === "obsidian-v1" ? "3D двор" : "3D маса"}
         </button>}
         {toggleTerrain.isError && <span role="alert">Изгледът не беше записан.</span>}
         {selectedSceneMap?.view_3d && fogQuery.data?.enabled && <span className="map-publish-note">При активна мъгла играчите виждат разкритата част от 2D картата.</span>}
@@ -7696,6 +7705,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
         </button>
       </div> : null}
       {mapPickerOpen || advancedInterface ? <div className="map-picker" aria-label="Избор на карта" aria-busy={chooseMap.isPending}>
+        <AtlasPicker maps={bundledMapsQuery.data ?? []} disabled={chooseMap.isPending}
+          onSelect={(map) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living: true })} />
         {featuredCourt && <button type="button" className="living-feature" disabled={chooseMap.isPending}
           onClick={() => startMapChoice({ kind: "bundled", packId: featuredCourt.pack_id, assetId: featuredCourt.id, living: true })}>
           <img src="/terrain/obsidian-v1/preview.jpg" alt="" />
@@ -7802,7 +7813,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
         ) : null}
         {!advancedInterface ? <div className="map-choice-gallery" aria-label="Галерия с готови карти">
           {filteredBundledMaps.map((map) => <button type="button" className={`map-choice-card ${selectedBundledMap?.id === map.id ? "selected" : ""}`} key={map.id} aria-pressed={selectedBundledMap?.id === map.id} onClick={() => setSelectedBundledMapId(map.id)}>
-            <img src={api.bundledMapPreviewUrl(map.pack_id, map.id)} loading="lazy" alt="" /><strong>{map.title}</strong><span>{map.category_label} · {map.width} × {map.height}</span>
+            <img src={api.bundledMapPreviewUrl(map.pack_id, map.id)} loading="lazy" alt="" /><strong>{map.title}</strong>{atlasEntry(map.terrain) && <span>3D · {atlasEntry(map.terrain)?.levels} нива</span>}<span>{map.category_label} · {map.width} × {map.height}</span>
           </button>)}
           {!filteredBundledMaps.length && !bundledMapsQuery.isPending ? <p className="muted">Няма карти за това търсене.</p> : null}
         </div> : null}

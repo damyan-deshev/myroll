@@ -1,3 +1,4 @@
+import { isAtlas } from "../map/living/catalog";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -112,7 +113,7 @@ function mapPayloadFromDisplayState(state: PlayerDisplayState): MapRenderPayload
   const terrain = payload.terrain;
   return {
     type: "map",
-    terrain: !rawFog?.enabled && (terrain === "obsidian-v1" || terrain === "table-v1") ? terrain : undefined,
+    terrain: !rawFog?.enabled && (terrain === "obsidian-v1" || terrain === "table-v1" || isAtlas(terrain)) ? terrain : undefined,
     motion: typeof motion?.id === "string" && Array.isArray(motion.path) && motion.path.every(Number.isSafeInteger)
       ? { id: motion.id, path: motion.path } : undefined,
     scene_map_id: sceneMapId,

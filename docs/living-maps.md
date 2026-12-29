@@ -2,12 +2,12 @@
 
 Open **Игра → Карта** at [the GM table](http://127.0.0.1:5173/gm/map). The [player display](http://127.0.0.1:5173/player) has an independent camera.
 
-1. Choose **Добави карта** or **Смени карта** and open **Обсидиановият двор · 3D**. This links the authored terrain to the current scene. Existing map links keep their saved view.
-2. On an empty court, **Добави 4 видими фигури** creates four player-visible campaign tokens. For individual pieces, use **Жетони → Фигура в 3D** and save the token. A portrait or colored pawn works too. On any other map choose **3D маса** to use the original art as a playing surface with the same miniatures.
+1. Choose **Добави карта** or **Смени карта**. Under **Карти с нива**, browse [25 two-level maps](http://127.0.0.1:5173/gm/map?levels=2) or [25 three-level maps](http://127.0.0.1:5173/gm/map?levels=3). Each count includes the ground floor. Click a thumbnail to open an interactive preview with four sample figures. Compare **2D оригинал**, rotate the camera and use the arrow keys to browse. **Използвай картата** adds the selected terrain to the current scene. The original **Обсидиановият двор · 3D** is available separately.
+2. On an empty multi-level map, **Добави 4 видими фигури** creates four player-visible campaign tokens. For individual pieces, use **Жетони → Фигура в 3D** and save the token. A portrait or colored pawn works too. On maps without a layout choose **3D маса** to use the original art as a playing surface with the same miniatures.
 3. Choose **Покажи на играчите** when the scene is ready. The 2D and 3D view buttons change the GM's saved choice. Publish again to change the audience's view. Once a map is live, edits to visible tokens appear on the player display.
-4. Drag a figure by its model or from the strip along the bottom. Dots show reachable cells in the court. At an overlap, use Tab, Shift+Tab, the wheel or a sustained touch to cycle between possible destinations. Escape cancels. Undo submits the previous landing for validation against the current board.
+4. Drag a figure by its model or from the strip along the bottom. Dots show reachable cells on each level. At an overlap, use Tab, Shift+Tab, the wheel or a sustained touch to cycle between possible destinations. Escape cancels. Undo submits the previous landing for validation against the current board.
 
-The guard and mage start at M9 on different levels. Try dragging the mage to the gallery. The mage and guard can take the rope. A wolf or chest takes the stairs and needs a clear route across the bridge. A token over an unsupported part of the original image stays in the GM strip for explicit placement.
+In the Obsidian Court the guard and mage start at M9 on different levels. Try dragging the mage to the gallery. The mage and guard can take the rope. A wolf or chest takes the stairs and needs a clear route across the bridge. A token over an unsupported part of the original image stays in the GM strip for explicit placement.
 
 | Camera control | Action |
 | --- | --- |
@@ -23,9 +23,37 @@ Solid geometry occludes the pieces. Changing the camera never moves a piece. The
 
 ## State and visibility
 
-The scene map stores the view choice. A token retains its source-image pixel coordinates, miniature and supporting surface. Moving on the original 2D image places the token back on the ground. Renaming it or resizing it preserves its level. The court uses one playable cell per figure. The flat table accepts positions in the original image's coordinate system.
+The scene map stores the view choice. A token retains its source-image pixel coordinates, miniature and supporting surface. Moving on the original 2D image places the token back on the ground. Renaming it or resizing it preserves its level. On multi-level maps each figure occupies one playable cell. A figure underneath a bridge can share the same source coordinates with a figure on it. The flat table accepts positions in the original image's coordinate system.
 
 The server checks the board version, occupancy and route in one SQLite transaction. Player views get the published tokens and the accepted path of a visible move. Loading an existing projection starts at the saved destination. Camera state, tentative paths and GM-only figures stay local to the GM. With an active fog mask the audience sees the masked 2D source. WebGL initialization failures also fall back to the existing map renderer.
+
+## Adding a map to the atlas
+
+Each entry in [plans.json](../bundled/terrain/atlas-v1/plans.json) links to an existing bundled image by its stable asset ID, SHA-256 and exact grid. The atlas order controls the picker. Each map supplies a Bulgarian title, a tactical description, an initial camera azimuth in degrees, a material palette, ground features and one or two elevated decks. The original artwork remains the ground texture. The browser builds the raised surfaces, supports, stairs, animated ornaments and local lighting from the shared layout.
+
+Use grid units from the top left of the original map. The scene uses positive X east and positive Y north, with height in Z. The graphics layer converts this to Three.js coordinates.
+
+| Plan field | Meaning |
+| --- | --- |
+| `land` | Union of the playable footprints on the ground |
+| `holes` | Areas removed from ground movement, including water, shafts and walls |
+| `sites` | Props specified as a kind, centre X, centre Y and size. Each reserves space on the ground |
+| `decks[].tiles` | Union of footprints for that storey |
+| `decks[].stairs` | Each flight specifies the high landing tile X, Y, downhill direction N/E/S/W and width. Extra lanes extend east or south |
+
+A footprint takes three numbers for a circle (X, Y, radius), four for a rectangle (left, top, exclusive right and bottom) or a longer sequence of polygon vertices. Each floor is 2.5 grid units above the previous one. Descending five tiles moves a piece from a high landing across four treads onto the lower floor. Keep the landings clear. The compiler reserves headroom below stairs and connects each tread only along its flight.
+
+[The server compiler](../backend/app/atlas.py) generates the authoritative cell graph and four starting positions. The GM, gallery and player display obtain the same board from `GET /api/terrain/{kind}`. Keep the terrain ID stable for cosmetic changes. A topology change requires a new version and a plan for saved supports.
+
+Run `python -m pytest -q backend/tests/test_atlas.py` from the repository root in the project virtual environment. Tests match the selection to the production pack, check clearance and reachability with starting figures in place, then exercise publication and movement on each grid size. With the local backend and Vite running, render the picker thumbnails from the actual application with Playwright.
+
+```sh
+cd frontend
+node scripts/render-atlas.mjs
+cp ../artifacts/atlas/rise-*-v1.jpg public/terrain/atlas-v1/
+```
+
+Pass short names such as `nebula coliseum` to re-render individual entries. Use `PLAYWRIGHT_BASE_URL` to select another Vite port and `CHROMIUM_PATH` for a local Chromium executable.
 
 ## Preparing the Obsidian Court
 

@@ -12,15 +12,27 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.api.errors import api_error
+from backend.app.atlas import compile_board
 from backend.app.db.models import CampaignMap, SceneMapToken
 
 Miniature = Literal["azure", "red", "wolf", "chest"]
 COURT = "obsidian-v1"
 TABLE = "table-v1"
-BOARD = json.loads((Path(__file__).resolve().parents[2] / "bundled" / "terrain" / COURT / "board.json").read_text())
+ROOT = Path(__file__).resolve().parents[2] / "bundled" / "terrain"
+BOARD = json.loads((ROOT / COURT / "board.json").read_text())
+PLANS = json.loads((ROOT / "atlas-v1" / "plans.json").read_text())
+BOARDS = {COURT: BOARD, **{key: compile_board(plan) for key, plan in PLANS.items()}}
+BY_IMAGE = {
+    (b["source"], b["grid"]["cols"] * b["grid"]["pxPerCell"], b["grid"]["rows"] * b["grid"]["pxPerCell"]): key
+    for key, b in BOARDS.items()
+}
+SUPPORTS = {
+    key: {(c["on"], c["x"], c["y"]): i for i, c in enumerate(b["cells"])}
+    for key, b in BOARDS.items()
+}
 CELLS = BOARD["cells"]
 GRID = BOARD["grid"]
-CELL_BY_SUPPORT = {(cell["on"], cell["x"], cell["y"]): i for i, cell in enumerate(CELLS)}
+CELL_BY_SUPPORT = SUPPORTS[COURT]
 ROPES = dict(zip(BOARD["rope"], reversed(BOARD["rope"])))
 STARTERS = {
     "azure": ("Маг", "#1088CC"),
@@ -43,10 +55,7 @@ class Move(BoardRequest):
 
 
 def terrain_id(checksum: str, width: int, height: int) -> str:
-    if (checksum == BOARD["source"] and width == GRID["cols"] * GRID["pxPerCell"]
-            and height == GRID["rows"] * GRID["pxPerCell"]):
-        return COURT
-    return TABLE
+    return BY_IMAGE.get((checksum, width, height), TABLE)
 
 
 def version(tokens: list[SceneMapToken]) -> str:
@@ -56,24 +65,27 @@ def version(tokens: list[SceneMapToken]) -> str:
     return hashlib.sha256(json.dumps(state, separators=(",", ":")).encode()).hexdigest()
 
 
-def pixels(index: int) -> tuple[float, float]:
-    c = CELLS[index]
-    return ((GRID["cols"] / 2 + c["x"]) * GRID["pxPerCell"],
-            (GRID["rows"] / 2 - c["y"]) * GRID["pxPerCell"])
+def pixels(index: int, kind: str = COURT) -> tuple[float, float]:
+    grid = BOARDS[kind]["grid"]
+    c = BOARDS[kind]["cells"][index]
+    return ((grid["cols"] / 2 + c["x"]) * grid["pxPerCell"],
+            (grid["rows"] / 2 - c["y"]) * grid["pxPerCell"])
 
 
-def cell_of(token: SceneMapToken) -> int | None:
+def cell_of(token: SceneMapToken, kind: str = COURT) -> int | None:
     # A legacy token is grounded on the courtyard. Never silently lift it onto a bridge.
-    x = math.floor(token.x / GRID["pxPerCell"]) + .5 - GRID["cols"] / 2
-    y = GRID["rows"] / 2 - math.floor(token.y / GRID["pxPerCell"]) - .5
-    return CELL_BY_SUPPORT.get((token.surface or "court", x, y))
+    grid = BOARDS[kind]["grid"]
+    x = math.floor(token.x / grid["pxPerCell"]) + .5 - grid["cols"] / 2
+    y = grid["rows"] / 2 - math.floor(token.y / grid["pxPerCell"]) - .5
+    return SUPPORTS[kind].get((token.surface or "court", x, y))
 
 
-def route(token: SceneMapToken, target: int, tokens: list[SceneMapToken]) -> list[int]:
-    if not 0 <= target < len(CELLS):
+def route(token: SceneMapToken, target: int, tokens: list[SceneMapToken], kind: str = COURT) -> list[int]:
+    cells = BOARDS[kind]["cells"]
+    if not 0 <= target < len(cells):
         raise api_error(422, "invalid_landing", "Няма опора на това място.")
-    start = cell_of(token)
-    taken = {cell_of(other) for other in tokens if other.id != token.id}
+    start = cell_of(token, kind)
+    taken = {cell_of(other, kind) for other in tokens if other.id != token.id}
     if target in taken or start == target:
         raise api_error(409, "occupied_landing", "Полето вече е заето.")
     if start is None:
@@ -91,8 +103,8 @@ def route(token: SceneMapToken, target: int, tokens: list[SceneMapToken]) -> lis
             return list(reversed(path))
         if cost != distance[here]:
             continue
-        edges = [(n, 1) for n in CELLS[here]["next"]]
-        if token.miniature in ("azure", "red") and here in ROPES:
+        edges = [(n, 1) for n in cells[here]["next"]]
+        if kind == COURT and token.miniature in ("azure", "red") and here in ROPES:
             edges.append((ROPES[here], 6))
         for nxt, weight in edges:
             price = cost + weight
@@ -104,12 +116,12 @@ def route(token: SceneMapToken, target: int, tokens: list[SceneMapToken]) -> lis
 
 def move(piece: SceneMapToken, request: Move, tokens: list[SceneMapToken], terrain: str,
          board: CampaignMap) -> list[int]:
-    if terrain == COURT:
+    if terrain in BOARDS:
         if request.cell is None or request.x is not None or request.y is not None:
             raise api_error(422, "landing_required", "Избери поле и ниво.")
-        path = route(piece, request.cell, tokens)
-        piece.x, piece.y = pixels(request.cell)
-        piece.surface = CELLS[request.cell]["on"]
+        path = route(piece, request.cell, tokens, terrain)
+        piece.x, piece.y = pixels(request.cell, terrain)
+        piece.surface = BOARDS[terrain]["cells"][request.cell]["on"]
         return path
     if (request.cell is not None or request.x is None or request.y is None or
             not (0 <= request.x <= board.width and 0 <= request.y <= board.height)):

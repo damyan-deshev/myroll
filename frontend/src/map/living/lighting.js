@@ -17,7 +17,7 @@ function stoneUV(geometry, rate) {
   }
   geometry.setAttribute("uv", new T.BufferAttribute(uv, 2));
 }
-function glowTex() {
+export function glowTex() {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const c = canvas.getContext("2d"),

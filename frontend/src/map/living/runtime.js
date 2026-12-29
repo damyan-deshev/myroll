@@ -1,11 +1,12 @@
 import * as T from "three";
-import { cells, ground, cellOf, hits, reachable, linePath, describe, isRope } from "./navigation.js";
+import { createNavigation } from "./navigation.js";
+import { atlasWorld } from "./atlas.js";
 import { courtyard, tabletop, release, lights } from "./scenery.js";
 
 const facing = { azure: 0.54, red: -0.42, wolf: 0.97 };
 const floor = new T.Plane(new T.Vector3(0, 1, 0), 0);
 
-function guides(scene) {
+function guides(scene, { cells, ground, linePath }) {
   const basic = (color, opacity = 1) =>
     new T.MeshBasicMaterial({
       color,
@@ -86,10 +87,34 @@ function travel(actor, points) {
   };
 }
 
-export function createBoard(el, payload, events) {
+// Gallery-only pieces. This mode has no campaign link or editing callbacks.
+function previewTokens({ grid, positions, cells }) {
+  const { cols, rows, pxPerCell: unit } = grid;
+  return Object.entries(positions).map(([miniature, index], i) => {
+    const c = cells[index];
+    return {
+      miniature,
+      id: String(i + 127),
+      x: (cols / 2 + c.x) * unit,
+      y: (rows / 2 - c.y) * unit,
+      width: unit * 0.78,
+      height: unit * 0.78,
+      surface: c.on,
+      rotation: 0,
+      style: { opacity: 1 }
+    };
+  });
+}
+
+export function createBoard(el, payload, events, layout) {
+  const demo = events.demo && layout ? previewTokens(layout) : null;
+  const navigation = createNavigation(layout);
+  const { cells, ground, cellOf, hits, reachable, linePath, describe, isRope } = navigation;
+  const factor = layout ? layout.grid.cols / 24 : 1;
+  const cineDistance = layout ? 30 * factor : 24.9;
   const stop = new AbortController(),
     { signal } = stop,
-    court = payload.terrain === "obsidian-v1";
+    layered = !!layout || payload.terrain === "obsidian-v1";
   const { width, height } = payload,
     unit = 22 / Math.max(width, height * 1.3);
   const preview = !!el.closest(".flow-player-preview");
@@ -106,12 +131,12 @@ export function createBoard(el, payload, events) {
     clock = { value: 0 },
     calm = matchMedia("(prefers-reduced-motion: reduce)");
   const actors = new Map(),
-    guide = guides(scene);
-  lights(scene, renderer, court && !preview);
+    guide = guides(scene, navigation);
+  lights(scene, renderer, layered && !preview);
   if (preview) renderer.setPixelRatio(0.35);
   let world,
     camera,
-    view = court ? "cine" : "scene",
+    view = layered ? "cine" : "scene",
     theta,
     phi,
     zoom,
@@ -126,7 +151,7 @@ export function createBoard(el, payload, events) {
     raf = 0,
     frames = 0,
     last = 0;
-  let animated = court;
+  let animated = layered;
   let snapshot = payload,
     signature = "",
     drift = false,
@@ -149,20 +174,34 @@ export function createBoard(el, payload, events) {
     renderer.toneMappingExposure = view === "cine" ? 0.807 : 0.968;
     const aim = new T.Vector3(
       panX,
-      court ? (view === "cine" ? 2.77 : view === "plan" ? 0 : 1.55) : 0,
-      panY - (view === "cine" ? 0.83 : 0)
+      layout
+        ? view === "plan"
+          ? 0
+          : layout.labels.deck2
+            ? 2.3
+            : 1.38
+        : layered
+          ? view === "cine"
+            ? 2.77
+            : view === "plan"
+              ? 0
+              : 1.55
+          : 0,
+      panY - (view === "cine" ? (layout ? -0.5 : 0.83) : 0)
     );
-    const dist = view === "cine" ? 24.9 : 45;
+    const dist = view === "cine" ? cineDistance : 45;
     if (view === "cine") {
       camera = film;
       camera.aspect = w / h;
-      const half = Math.max(11.84 / camera.aspect, drift ? 6.78 : 8.24);
+      const half = layout
+        ? factor * Math.max(14.5 / camera.aspect, drift ? 7.4 : 8.25)
+        : Math.max(11.84 / camera.aspect, drift ? 6.78 : 8.24);
       camera.fov = T.MathUtils.radToDeg(2 * Math.atan(half / dist));
       camera.zoom = zoom;
     } else {
       camera = flat;
       const top = view === "plan";
-      const px = Math.min(w / (top ? 25.4 : 30.8), h / (top ? 19.5 : 21.3)) * zoom;
+      const px = (Math.min(w / (top ? 25.4 : 30.8), h / (top ? 19.5 : 21.3)) * zoom) / factor;
       camera.left = -w / 2 / px;
       camera.right = -camera.left;
       camera.top = h / 2 / px;
@@ -178,8 +217,17 @@ export function createBoard(el, payload, events) {
     dirty = true;
   }
   function home() {
-    theta = view === "cine" ? 0.306 : view === "plan" ? 0 : court ? 0.435 : 0.25;
-    phi = view === "cine" ? 0.222 : court ? 0.475 : 0.93;
+    theta =
+      view === "cine"
+        ? layout
+          ? T.MathUtils.degToRad(layout.angle)
+          : 0.306
+        : view === "plan"
+          ? 0
+          : layered
+            ? 0.435
+            : 0.25;
+    phi = view === "cine" ? (layout ? 0.5 : 0.222) : layered ? 0.475 : 0.93;
     zoom = 1;
     panX = panY = driftA = driftH = 0;
     turn = null;
@@ -237,11 +285,11 @@ export function createBoard(el, payload, events) {
     version = nextVersion;
     if (!world) return;
     world.syncGrid?.(next.grid);
-    const tokens = next.tokens ?? [],
+    const tokens = demo ?? next.tokens ?? [],
       key = JSON.stringify(tokens);
     if (key === signature) return;
     signature = key;
-    animated = court || tokens.some((t) => facing[t.miniature] !== undefined);
+    animated = layered || tokens.some((t) => facing[t.miniature] !== undefined);
     if (drag) cancel();
     for (const [id, actor] of actors) {
       if (tokens.some((t) => t.id === id)) continue;
@@ -263,7 +311,7 @@ export function createBoard(el, payload, events) {
         scene.add(a.piece);
         actors.set(t.id, a);
       }
-      const i = court ? cellOf(t) : 0,
+      const i = layered ? cellOf(t) : 0,
         old = a.token,
         prev = a.cell;
       a.token = t;
@@ -274,17 +322,17 @@ export function createBoard(el, payload, events) {
         a.trip = null;
         continue;
       }
-      if (old && (court ? prev === i : old.x === t.x && old.y === t.y)) continue;
-      const goal = court ? ground(i) : tablePoint(t);
+      if (old && (layered ? prev === i : old.x === t.x && old.y === t.y)) continue;
+      const goal = layered ? ground(i) : tablePoint(t);
       const path = next.motion?.id === t.id ? next.motion.path : null;
       const accepted =
-        court &&
+        layered &&
         path?.length > 1 &&
         path[0] === prev &&
         path.at(-1) === i &&
         path.every((j) => Number.isInteger(j) && !!cells[j]);
       a.trip = null;
-      if (old && !calm.matches && (accepted || !court)) {
+      if (old && !calm.matches && (accepted || !layered)) {
         const points = accepted ? linePath(path) : [a.piece.position.clone(), goal];
         a.trip = travel(a, points);
       } else a.piece.position.copy(goal);
@@ -292,7 +340,7 @@ export function createBoard(el, payload, events) {
     renderer.shadowMap.needsUpdate = true;
     dirty = true;
     events.locations(
-      Object.fromEntries(Array.from(actors, ([id, a]) => [id, court ? describe(a.cell) : ""]))
+      Object.fromEntries(Array.from(actors, ([id, a]) => [id, layered ? describe(a.cell) : ""]))
     );
   }
   function draw(now) {
@@ -370,7 +418,7 @@ export function createBoard(el, payload, events) {
     steady();
     turn = null;
     const taken = new Set([...actors.values()].filter((b) => b !== a).map((b) => b.cell));
-    const via = court ? reachable(a.cell, a.token.miniature, taken) : null;
+    const via = layered ? reachable(a.cell, a.token.miniature, taken) : null;
     drag = {
       id,
       p: e.pointerId,
@@ -390,7 +438,7 @@ export function createBoard(el, payload, events) {
     if (via) guide.show(via);
     dirty = true;
     events.hint(
-      court
+      layered
         ? "Влачи до светла точка. При застъпване смени нивото с Tab, колелото или задържане."
         : "Пусни фигурата върху картата."
     );
@@ -403,7 +451,7 @@ export function createBoard(el, payload, events) {
     d.moved = dirty = true;
     d.landing = null;
     const inside = pointer(x, y);
-    if (!court) {
+    if (!layered) {
       const p = inside && ray.ray.intersectPlane(floor, new T.Vector3());
       guide.landing.visible =
         !!p && Math.abs(p.x) < width * unit * 0.5 && Math.abs(p.z) < height * unit * 0.5;
@@ -471,7 +519,7 @@ export function createBoard(el, payload, events) {
       a = actors.get(d.id);
     cancel();
     if (!d.landing || version !== d.version) return;
-    const previous = court ? (a.cell < 0 ? null : { cell: a.cell }) : { x: a.token.x, y: a.token.y };
+    const previous = layered ? (a.cell < 0 ? null : { cell: a.cell }) : { x: a.token.x, y: a.token.y };
     events.drop(d.id, d.landing, previous, d.version);
   }
   function listen(target, name, fn, opts = {}) {
@@ -505,7 +553,7 @@ export function createBoard(el, payload, events) {
       dy = e.clientY - spin.y;
     if (spin.pan) {
       const q = camera.isPerspectiveCamera
-        ? (2 * 24.9 * Math.tan(T.MathUtils.degToRad(camera.fov) * 0.5)) / (el.clientHeight * zoom)
+        ? (2 * cineDistance * Math.tan(T.MathUtils.degToRad(camera.fov) * 0.5)) / (el.clientHeight * zoom)
         : (camera.right - camera.left) / el.clientWidth;
       const ang = theta + driftA;
       panX = spin.px - (dx * Math.cos(ang) + dy * Math.sin(ang)) * q;
@@ -550,9 +598,11 @@ export function createBoard(el, payload, events) {
   const invalidate = () => {
     dirty = true;
   };
-  const loaded = court
-    ? courtyard(scene, clock, signal, invalidate)
-    : tabletop(scene, payload, unit, invalidate, signal);
+  const loaded = layout
+    ? atlasWorld(scene, payload, layout, clock, signal, invalidate)
+    : layered
+      ? courtyard(scene, clock, signal, invalidate)
+      : tabletop(scene, payload, unit, invalidate, signal);
   loaded
     .then((result) => {
       world = result;
@@ -578,6 +628,9 @@ export function createBoard(el, payload, events) {
       cancelAnimationFrame(raf);
       clearTimeout(drag?.hold);
       unload();
+      // Each BoardView owns its canvas. Retire this context immediately so
+      // cycling previews cannot evict the GM's or the player's live board.
+      if (!renderer.getContext().isContextLost()) renderer.forceContextLoss();
     }
   };
 }

@@ -118,7 +118,7 @@ function prepareMaterial(object, lava) {
 }
 
 // The same four rest meshes work on any map, without loading the courtyard.
-async function miniatures(signal, invalidate, tableUnit) {
+export async function miniatures(signal, invalidate, tableUnit, markerUnit) {
   const gltf = await loadGeometry("miniatures", signal);
   const keys = Object.keys(positions);
   const pieces = Object.fromEntries(keys.map((id) => [id, new T.Group()]));
@@ -132,7 +132,7 @@ async function miniatures(signal, invalidate, tableUnit) {
   for (const id of keys) if (!pieces[id].children.length) throw Error("Missing movable " + id);
   function create(token) {
     const model = token.miniature;
-    if (!pieces[model]) return marker(token, tableUnit, invalidate);
+    if (!pieces[model]) return marker(token, markerUnit ?? tableUnit, invalidate);
     const piece = pieces[model].clone();
     if (tableUnit)
       piece.scale.setScalar(

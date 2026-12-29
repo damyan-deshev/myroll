@@ -6394,7 +6394,7 @@ def _republish_scene_map_if_public_payload_changed(
     next_payload = _create_public_map_payload(db, settings, scene_map, published=payload)
     if before_payload is not None and _canonical_json(before_payload) == _canonical_json(next_payload):
         return None
-    if motion and next_payload.get("terrain") == terrain.COURT:
+    if motion and next_payload.get("terrain") in terrain.BOARDS:
         token_id, path = motion
         # Only an already visible piece can animate. A late viewer starts at the end.
         old_ids = {t["id"] for t in payload.get("tokens", [])}
@@ -6697,6 +6697,14 @@ def upload_asset_batch(
         except AssetImportError as error:
             results.append(_batch_error(filename, error.code, error.message))
     return AssetBatchUploadOut(results=results)
+
+
+@router.get("/api/terrain/{kind}")
+def terrain_layout(kind: str) -> dict:
+    # Only public, immutable bundled layouts. No campaign or token data.
+    if kind not in terrain.BOARDS:
+        raise api_error(404, "terrain_not_found", "Непозната карта.")
+    return terrain.BOARDS[kind]
 
 
 @router.get("/api/bundled-asset-packs", response_model=list[BundledPackOut])
@@ -8482,17 +8490,19 @@ def add_miniatures(scene_map_id: UUID, payload: terrain.BoardRequest, request: R
     settings = request.app.state.settings
     with db.begin():
         scene_map, _, kind, tokens = _terrain_turn(db, scene_map_id, payload.version)
-        if kind != terrain.COURT or tokens:
-            raise api_error(409, "empty_court_required", "Комплектът е за празен Обсидианов двор.")
+        if kind not in terrain.BOARDS or tokens:
+            raise api_error(409, "empty_court_required", "За комплекта е нужна празна карта с нива.")
         before = _public_payload_before_token_mutation(db, settings, scene_map)
         now = utc_now_z()
+        layout = terrain.BOARDS[kind]
+        size = round(layout["grid"]["pxPerCell"] * .78)
         for model, (name, color) in terrain.STARTERS.items():
-            index = terrain.BOARD["positions"][model]
-            x, y = terrain.pixels(index)
+            index = layout["positions"][model]
+            x, y = terrain.pixels(index, kind)
             db.add(SceneMapToken(
                 id=_new_id(), scene_map_id=scene_map.id, campaign_id=scene_map.campaign_id,
                 scene_id=scene_map.scene_id, name=name, color=color, miniature=model,
-                x=x, y=y, width=50, height=50, surface=terrain.CELLS[index]["on"],
+                x=x, y=y, width=size, height=size, surface=layout["cells"][index]["on"],
                 visibility="player_visible", label_visibility="player_visible", created_at=now, updated_at=now,
             ))
         db.flush()

@@ -215,3 +215,145 @@ test("flat art keeps its own dimensions and tokens on a rotatable tabletop", asy
   expect(current.tokens[0].x).toBe(token.x);
   expect(current.tokens[0].y).toBe(token.y);
 });
+
+for (const [levels, kind, title] of [
+  [2, "rise-merchant-v1", "Къщата на търговеца"],
+  [3, "rise-nebula-v1", "Виолетовата мъглявина"]
+] as const) {
+  test(
+    "preview and cross " + levels + " playable levels on " + kind,
+    async ({ page, context, request }, info) => {
+      test.setTimeout(95000);
+      const errors: string[] = [];
+      const writes: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (m) => {
+        if (m.type() === "error" || /too many active WebGL contexts/i.test(m.text())) errors.push(m.text());
+      });
+      page.on("request", (r) => {
+        if (r.method() !== "GET" && r.url().includes("/api/")) writes.push(r.url());
+      });
+      const campaign = await (
+        await request.post(api + "/api/campaigns", { data: { name: "Atlas " + Date.now() } })
+      ).json();
+      const link = api + "/api/campaigns/" + campaign.id;
+      const session = await (await request.post(link + "/sessions", { data: { title: "Ladders" } })).json();
+      const scene = await (
+        await request.post(link + "/scenes", { data: { title: "Tower", session_id: session.id } })
+      ).json();
+      await page.addInitScript(
+        ({ key, selection }) => sessionStorage.setItem(key, JSON.stringify(selection)),
+        {
+          key: WORKSPACE_SELECTION_KEY,
+          selection: { campaignId: campaign.id, sessionId: session.id, sceneId: scene.id }
+        }
+      );
+      const data = await (await request.get(api + "/api/terrain/" + kind)).json();
+      await page.goto("/gm/map?levels=" + levels);
+      const picker = page.locator(".atlas");
+      await expect(picker.locator(".atlas-card")).toHaveCount(25, { timeout: 45000 });
+      const card = picker.locator(".atlas-card").filter({ hasText: title });
+      await card.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => card.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth))
+        .toBe(640);
+      await page.screenshot({ path: info.outputPath("atlas.png") });
+      await card.click();
+      const preview = page.getByRole("dialog", { name: "Преглед на карта" });
+      await expect(preview.locator(".living-board")).toHaveAttribute("data-ready", "true", {
+        timeout: 20000
+      });
+      // Cycle beyond Chromium's WebGL context limit and back to the same entry.
+      // A stale renderer would otherwise evict another live canvas on this page.
+      if (levels === 3) {
+        const titles = await picker.locator(".atlas-card strong").allTextContents();
+        const start = titles.findIndex((text) => text.trim() === title);
+        for (let i = 1; i <= titles.length; i++) {
+          await preview.getByRole("button", { name: "Следваща карта" }).click();
+          await expect(preview.locator("header strong")).toHaveText(
+            titles[(start + i) % titles.length].trim()
+          );
+          await expect(preview.locator(".living-board")).toHaveAttribute("data-ready", "true", {
+            timeout: 20000
+          });
+        }
+      }
+      await preview.getByRole("button", { name: "2D оригинал" }).click();
+      await expect(preview.locator(".atlas-stage img")).toBeVisible();
+      await preview.getByRole("button", { name: "Следваща карта" }).click();
+      await expect(preview).not.toContainText(title);
+      await page.keyboard.press("ArrowLeft");
+      await expect(preview).toContainText(title);
+      await preview.getByRole("button", { name: "3D изглед" }).click();
+      await expect(preview.locator(".living-board")).toHaveAttribute("data-ready", "true", {
+        timeout: 20000
+      });
+      await page.screenshot({ path: info.outputPath("preview.png") });
+      expect(writes).toEqual([]);
+      await preview.getByRole("button", { name: "Използвай картата" }).click();
+      const board = page.locator(".living-gm"),
+        canvas = board.locator("canvas");
+      await expect(board).toHaveAttribute("data-ready", "true", { timeout: 20000 });
+      await board.getByRole("button", { name: "Добави 4 видими фигури" }).click();
+      const actor = board.locator('[data-piece="wolf"]');
+      await expect(actor).toContainText("Терен");
+      const published = page.waitForResponse((r) => r.url().endsWith("/player-display/show-map"));
+      await page.getByRole("button", { name: "Покажи на играчите", exact: true }).click();
+      expect((await (await published).json()).payload.terrain).toBe(kind);
+      const player = await context.newPage();
+      await player.goto("/player");
+      const publicBoard = player.locator(".living-player");
+      await expect(publicBoard).toHaveAttribute("data-ready", "true", { timeout: 20000 });
+      await publicBoard.getByRole("button", { name: "Завърти на 180°" }).click();
+      await expect(publicBoard.locator("canvas")).toHaveAttribute(
+        "data-bearing",
+        String((data.angle + 180) % 360)
+      );
+      await page.bringToFront();
+      await board.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await board.getByRole("button", { name: "Отгоре" }).click();
+      await nextFrames(page);
+      const b = (await canvas.boundingBox())!;
+      const scale = (Math.min(b.width / 25.4, b.height / 19.5) * 24) / data.grid.cols;
+      type Cell = { x: number; y: number; on: string };
+      const cells: Cell[] = data.cells;
+      const deck = "deck" + (levels - 1);
+      const target = cells.findIndex(
+        (c, i) =>
+          c.on === deck &&
+          !Object.values(data.positions).includes(i) &&
+          Math.abs(c.y) < data.grid.rows * 0.31 &&
+          cells.some((b) => b.x === c.x && b.y === c.y && b.on !== deck)
+      );
+      expect(target).toBeGreaterThan(-1);
+      const from = (await actor.boundingBox())!;
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(
+        b.x + b.width / 2 + cells[target].x * scale,
+        b.y + b.height / 2 - cells[target].y * scale,
+        { steps: 5 }
+      );
+      const hint = board.locator(".living-hint");
+      await expect(hint).toContainText(data.labels[deck]);
+      await page.keyboard.press("Tab");
+      await expect(hint).not.toContainText(data.labels[deck]);
+      await page.keyboard.press("Shift+Tab");
+      await expect(hint).toContainText(data.labels[deck]);
+      const shot = await canvas.screenshot();
+      await nextFrames(page, 7);
+      expect(shot.equals(await canvas.screenshot())).toBeFalsy();
+      const moved = page.waitForResponse((r) => r.url().endsWith("/terrain/move"));
+      await page.mouse.up();
+      const response = await (await moved).json();
+      expect(response.route.at(-1)).toBe(target);
+      expect(response.player_display.payload.motion.path).toEqual(response.route);
+      await expect(publicBoard.locator("canvas")).toHaveAttribute("aria-busy", "true");
+      await expect(actor).toContainText(data.labels[deck]);
+      await page.reload();
+      await expect(actor).toContainText(data.labels[deck], { timeout: 20000 });
+      await expect(picker).toHaveCount(0);
+      expect(errors).toEqual([]);
+    }
+  );
+}
