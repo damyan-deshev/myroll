@@ -727,7 +727,7 @@ class TokensOut(BaseModel):
 
 class TerrainResult(BaseModel):
     board: TokensOut
-    route: list[int]
+    route: list[int]  # Kept empty for clients that expect the original response shape.
     player_display: PlayerDisplayOut | None
 
 
@@ -6403,7 +6403,6 @@ def _republish_scene_map_if_public_payload_changed(
     settings,  # noqa: ANN001
     scene_map: SceneMap,
     before_payload: dict[str, object] | None = None,
-    motion: tuple[str, list[int]] | None = None,
 ) -> PlayerDisplayOut | None:
     display = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
     payload = _parse_json_object(display.payload_json) if display else {}
@@ -6412,15 +6411,6 @@ def _republish_scene_map_if_public_payload_changed(
     next_payload = _create_public_map_payload(db, settings, scene_map, published=payload)
     if before_payload is not None and _canonical_json(before_payload) == _canonical_json(next_payload):
         return None
-    # Cell indices belong to one layout. Never replay a walk on a different board.
-    audience_kind = next_payload.get("terrain")
-    if motion and audience_kind in terrain.LAYOUTS and (audience_kind in terrain.RELIEFS) == scene_map.view_relief:
-        token_id, path = motion
-        # Only an already visible piece can animate. A late viewer starts at the end.
-        old_ids = {t["id"] for t in payload.get("tokens", [])}
-        new_ids = {t["id"] for t in next_payload["tokens"]}
-        if len(path) > 1 and token_id in old_ids & new_ids:
-            next_payload["motion"] = {"id": token_id, "path": path}
     display.payload_json = json.dumps(next_payload)
     display.revision += 1
     display.updated_at = utc_now_z()
@@ -8527,11 +8517,11 @@ def move_miniature(scene_map_id: UUID, payload: terrain.Move, request: Request, 
         if token is None:
             raise api_error(404, "token_not_found", "Фигурата липсва от картата.")
         before = _public_payload_before_token_mutation(db, settings, scene_map)
-        path = terrain.move(token, payload, tokens, kind, board)
+        terrain.move(token, payload, tokens, kind, board)
         token.updated_at = utc_now_z()
         db.flush()
-        display = _republish_scene_map_if_public_payload_changed(db, settings, scene_map, before, (token.id, path))
-        return TerrainResult(board=_tokens_response(db, scene_map.id), route=path, player_display=display)
+        display = _republish_scene_map_if_public_payload_changed(db, settings, scene_map, before)
+        return TerrainResult(board=_tokens_response(db, scene_map.id), route=[], player_display=display)
 
 
 def _place_downfall_cast(db: Session, scene_map: SceneMap, now: str) -> None:

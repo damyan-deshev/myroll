@@ -1,4 +1,3 @@
-import itertools
 import json
 from collections import Counter, defaultdict
 from types import SimpleNamespace
@@ -93,13 +92,13 @@ def test_connected_supports_and_traversable_stairs(kind):
         assert len(visited) + len(blocked) == len(cells)
         dest = 0 if cells[starts[actor.id]]["level"] else top
         target = next(i for i in visited if cells[i]["level"] == dest and not cells[i]["on"].startswith("stair"))
-        path = terrain.route(actor, target, pieces, kind)
-        assert not blocked.intersection(path)
-        assert path[0] == starts[actor.id] and path[-1] == target
-        assert all(j in cells[i]["next"] for i, j in itertools.pairwise(path))
+        placed = SimpleNamespace(**vars(actor))
+        terrain.move(placed, SimpleNamespace(cell=target, x=None, y=None), pieces, kind, None)
+        assert terrain.cell_of(placed, kind) == target
+        assert placed.surface == cells[target]["on"]
 
 
-def test_registered_layout_publication_and_motion(seeded_settings):
+def test_registered_layout_publication_and_placement(seeded_settings):
     client = _client(seeded_settings)
     assert client.get("/api/terrain/unknown").status_code == 404
     cid = _create_campaign(client)["id"]
@@ -127,9 +126,11 @@ def test_registered_layout_publication_and_motion(seeded_settings):
         target = next(i for i, c in enumerate(layout["cells"])
                       if c["on"] == highest and i not in layout["positions"].values())
         result = client.post(url + "/terrain/move", json=dict(move, cell=target)).json()
-        assert result["route"][-1] == target
+        assert result["route"] == []
         payload = result["player_display"]["payload"]
-        assert payload["motion"] == {"id": tokens["wolf"]["id"], "path": result["route"]}
+        assert "motion" not in payload
+        public = next(t for t in payload["tokens"] if t["id"] == tokens["wolf"]["id"])
+        assert (public["x"], public["y"], public["surface"]) == (*terrain.pixels(target, kind), highest)
         saved = client.get(url + "/tokens").json()["tokens"]
         assert next(t for t in saved if t["id"] == tokens["wolf"]["id"])["surface"] == highest
         assert client.post(url + "/fog/enable").is_success

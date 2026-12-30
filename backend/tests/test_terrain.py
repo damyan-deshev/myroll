@@ -31,7 +31,7 @@ def show(client, url):
     return client.post("/api/player-display/show-map", json={"scene_map_id": url.split("/")[-1]}).json()["payload"]
 
 
-def test_court_moves_persist_and_broadcast_only_visible_paths(seeded_settings):
+def test_court_places_pieces_across_blocked_bridge_and_shares_visible_positions(seeded_settings):
     client = _client(seeded_settings)
     url = make_board(client)
     version = client.get(url + "/tokens").json()["version"]
@@ -47,16 +47,25 @@ def test_court_moves_persist_and_broadcast_only_visible_paths(seeded_settings):
     move = url + "/terrain/move"
     assert client.post(move, json=dict(command, cell=999)).status_code == 422
     assert client.post(move, json=dict(command, cell=terrain.BOARD["positions"]["red"])).status_code == 409
-    # Block the narrow bridge with the chest. Humans can still climb the rope.
+    # A blocked bridge cannot restrict the GM's choice of destination for any miniature.
     bridge = terrain.CELL_BY_SUPPORT["bridge", 2.5, 1.5]
     blocked = client.post(move, json=dict(command, token_id=people["chest"]["id"], cell=bridge)).json()
     command["version"] = blocked["board"]["version"]
     target = terrain.BOARD["rope"][-1]
-    command["cell"] = target
-    assert client.post(move, json={**command, "token_id": people["wolf"]["id"]}).status_code == 409
+    wolf_id = people["wolf"]["id"]
+    placed = client.post(move, json=dict(command, token_id=wolf_id, cell=target)).json()
+    assert placed["route"] == []
+    public = placed["player_display"]["payload"]
+    assert "motion" not in public
+    wolf = next(t for t in public["tokens"] if t["id"] == wolf_id)
+    assert (wolf["x"], wolf["y"]) == terrain.pixels(target)
+    assert wolf["surface"] == "gallery"
+    command.update(version=placed["board"]["version"], cell=target)
+    assert client.post(move, json=command).status_code == 409
+    command["cell"] = next(i for i, c in enumerate(terrain.BOARD["cells"]) if c["on"] == "gallery"
+                           and i != target and i not in terrain.BOARD["positions"].values())
     result = client.post(move, json=command).json()
-    assert result["route"][-2:] == terrain.BOARD["rope"]
-    assert result["player_display"]["payload"]["motion"] == {"id": mage["id"], "path": result["route"]}
+    assert result["route"] == [] and "motion" not in result["player_display"]["payload"]
     assert client.post(move, json=command).status_code == 409
     saved = client.get(url + "/tokens").json()
     assert next(t for t in saved["tokens"] if t["id"] == mage["id"])["surface"] == "gallery"

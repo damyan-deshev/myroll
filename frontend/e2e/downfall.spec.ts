@@ -84,6 +84,20 @@ test("Downfall keeps one table across all three views and moves independent pawn
   await screen.getByRole("button", { name: "Покриви" }).click();
   await screen.getByRole("button", { name: "Завърти на 180°" }).click();
   await expect(screen.locator("canvas")).toHaveAttribute("data-bearing", "186");
+  // Freeze only the audience atmosphere so a change in this crop means a change in placement.
+  await screen.getByRole("button", { name: "Отгоре" }).click();
+  await screen.getByRole("button", { name: "Пауза на атмосферата" }).click();
+  await nextFrames(player);
+  const viewport = (await screen.locator("canvas").boundingBox())!;
+  const unit = Math.min(viewport.width / ((25.4 * 35) / 24), viewport.height / 20);
+  const clip = {
+    x: viewport.x + viewport.width / 2 - unit / 2,
+    y: viewport.y + viewport.height / 2 + 2.5 * unit,
+    width: unit,
+    height: unit
+  };
+  const landing = () => player.screenshot({ clip });
+  const empty = await landing();
   await gm.getByRole("button", { name: "Отгоре" }).click();
   await gm.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await gm.screenshot({ path: info.outputPath("gm.jpg") });
@@ -104,13 +118,22 @@ test("Downfall keeps one table across all three views and moves independent pawn
   const dropped = page.waitForResponse((r) => r.url().endsWith("/terrain/move"));
   await page.mouse.up();
   const result = await (await dropped).json();
-  expect(result.player_display.payload.motion.path).toEqual(result.route);
+  expect(result.route).toEqual([]);
+  expect(result.player_display.payload).not.toHaveProperty("motion");
   await expect(doll).toContainText("Езеро · R12");
-  await expect(screen.locator("canvas")).toHaveAttribute("aria-busy", "true");
-  await expect(canvas).toHaveAttribute("aria-busy", "false");
+  // The model must already be pickable at the destination, even on a long move.
+  await page.mouse.down();
+  await page.mouse.move(...point(1, 3));
+  await expect(gm.locator(".living-hint")).toContainText("Езеро · S12");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect.poll(async () => (await landing()).equals(empty)).toBe(false);
+  const placed = await landing();
+  await nextFrames(player, 6);
+  expect((await landing()).equals(placed)).toBe(true);
   await gm.getByRole("button", { name: "Върни последния ход" }).click();
   await expect(doll).toContainText("Мост · R9");
-  await expect(canvas).toHaveAttribute("aria-busy", "false");
+  await expect.poll(async () => (await landing()).equals(empty)).toBe(true);
   await groups.selectOption({ label: "D6 · Двор" });
   await expect(gm.locator("[data-piece]")).toHaveCount(15);
   const croc = gm.locator('[data-piece="snoodle"]');

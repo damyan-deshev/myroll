@@ -109,13 +109,10 @@ function mapPayloadFromDisplayState(state: PlayerDisplayState): MapRenderPayload
         }
       : undefined;
   if (!sceneMapId || !mapId || !assetId || !assetUrl || !width || !height) return null;
-  const motion = payload.motion as { id?: unknown; path?: unknown } | null;
   const terrain = payload.terrain;
   return {
     type: "map",
     terrain: !rawFog?.enabled && (terrain === "obsidian-v1" || terrain === "table-v1" || isAtlas(terrain)) ? terrain : undefined,
-    motion: typeof motion?.id === "string" && Array.isArray(motion.path) && motion.path.every(Number.isSafeInteger)
-      ? { id: motion.id, path: motion.path } : undefined,
     scene_map_id: sceneMapId,
     map_id: mapId,
     asset_id: assetId,

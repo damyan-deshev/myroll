@@ -1312,7 +1312,6 @@ export type SceneMap = {
 
 export type MapRenderPayload = {
   terrain?: Terrain;
-  motion?: { id: string; path: number[] };
   type: "map";
   scene_map_id: string;
   map_id: string;

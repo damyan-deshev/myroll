@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import heapq
 import json
 import math
 from pathlib import Path
@@ -56,7 +55,6 @@ OUTDOOR_CELLS[downfall.KIND] = downfall.CELL
 CELLS = BOARD["cells"]
 GRID = BOARD["grid"]
 CELL_BY_SUPPORT = SUPPORTS[COURT]
-ROPES = dict(zip(BOARD["rope"], reversed(BOARD["rope"])))
 STARTERS = {
     "azure": ("Маг", "#1088CC"),
     "red": ("Страж", "#CB344B"),
@@ -111,57 +109,22 @@ def cell_of(token: SceneMapToken, kind: str = COURT) -> int | None:
     return SUPPORTS[kind].get((support, x, y))
 
 
-def route(token: SceneMapToken, target: int, tokens: list[SceneMapToken], kind: str = COURT) -> list[int]:
-    cells = LAYOUTS[kind]["cells"]
-    if not 0 <= target < len(cells):
-        raise api_error(422, "invalid_landing", "Няма опора на това място.")
-    start = cell_of(token, kind)
-    taken = {cell_of(other, kind) for other in tokens if other.id != token.id}
-    if target in taken or start == target:
-        raise api_error(409, "occupied_landing", "Полето вече е заето.")
-    if start is None:
-        # An off-board marker from a flat map can be placed explicitly from the GM's roster.
-        return [target]
-    if kind == downfall.KIND:
-        # The GM picks up a physical piece. No path or swimming simulation.
-        return [start, target]
-    queue = [(0, start)]
-    distance, parent = {start: 0}, {}
-    while queue:
-        cost, here = heapq.heappop(queue)
-        if here == target:
-            path = [here]
-            while here != start:
-                here = parent[here]
-                path.append(here)
-            return list(reversed(path))
-        if cost != distance[here]:
-            continue
-        edges = [
-            (n, 1 + (4 * abs(cells[n]["z"] - cells[here]["z"]) if kind in RELIEFS else 0))
-            for n in cells[here]["next"]
-        ]
-        if kind == COURT and token.miniature in ("azure", "red") and here in ROPES:
-            edges.append((ROPES[here], 6))
-        for nxt, weight in edges:
-            price = cost + weight
-            if nxt not in taken and price < distance.get(nxt, math.inf):
-                distance[nxt], parent[nxt] = price, here
-                heapq.heappush(queue, (price, nxt))
-    raise api_error(409, "no_route", "Няма свободен път до избраната опора.")
-
-
 def move(piece: SceneMapToken, request: Move, tokens: list[SceneMapToken], terrain: str,
-         board: CampaignMap) -> list[int]:
+         board: CampaignMap) -> None:
     if terrain in LAYOUTS:
-        if request.cell is None or request.x is not None or request.y is not None:
+        target = request.cell
+        if target is None or request.x is not None or request.y is not None:
             raise api_error(422, "landing_required", "Избери поле и ниво.")
-        path = route(piece, request.cell, tokens, terrain)
-        piece.x, piece.y = pixels(request.cell, terrain)
-        piece.surface = LAYOUTS[terrain]["cells"][request.cell]["on"]
-        return path
+        cells = LAYOUTS[terrain]["cells"]
+        if not 0 <= target < len(cells):
+            raise api_error(422, "invalid_landing", "Няма опора на това място.")
+        # Each support is a distinct spot, even when two floors share the same XY.
+        if any(cell_of(token, terrain) == target for token in tokens):
+            raise api_error(409, "occupied_landing", "Полето вече е заето.")
+        piece.x, piece.y = pixels(target, terrain)
+        piece.surface = cells[target]["on"]
+        return
     if (request.cell is not None or request.x is None or request.y is None or
             not (0 <= request.x <= board.width and 0 <= request.y <= board.height)):
         raise api_error(422, "invalid_position", "Избери място върху картата.")
     piece.x, piece.y = request.x, request.y
-    return []

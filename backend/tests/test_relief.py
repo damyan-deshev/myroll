@@ -93,10 +93,10 @@ def test_one_support_per_square_and_connected_climbs(kind):
             if actor.id != "red"
             else next(k for k in seen if not cells[k]["z"])
         )
-        route = terrain.route(actor, dest, pieces, kind)
-        assert route[0] == starts[actor.id] and route[-1] == dest
-        assert not occupied.intersection(route)
-        assert all(j in cells[i]["next"] for i, j in pairwise(route))
+        placed = SimpleNamespace(**vars(actor))
+        terrain.move(placed, SimpleNamespace(cell=dest, x=None, y=None), pieces, kind, None)
+        assert terrain.cell_of(placed, kind) == dest
+        assert placed.surface == cells[dest]["on"]
 
 
 def test_publish_switch_drag_and_fog_on_waterfall(seeded_settings):
@@ -139,8 +139,10 @@ def test_publish_switch_drag_and_fog_on_waterfall(seeded_settings):
         == 422
     )
     result = client.post(endpoint, json=move).json()
-    assert result["player_display"]["payload"]["motion"]["path"] == result["route"]
-    assert result["route"][-1] == target
+    public = result["player_display"]["payload"]
+    assert result["route"] == [] and "motion" not in public
+    placed = next(t for t in public["tokens"] if t["id"] == wolf["id"])
+    assert (placed["x"], placed["y"]) == terrain.pixels(target, relief)
     saved = result["board"]
     assert (
         next(t for t in saved["tokens"] if t["id"] == wolf["id"])["surface"]

@@ -56,10 +56,11 @@ def test_downfall_cast_is_independent_and_playable(seeded_settings):
     )
     target = downfall.CELL[0, -3]
     moved = client.post(move, json=dict(command, cell=target)).json()
-    assert moved["player_display"]["payload"]["motion"] == {
-        "id": doll["id"],
-        "path": [downfall.CELL[0, 0], target],
-    }
+    public = moved["player_display"]["payload"]
+    assert moved["route"] == [] and "motion" not in public
+    placed = next(t for t in public["tokens"] if t["id"] == doll["id"])
+    assert (placed["x"], placed["y"], placed["surface"]) == (1120, 736, "lake")
+    assert placed["rotation"] == doll["rotation"]
     assert client.post(move, json=dict(command, cell=target)).status_code == 409
     assert (
         client.post(

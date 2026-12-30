@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { WORKSPACE_SELECTION_KEY } from "../src/workspaceSelection";
 import board from "../../bundled/terrain/obsidian-v1/board.json" with { type: "json" };
-const { cells, rope, positions } = board;
+const { cells, positions } = board;
 
 const api = process.env.MYROLL_E2E_API_BASE ?? "http://127.0.0.1:8000";
 test.use({
@@ -102,19 +102,16 @@ test("view the same living map from opposite sides, move to the gallery, reload 
   await page.mouse.move(...point(cells[positions.azure], 0.58));
   await page.mouse.down();
   await page.mouse.move(...point(gallery), { steps: 5 });
-  await expect(gm.locator(".living-hint")).toContainText("По въжето");
+  await expect(gm.locator(".living-hint")).toContainText("Галерия");
   const shot = await canvas.screenshot();
   await nextFrames(page, 7);
   expect(shot.equals(await canvas.screenshot())).toBeFalsy();
   const moved = page.waitForResponse((r) => r.url().endsWith("/terrain/move"));
   await page.mouse.up();
   const response = await (await moved).json();
-  expect(response.route).toEqual(expect.arrayContaining(rope));
+  expect(response.route).toEqual([]);
+  expect(response.player_display.payload).not.toHaveProperty("motion");
   await expect(mage).toContainText("Галерия");
-  await expect(canvas).toHaveAttribute("aria-busy", "true");
-  await expect(publicBoard.locator("canvas")).toHaveAttribute("aria-busy", "true");
-  expect(response.player_display.payload.motion.path).toEqual(response.route);
-  await expect(canvas).toHaveAttribute("aria-busy", "false", { timeout: 8000 });
   await expect(publicBoard.locator("canvas")).toHaveAttribute("data-bearing", "198");
   await page.reload();
   await expect(mage).toContainText("Галерия", { timeout: 20000 });
@@ -220,6 +217,25 @@ test("flat art keeps its own dimensions and tokens on a rotatable tabletop", asy
   const token = (await (await moved).json()).board.tokens[0];
   expect(Math.abs(token.x - map.width * 0.75)).toBeLessThan(2 / scale);
   expect(Math.abs(token.y - map.height * 0.25)).toBeLessThan(2 / scale);
+  const grid = await request.patch(api + "/api/maps/" + map.id + "/grid", {
+    data: { grid_enabled: true, grid_size_px: 80, grid_offset_x: 12, grid_offset_y: -5 }
+  });
+  expect(grid.ok()).toBe(true);
+  await page.reload();
+  await expect(gm).toHaveAttribute("data-ready", "true");
+  await gm.getByRole("button", { name: "Отгоре" }).click();
+  await gm.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const table = (await canvas.boundingBox())!;
+  const pawn = gm.locator('[data-piece="wolf"]');
+  await pawn.hover();
+  await page.mouse.down();
+  await page.mouse.move(table.x + table.width / 2, table.y + table.height / 2, { steps: 4 });
+  const snapped = page.waitForResponse((r) => r.url().endsWith("/terrain/move"));
+  await page.mouse.up();
+  expect((await (await snapped).json()).board.tokens[0]).toMatchObject({ x: 532, y: 355 });
+  // Undo must also work for the original off-grid position.
+  await gm.getByRole("button", { name: "Върни последния ход" }).click();
+  await expect(gm.getByRole("button", { name: "Върни последния ход" })).toHaveCount(0);
   await gm.getByRole("button", { name: "Завърти на 180°" }).click();
   await expect(canvas).toHaveAttribute("data-bearing", "180");
   await page.getByRole("button", { name: "2D карта", exact: true }).click();
@@ -368,9 +384,11 @@ for (const [levels, kind, title] of [
       const moved = page.waitForResponse((r) => r.url().endsWith("/terrain/move"));
       await page.mouse.up();
       const response = await (await moved).json();
-      expect(response.route.at(-1)).toBe(target);
-      expect(response.player_display.payload.motion.path).toEqual(response.route);
-      await expect(publicBoard.locator("canvas")).toHaveAttribute("aria-busy", "true");
+      expect(response.route).toEqual([]);
+      expect(response.player_display.payload).not.toHaveProperty("motion");
+      expect(response.player_display.payload.tokens).toContainEqual(
+        expect.objectContaining({ miniature: "wolf", surface: deck })
+      );
       await expect(actor).toContainText(data.labels[deck]);
       await page.reload();
       await expect(actor).toContainText(data.labels[deck], { timeout: 20000 });
@@ -563,8 +581,11 @@ test("relief keeps the waterfall moving while a piece climbs the bank", async ({
   const moved = page.waitForResponse((r) => r.url().endsWith("/terrain/move"));
   await page.mouse.up();
   const result = await (await moved).json();
-  expect(result.route.at(-1)).toBe(target);
-  expect(result.player_display.payload.motion.path).toEqual(result.route);
+  expect(result.route).toEqual([]);
+  expect(result.player_display.payload).not.toHaveProperty("motion");
+  expect(result.player_display.payload.tokens).toContainEqual(
+    expect.objectContaining({ miniature: "wolf", surface: "relief-ledge" })
+  );
   await expect(wolf).toContainText("Скала");
   const primary = page.locator(".map-primary-actions");
   await primary.getByRole("button", { name: "2D карта" }).click();

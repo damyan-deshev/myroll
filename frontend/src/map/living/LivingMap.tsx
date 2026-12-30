@@ -69,8 +69,7 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
     try {
       const result = await edit.submit(version, move);
       const tokens = renderTokensFromSceneTokens(result.board.tokens);
-      const motion = move ? { id: move.id, path: result.route } : undefined;
-      board.current?.sync({ ...payload, tokens, motion }, result.board.version);
+      board.current?.sync({ ...payload, tokens }, result.board.version);
       edit.commit(result);
       setUndo(
         previous && move && result.board.version

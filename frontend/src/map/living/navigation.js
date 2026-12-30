@@ -2,7 +2,7 @@ import * as T from "three";
 import original from "../../../../bundled/terrain/obsidian-v1/board.json";
 
 export function createNavigation(board = original) {
-  const { cells, rope, positions, grid } = board;
+  const { cells, positions, grid } = board;
   const labels = board.labels ?? {
     court: "Двор",
     west: "Западно стълбище",
@@ -62,72 +62,17 @@ export function createNavigation(board = original) {
     h.sort((a, b) => a[0] - b[0]);
     return h.filter((it, k) => it[1] !== -1 || k === 0).map((u) => u[1]);
   }
-  const isRope = (a, b) => a !== b && rope.includes(a) && rope.includes(b);
-  // Preview only. The server rechecks both occupancy and the board version on drop.
-  function reachable(start, model, taken) {
-    if (board.placement === "lift")
-      return new Map(
-        cells.flatMap((_, i) => (taken.has(i) || i === start ? [] : [[i, start < 0 ? [i] : [start, i]]]))
-      );
-    if (start < 0) return new Map(cells.flatMap((_, i) => (taken.has(i) ? [] : [[i, [i]]])));
-    const via = new Map([[start, [start]]]),
-      dist = new Map([[start, 0]]),
-      q = [start];
-    while (q.length) {
-      q.sort((u, v) => dist.get(v) - dist.get(u) || v - u);
-      const i = q.pop();
-      let neigh = cells[i].next;
-      if (["azure", "red"].includes(model) && rope.includes(i))
-        neigh = neigh.concat([rope[1 - rope.indexOf(i)]]);
-      for (const j of neigh) {
-        if (taken.has(j)) continue;
-        const ascent = board.relief ? 4 * Math.abs(cells[i].z - cells[j].z) : 0;
-        const d = dist.get(i) + (isRope(i, j) ? 6 : 1 + ascent);
-        if (d < (dist.get(j) ?? Infinity)) {
-          dist.set(j, d);
-          via.set(j, [...via.get(i), j]);
-          q.push(j);
-        }
-      }
-    }
-    via.delete(start);
-    return via;
+  return { cells, positions, grid, ground, cellOf, describe, hits };
+}
+
+// In a cropped cell the centre of its visible part is still on the artwork.
+export function tableLanding(x, y, width, height, grid) {
+  if (!grid?.visible || !(grid.size_px > 0)) return { x, y };
+  const size = grid.size_px;
+  function centre(v, length, offset) {
+    const start = offset + size * Math.floor((v - offset) / size);
+    return (Math.max(0, start) + Math.min(length, start + size)) / 2;
   }
-  // Keep the base above the leading edge of each tread. The rope has distinct
-  // boarding and dismount points so climbing follows the visible strand.
-  function linePath(path) {
-    const out = [ground(path[0])];
-    if (board.placement === "lift" && path.length === 2) {
-      const a = out[0],
-        b = ground(path[1]);
-      const lift = Math.min(3.35, 0.53 + 0.32 * a.distanceTo(b));
-      for (let i = 1; i <= 12; i++) {
-        const t = i / 12,
-          p = a.clone().lerp(b, t);
-        p.y += lift * Math.sin(t * Math.PI);
-        out.push(p);
-      }
-      return out;
-    }
-    for (let i = 1; i < path.length; i++) {
-      const a = ground(path[i - 1]);
-      const b = ground(path[i]);
-      if (isRope(path[i - 1], path[i])) {
-        const strand = [new T.Vector3(-1.16, 0.22, -5.43), new T.Vector3(-1.16, 5.08, -5.43)];
-        if (a.y > b.y) strand.reverse();
-        out.push(...strand);
-      } else if (Math.abs(b.y - a.y) > 0.2) {
-        out.push(
-          a
-            .clone()
-            .lerp(b, a.y < b.y ? 0.06 : 0.94)
-            .setY(Math.max(a.y, b.y))
-        );
-      }
-      out.push(b);
-    }
-    return out;
-  }
-  return { cells, positions, grid, ground, cellOf, describe, hits, reachable, isRope, linePath };
+  return { x: centre(x, width, grid.offset_x), y: centre(y, height, grid.offset_y) };
 }
 export const { positions, ground, grid } = createNavigation();

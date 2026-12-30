@@ -351,7 +351,7 @@ export async function atmosphere(scene, statics, pieces, lava, gltf, clock, base
   light(surround, null, -8.4, -0.68, 2.13, 0xff4c18, 8, 0.35);
   light(surround, null, 8.4, -0.64, -2.13, 0xff5418, 7, 0.37);
   light(surround, null, 9, 6.3, -4.3, 0xed7131, 14, 0.28);
-  const advance = (t, walk, layer, view) => {
+  const advance = (t, layer) => {
     const breathing =
       0.53 + 0.137 * Math.sin(t * 1.716) + 0.106 * Math.sin(t * 3.178 + 0.27) + 0.05 * Math.cos(t * 6.418);
     portal.material.opacity = breathing;
@@ -373,7 +373,7 @@ export async function atmosphere(scene, statics, pieces, lava, gltf, clock, base
         lamp.position.y = y + 0.15 * (f - 1);
       }
     }
-    awaken(t, walk);
+    awaken(t);
     drift(t, layer, true);
   };
   function sync(view, layer, camera) {

@@ -74,17 +74,12 @@ export function rig(root, positions = {}, phase = 0) {
           const cape = wolf ? 0 : smooth(0.095, 0.185, -back) * (1 - smooth(0.19, 0.85, y));
           const weight = smooth(wolf ? 0.23 : 0.39, wolf ? 0.55 : 0.83, y);
           const cloth = wolf ? 0 : cape * sin(13 * x - 0.5 * y) * 0.017;
-          const foot =
-            (wolf || id === "red") *
-            (1 - smooth(wolf ? 0.202 : 0.241, wolf ? 0.37 : 0.56, y)) *
-            Math.sign(right) *
-            (wolf && back < 0 ? -1 : 1);
-          if (!head && !weight && !tail && !cape && !foot) continue;
-          items.push([i, x, y, z, head, tail, cape, weight, cloth, foot]);
+          if (!head && !weight && !tail && !cape) continue;
+          items.push([i, x, y, z, head, tail, cape, weight, cloth]);
         }
         if (!items.length) return;
         const seed = wolf ? 347 : id === "azure" ? 443 : 772;
-        animated.push((t, walk) => {
+        animated.push((t) => {
           const breath = sin(
             t * (wolf ? 3.77 : id === "red" ? 1.96 : 1.591) + seed + noise(t * 0.58, seed) * 0.35
           );
@@ -95,13 +90,8 @@ export function rig(root, positions = {}, phase = 0) {
           const side = 0.017 * noise(t * 0.72, seed),
             draft = wind(root.position.x, root.position.z, t),
             roll = sin(t * 3.32 + seed) * 0.91;
-          const walking = walk === id ? 1 : 0,
-            shift = walking * 0.024 * sin(t * 16.5 + seed),
-            stride = walking * 0.029 * Math.abs(sin(t * 16.5));
-          const gait = walking * Math.sin(t * (wolf ? 18.32 : 12.67) + seed),
-            lift = walking * Math.cos(t * (wolf ? 18.32 : 12.67) + seed);
           const tilt = (wolf ? 0.042 : 0.011) * noise(t * 0.84, seed + 7);
-          const elevate = 0.011 * breath + stride,
+          const elevate = 0.011 * breath,
             fold = 0.043 * draft + 0.016 * roll;
           for (let j = 0; j < items.length; j++) {
             const row = items[j],
@@ -115,24 +105,17 @@ export function rig(root, positions = {}, phase = 0) {
             arr[i] =
               rest[i] +
               head * (x * ca + z * sa) +
-              weight * (side + shift) +
+              weight * side +
               c * tail * tailAngle +
               cape * fold +
-              row[8] * roll +
-              0.037 * s * gait * row[9];
-            arr[i + 1] =
-              rest[i + 1] +
-              elevate * weight +
-              head * tilt +
-              tail * tailAngle * 0.27 +
-              0.048 * Math.max(0, lift * row[9]);
+              row[8] * roll;
+            arr[i + 1] = rest[i + 1] + elevate * weight + head * tilt + tail * tailAngle * 0.27;
             arr[i + 2] =
               rest[i + 2] +
               head * (z * ca - x * sa) -
               weight * 0.0055 * breath -
               s * tail * tailAngle +
-              cape * fold * 0.73 +
-              0.037 * c * gait * row[9];
+              cape * fold * 0.73;
           }
         });
       } else if (module === "Rope bypass") {
@@ -187,7 +170,7 @@ export function rig(root, positions = {}, phase = 0) {
       }
     });
   }
-  return (t, walk) => {
-    for (const update of animated) update(t + phase, walk);
+  return (t) => {
+    for (const update of animated) update(t + phase);
   };
 }

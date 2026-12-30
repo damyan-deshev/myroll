@@ -1,12 +1,11 @@
 import * as T from "three";
-import { createNavigation } from "./navigation.js";
+import { createNavigation, tableLanding } from "./navigation.js";
 import { atlasWorld } from "./atlas.js";
 import { courtyard, tabletop, release, lights } from "./scenery.js";
 
-const facing = { azure: 0.54, red: -0.42, wolf: 0.97 };
 const floor = new T.Plane(new T.Vector3(0, 1, 0), 0);
 
-function guides(scene, { cells, ground, linePath }) {
+function guides(scene, { cells, ground }) {
   const basic = (color, opacity = 1) =>
     new T.MeshBasicMaterial({
       color,
@@ -18,25 +17,25 @@ function guides(scene, { cells, ground, linePath }) {
     });
   const landing = new T.Mesh(new T.RingGeometry(0.32, 0.49, 48), basic(0x6dfbd0));
   landing.rotation.x = -Math.PI * 0.5;
-  const path = new T.Mesh(new T.BufferGeometry(), basic(0x66ffcf));
   const fields = new T.InstancedMesh(
     new T.RingGeometry(0.067, 0.097, 12),
     basic(0xb6fff0, 0.85),
     cells.length
   );
-  fields.frustumCulled = path.frustumCulled = false;
-  scene.add(landing, path, fields);
+  fields.frustumCulled = false;
+  scene.add(landing, fields);
   function clear() {
-    landing.visible = path.visible = fields.visible = false;
+    landing.visible = fields.visible = false;
   }
   clear();
   return {
     landing,
     clear,
-    show(via) {
+    show(taken) {
       const mt = new T.Object3D();
       let n = 0;
-      for (const [i] of via) {
+      for (let i = 0; i < cells.length; i++) {
+        if (taken.has(i)) continue;
         mt.position.copy(ground(i));
         mt.position.y += 0.04;
         mt.rotation.x = -Math.PI * 0.5;
@@ -46,44 +45,7 @@ function guides(scene, { cells, ground, linePath }) {
       fields.count = n;
       fields.instanceMatrix.needsUpdate = true;
       fields.visible = true;
-    },
-    line(points) {
-      path.visible = !!points && points.length > 1;
-      if (!path.visible) return;
-      const ps = linePath(points),
-        seg = new T.CurvePath();
-      for (const v of ps) v.y += 0.135;
-      for (let j = 1; j < ps.length; j++) seg.add(new T.LineCurve3(ps[j - 1], ps[j]));
-      path.geometry.dispose();
-      path.geometry = new T.TubeGeometry(seg, Math.max(16, Math.ceil(seg.getLength() * 6)), 0.045, 5, false);
     }
-  };
-}
-
-// Travel follows the accepted route. Later snapshots can supersede an in-flight turn.
-function travel(actor, points) {
-  const len = [0];
-  for (let j = 1; j < points.length; j++) len.push(len.at(-1) + points[j - 1].distanceTo(points[j]));
-  const time = performance.now(),
-    duration = T.MathUtils.clamp(len.at(-1) * 185, 370, 4550);
-  let last = time;
-  return (now) => {
-    const done = now - time >= duration,
-      d = (Math.max(0, now - time) / duration) * len.at(-1);
-    let j = done ? points.length - 1 : len.findIndex((v) => v > d);
-    if (j < 1) j = points.length - 1;
-    const a = points[j - 1],
-      b = points[j],
-      u = done ? 1 : (d - len[j - 1]) / (len[j] - len[j - 1]);
-    const offset = facing[actor.token.miniature];
-    if (offset !== undefined && Math.hypot(b.x - a.x, b.z - a.z) > 0.06) {
-      const turn = Math.atan2(b.x - a.x, b.z - a.z) - offset - actor.piece.rotation.y;
-      actor.piece.rotation.y +=
-        Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-Math.max(0, now - last) * 0.022));
-    }
-    actor.piece.position.copy(a).lerp(b, u);
-    last = now;
-    return done;
   };
 }
 
@@ -110,7 +72,7 @@ function previewTokens({ grid, positions, cells, preview }) {
 export function createBoard(el, payload, events, layout) {
   const demo = events.demo && layout ? previewTokens(layout) : null;
   const navigation = createNavigation(layout);
-  const { cells, ground, cellOf, hits, reachable, linePath, describe, isRope } = navigation;
+  const { cells, ground, cellOf, hits, describe } = navigation;
   const lift = layout?.placement === "lift";
   const factor = layout ? Math.max(layout.grid.cols / 24, layout.grid.rows / 18) : 1;
   const height3D = layout?.cells.reduce((max, cell) => Math.max(max, cell.z), 0) ?? 0;
@@ -373,7 +335,6 @@ export function createBoard(el, payload, events, layout) {
       key = JSON.stringify(tokens);
     if (key === signature) return;
     signature = key;
-    animated = layered || tokens.some((t) => facing[t.miniature] !== undefined);
     if (drag) cancel();
     for (const [id, actor] of actors) {
       if (tokens.some((t) => t.id === id)) continue;
@@ -395,32 +356,13 @@ export function createBoard(el, payload, events, layout) {
         scene.add(a.piece);
         actors.set(t.id, a);
       }
-      const i = layered ? cellOf(t) : 0,
-        old = a.token,
-        prev = a.cell;
       a.token = t;
-      a.cell = i;
-      if (!old || t.rotation !== old.rotation) a.piece.rotation.y = -T.MathUtils.degToRad(t.rotation);
-      a.piece.visible = i >= 0;
-      if (i < 0) {
-        a.trip = null;
-        continue;
-      }
-      if (old && (layered ? prev === i : old.x === t.x && old.y === t.y)) continue;
-      const goal = layered ? ground(i) : tablePoint(t);
-      const path = next.motion?.id === t.id ? next.motion.path : null;
-      const accepted =
-        layered &&
-        path?.length > 1 &&
-        path[0] === prev &&
-        path.at(-1) === i &&
-        path.every((j) => Number.isInteger(j) && !!cells[j]);
-      a.trip = null;
-      if (old && !calm.matches && (accepted || !layered)) {
-        const points = accepted ? linePath(path) : [a.piece.position.clone(), goal];
-        a.trip = travel(a, points);
-      } else a.piece.position.copy(goal);
+      a.cell = layered ? cellOf(t) : 0;
+      a.piece.visible = a.cell >= 0;
+      a.piece.rotation.y = -T.MathUtils.degToRad(t.rotation);
+      if (a.piece.visible) a.piece.position.copy(layered ? ground(a.cell) : tablePoint(t));
     }
+    animated = layered || [...actors.values()].some((a) => a.animate);
     renderer.shadowMap.needsUpdate = true;
     dirty = true;
     events.locations(
@@ -452,21 +394,12 @@ export function createBoard(el, payload, events, layout) {
         frame();
       }
     }
-    let moving = false;
-    for (const a of actors.values()) {
-      if (a.trip) {
-        if (a.trip(now)) a.trip = null;
-        moving = dirty = renderer.shadowMap.needsUpdate = true;
-        steady();
-      }
-      if (a.piece.visible && dirty) a.animate?.(clock.value, a.trip ? a.token.miniature : null);
-    }
     if (!dirty) return;
+    for (const a of actors.values()) if (a.piece.visible) a.animate?.(clock.value);
     if (++frames % 9 === 1) renderer.shadowMap.needsUpdate = true;
-    world.advance(clock.value, null, -1, view);
+    world.advance(clock.value, -1);
     renderer.render(scene, camera);
     dirty = false;
-    if (el.getAttribute("aria-busy") !== String(moving)) el.setAttribute("aria-busy", String(moving));
   }
   function pointer(x, y) {
     const b = el.getBoundingClientRect();
@@ -490,19 +423,18 @@ export function createBoard(el, payload, events, layout) {
         }
       });
     }
-    for (const [id, a] of actors) if (!a.trip) add(a.piece, id);
+    for (const [id, a] of actors) add(a.piece, id);
     for (const o of world.statics) add(o);
     return owners.get(ray.intersectObjects(meshes, false)[0]?.object);
   }
   function begin(id, e) {
     const a = actors.get(id);
-    if (!a || !events.editable || !version || !camera || a.trip || drag || spin || e.button !== 0) return;
+    if (!a || !events.editable || !version || !camera || drag || spin || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     steady();
     turn = null;
-    const taken = new Set([...actors.values()].filter((b) => b !== a).map((b) => b.cell));
-    const via = layered ? reachable(a.cell, a.token.miniature, taken) : null;
+    const taken = new Set([...actors.values()].map((b) => b.cell));
     drag = {
       id,
       p: e.pointerId,
@@ -513,13 +445,12 @@ export function createBoard(el, payload, events, layout) {
       idx: 0,
       list: [],
       version,
-      via,
       taken,
       touch: e.pointerType === "touch"
     };
     el.setPointerCapture(e.pointerId);
     el.style.cursor = "grabbing";
-    if (via) guide.show(via);
+    if (layered) guide.show(taken);
     dirty = true;
     events.hint(
       lift
@@ -544,8 +475,14 @@ export function createBoard(el, payload, events, layout) {
       guide.landing.visible =
         !!p && Math.abs(p.x) < width * unit * 0.5 && Math.abs(p.z) < height * unit * 0.5;
       if (guide.landing.visible) {
-        d.landing = { x: p.x / unit + width / 2, y: p.z / unit + height / 2 };
-        guide.landing.position.copy(p).y += 0.03;
+        d.landing = tableLanding(
+          p.x / unit + width / 2,
+          p.z / unit + height / 2,
+          width,
+          height,
+          snapshot.grid
+        );
+        guide.landing.position.copy(tablePoint(d.landing)).y += 0.03;
       }
       return;
     }
@@ -564,24 +501,17 @@ export function createBoard(el, payload, events, layout) {
     }
     d.list = targets;
     d.idx = targets.length ? (d.idx + delta + targets.length) % targets.length : 0;
-    const i = targets[d.idx] ?? -1,
-      path = d.via.get(i);
-    if (path) d.landing = { cell: i };
+    const i = targets[d.idx] ?? -1;
     guide.landing.visible = i >= 0;
+    let text = "Избери свободно поле";
     if (i >= 0) {
+      const occupied = d.taken.has(i);
+      if (!occupied) d.landing = { cell: i };
       guide.landing.position.copy(ground(i)).y += 0.09;
-      guide.landing.material.color.set(path ? 0x76fadd : 0xf95653);
+      guide.landing.material.color.set(occupied ? 0xf95653 : 0x76fadd);
+      text = describe(i);
+      if (occupied) text += actors.get(d.id).cell === i ? " · Начало" : " · Заето поле";
     }
-    if (d.lastCell !== i) {
-      guide.line(path);
-      d.lastCell = i;
-    }
-    let text = i < 0 ? "Избери свободно поле" : describe(i);
-    if (i >= 0 && !path)
-      text +=
-        " · " +
-        (actors.get(d.id).cell === i ? "Начало" : d.taken.has(i) ? "Заето поле" : "Няма свободен път");
-    if (path?.some((j, k) => k && isRope(path[k - 1], j))) text += " · По въжето";
     if (targets.length > 1)
       text += " · " + (d.idx + 1) + "/" + targets.length + (d.touch ? " задръж" : " Tab ↹");
     events.hint(text);

@@ -7,9 +7,9 @@ Open **Игра → Карта** at [the GM table](http://127.0.0.1:5173/gm/map)
 1. Choose **Добави карта** or **Смени карта**. Under **Атлас на картите**, browse [224 two-level maps](http://127.0.0.1:5173/gm/map?levels=2), [260 three-level maps](http://127.0.0.1:5173/gm/map?levels=3) and [124 taller encounters](http://127.0.0.1:5173/gm/map?levels=tall). Each count includes the ground floor. Click a thumbnail to open an interactive preview with four sample figures. Compare **2D оригинал**, rotate the camera and use the arrow keys to browse. **Използвай картата** opens the current preview mode (2D, Релеф or 3D) in the scene. The three-level group includes **Обсидиановият двор**.
 2. On an empty Релеф or multi-level map, **Добави 4 видими фигури** creates four player-visible campaign tokens. For individual pieces, use **Жетони → Фигура в 3D** and save the token. A portrait or colored pawn works too. On maps without a layout choose **3D маса** to use the original art as a playing surface with the same miniatures.
 3. Choose **Покажи на играчите** when the scene is ready. The 2D and 3D view buttons change the GM's saved choice. Publish again to change the audience's view. Once a map is live, edits to visible tokens appear on the player display.
-4. Drag a figure by its model or from the strip along the bottom. Dots show reachable cells on each level. At an overlap, use Tab, Shift+Tab, the wheel or a sustained touch to cycle between possible destinations. Escape cancels. Undo submits the previous landing for validation against the current board.
+4. Drag a figure by its model or from the strip along the bottom. Dots show free cells on each level. Drop a piece to place it immediately at the selected centre. It keeps its facing and can be picked up again at once. At an overlap, use Tab, Shift+Tab, the wheel or a sustained touch to cycle between possible destinations. Escape cancels. Undo submits the previous landing for validation against the current board.
 
-In the Obsidian Court the guard and mage start at M9 on different levels. Try dragging the mage to the gallery. The mage and guard can take the rope. A wolf or chest takes the stairs and needs a clear route across the bridge. A token over an unsupported part of the original image stays in the GM strip for explicit placement.
+In the Obsidian Court the guard and mage start at M9 on different levels. Try dragging the mage to the gallery. Try the same move with the wolf while the chest blocks the bridge. The GM can put any piece on any free support regardless of the path between them. A token over an unsupported part of the original image stays in the GM strip for explicit placement.
 
 | Camera control | Action |
 | --- | --- |
@@ -21,13 +21,13 @@ In the Obsidian Court the guard and mage start at M9 on different levels. Try dr
 | Camera icon in Кино | Toggle gentle camera drift while idle |
 | Expand icon | Enter or leave fullscreen |
 
-Solid geometry occludes the pieces. Changing the camera never moves a piece. The environment keeps moving during a drag and while a piece follows its route. Reduced motion starts the atmosphere paused.
+Solid geometry occludes the pieces. Changing the camera never moves a piece. The environment keeps moving throughout the drag and drop. Reduced motion starts the atmosphere paused.
 
 ## Playing outdoors
 
 Open [Релеф](http://127.0.0.1:5173/gm/map?levels=relief) and choose **Атмосфера** to browse 33 woodland paths, 13 glades, 17 gardens, 17 beaches and [19 waterfalls](http://127.0.0.1:5173/gm/map?levels=falls). The same artwork is available under **2D оригинал**, **Релеф** and the numbered **3D** view. **Всички** and **Нови** start on the outdoor version where available. A floor filter opens the multi-level version.
 
-Try [Пътят на козирозите](http://127.0.0.1:5173/gm/map?levels=falls&asset=myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.004). Select **Използвай картата · Релеф**, then **Добави 4 видими фигури**. Drag the mage to a lit point on the ledge near the waterfall. The hint shows the landing surface and height. The route favours level ground and takes intermediate steps to reach the top. Each playable square has a single surface. The falling water, plunge pool and high cliffs are scenery. Switch to **Отгоре** or rotate **180°** to see behind a rock.
+Try [Пътят на козирозите](http://127.0.0.1:5173/gm/map?levels=falls&asset=myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.004). Select **Използвай картата · Релеф**, then **Добави 4 видими фигури**. Drag the mage to a lit point on the ledge near the waterfall. The hint shows the landing surface and height. Each playable square has a single surface. The falling water, plunge pool and high cliffs are scenery. Switch to **Отгоре** or rotate **180°** to see behind a rock.
 
 The view choice belongs to the scene. The original pixel coordinates stay fixed as you change views. A piece without a support in the new view stays available in the GM strip under **За поставяне**. Drag it to a free square to place it. **Покажи на играчите** publishes the chosen view. Active fog uses the revealed 2D map. A stale tab asks you to reload positions if the scene changed during a move.
 
@@ -74,9 +74,9 @@ Open `/?show=relief` or `/?show=falls` to start with a collection. Tap a card to
 
 ## State and visibility
 
-The scene map stores the view choice. A token retains its source-image pixel coordinates, miniature and supporting surface. Moving on the original 2D image places the token back on the ground. Renaming it or resizing it preserves its level. On multi-level maps each figure occupies one playable cell. A figure underneath a bridge can share the same source coordinates with a figure on it. The flat table accepts positions in the original image's coordinate system.
+The scene map stores the view choice. A token retains its source-image pixel coordinates, miniature and supporting surface. Moving on the original 2D image places the token back on the ground. Renaming it or resizing it preserves its level. On multi-level maps each figure occupies one playable cell. A figure underneath a bridge can share the same source coordinates with a figure on it. The flat table snaps drops to the centre of each visible grid cell, including cropped cells at the artwork edges. With the grid disabled it accepts free positions. Undo restores the original pixel position in both modes.
 
-The server checks the board version, occupancy and route in one SQLite transaction. Player views get the published tokens and the accepted path of a visible move. Loading an existing projection starts at the saved destination. Camera state, tentative paths and GM-only figures stay local to the GM. With an active fog mask the audience sees the masked 2D source. WebGL initialization failures also fall back to the existing map renderer.
+For maps with levels, the server checks the board version, support and occupancy in one SQLite transaction. The GM and player display apply the saved positions directly. Only visible tokens are published. Camera state, drop targets and GM-only figures stay local to the GM. With an active fog mask the audience sees the masked 2D source. WebGL initialization failures also fall back to the existing map renderer.
 
 ## Adding a map to the atlas
 
@@ -106,7 +106,7 @@ Use grid units from the top left of the original map. The scene uses positive X 
 | `decks[].tiles` | Union of footprints for that storey |
 | `decks[].stairs` | Each flight specifies the high landing tile X, Y, downhill direction N/E/S/W and width. Extra lanes extend east or south |
 
-A footprint takes three numbers for a circle (X, Y, radius), four for a rectangle (left, top, exclusive right and bottom) or a longer sequence of polygon vertices. Each floor is 2.5 grid units above the previous one. Descending five tiles moves a piece from a high landing across four treads onto the lower floor. Keep the landings clear. The compiler reserves headroom below stairs and connects each tread only along its flight.
+A footprint takes three numbers for a circle (X, Y, radius), four for a rectangle (left, top, exclusive right and bottom) or a longer sequence of polygon vertices. Each floor is 2.5 grid units above the previous one. Four intermediate treads connect each pair of landings. Any free tread can hold a piece. Keep the landings clear. The compiler reserves headroom below stairs and connects each tread only along its flight.
 
 [The server compiler](../backend/app/atlas.py) generates the authoritative cell graph and four starting positions. The GM, gallery and player display obtain the same board from `GET /api/terrain/{kind}`. Keep the terrain ID stable for cosmetic changes. A topology change requires a new version and a plan for saved supports.
 
@@ -124,7 +124,7 @@ Use `--new` to render the expansion. Pass short names such as `nebula coliseum` 
 
 ## Preparing outdoor layouts
 
-Run `python -m scripts.atlas.relief` after generating the main atlas. The planner uses the original artwork, category and grid to select ground, cluster climbable terrain and reserve scenery. Adjust the placement rules when adding an art family. The waterfall family currently has a river along the left edge. Keep its rendering and excluded cells aligned when moving the river. Use `--check` to verify the checked-in plans. The server compiles these plans separately from the multi-level boards. Restart the backend after a change, then run `scripts/prepare_atlas.sh --relief` to render and index their previews. Run `python -m pytest -q backend/tests/test_relief.py` to check routes, variant switches, publication, fog and the water data.
+Run `python -m scripts.atlas.relief` after generating the main atlas. The planner uses the original artwork, category and grid to select ground, cluster climbable terrain and reserve scenery. Adjust the placement rules when adding an art family. The waterfall family currently has a river along the left edge. Keep its rendering and excluded cells aligned when moving the river. Use `--check` to verify the checked-in plans. The server compiles these plans separately from the multi-level boards. Restart the backend after a change, then run `scripts/prepare_atlas.sh --relief` to render and index their previews. Run `python -m pytest -q backend/tests/test_relief.py` to check placement, variant switches, publication, fog and the water data.
 
 ### Baking the waterfalls
 
