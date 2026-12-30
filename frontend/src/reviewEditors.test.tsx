@@ -279,6 +279,7 @@ describe("review map interaction regressions", () => {
     client.setQueryData(["player-display"], { ...display, revision: 11 });
     const button = screen.getByRole("button", { name: /Enable hidden fog/ });
     await waitFor(() => expect(button).toBeEnabled());
+    readDisplay.mockClear(); // Exclude the initial read for the GM screen status.
     await user.click(button);
     await waitFor(() => expect(readDisplay).toHaveBeenCalledTimes(1));
     expect(enable).toHaveBeenCalledWith(sceneMap.id);

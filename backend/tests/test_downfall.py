@@ -73,7 +73,23 @@ def test_downfall_cast_is_independent_and_playable(seeded_settings):
     ).is_success
     assert doll["id"] not in str(show(client, url))
     assert client.post(url + "/fog/enable").is_success
-    assert "terrain" not in show(client, url)
+    masked = show(client, url)
+    assert masked["terrain"] == downfall.KIND and masked["tokens"] == []
+    target = next(t for t in tokens if t["miniature"] == "ickrind")
+    rect = {"x": target["x"] - 4, "y": target["y"] - 4, "width": 8, "height": 8}
+    for mode, expected in (("reveal", [target["id"]]), ("hide", [])):
+        result = client.post(url + "/fog/operations", json={
+            "operations": [{"type": mode + "_rect", "rect": rect}]
+        }).json()["player_display"]["payload"]
+        assert result["terrain"] == downfall.KIND
+        assert [t["id"] for t in result["tokens"]] == expected
+    assert client.patch(url, json={"view_3d": False}).is_success
+    assert show(client, url)["tokens"] == []
+    revealed = client.post(url + "/fog/operations", json={
+        "operations": [{"type": "reveal_all"}]
+    }).json()["player_display"]["payload"]
+    assert "terrain" not in revealed and len(revealed["tokens"]) == 32
+    assert doll["id"] not in str(revealed)
     fresh = client.get(assign() + "/tokens").json()["tokens"]
     assert not {t["id"] for t in tokens}.intersection(t["id"] for t in fresh)
     saved = client.get(url + "/tokens").json()["tokens"]

@@ -29,7 +29,7 @@ Open [Релеф](http://127.0.0.1:5173/gm/map?levels=relief) and choose **Ат�
 
 Try [Пътят на козирозите](http://127.0.0.1:5173/gm/map?levels=falls&asset=myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.004). Select **Използвай картата · Релеф**, then **Добави 4 видими фигури**. Drag the mage to a lit point on the ledge near the waterfall. The hint shows the landing surface and height. Each playable square has a single surface. The falling water, plunge pool and high cliffs are scenery. Switch to **Отгоре** or rotate **180°** to see behind a rock.
 
-The view choice belongs to the scene. The original pixel coordinates stay fixed as you change views. A piece without a support in the new view stays available in the GM strip under **За поставяне**. Drag it to a free square to place it. **Покажи на играчите** publishes the chosen view. Active fog uses the revealed 2D map. A stale tab asks you to reload positions if the scene changed during a move.
+The view choice belongs to the scene. The original pixel coordinates stay fixed as you change views. A piece without a support in the new view stays available in the GM strip under **За поставяне**. Drag it to a free square to place it. **Покажи на играчите** publishes the chosen view. Open **Отвори /player** on the shared display. A black screen is the default until you publish. Use **Мъгла и разкриване** to paint the overhead plan while the table stays in 3D. A published board follows mask edits immediately. Changing views stays private until the next publication. A stale tab asks you to reload positions if the scene changed during a move.
 
 ## Finding an encounter
 
@@ -76,7 +76,7 @@ Open `/?show=relief` or `/?show=falls` to start with a collection. Tap a card to
 
 The scene map stores the view choice. A token retains its source-image pixel coordinates, miniature and supporting surface. Moving on the original 2D image places the token back on the ground. Renaming it or resizing it preserves its level. On multi-level maps each figure occupies one playable cell. A figure underneath a bridge can share the same source coordinates with a figure on it. The flat table snaps drops to the centre of each visible grid cell, including cropped cells at the artwork edges. With the grid disabled it accepts free positions. Undo restores the original pixel position in both modes.
 
-For maps with levels, the server checks the board version, support and occupancy in one SQLite transaction. The GM and player display apply the saved positions directly. Only visible tokens are published. Camera state, drop targets and GM-only figures stay local to the GM. With an active fog mask the audience sees the masked 2D source. WebGL initialization failures also fall back to the existing map renderer.
+For maps with levels, the server checks the board version, support and occupancy in one SQLite transaction. The GM and player display apply the saved positions directly. Only visible tokens are published. Camera state, drop targets and GM-only figures stay local to the GM. The same source pixel mask clips all levels in a column in 3D and covers the image and grid in 2D. The server filters whole miniatures by the centre of their base, including their labels and portraits. Explicitly public plain markers stay visible. WebGL initialization failures fall back to the masked 2D renderer.
 
 ## Adding a map to the atlas
 

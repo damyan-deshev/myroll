@@ -37,97 +37,67 @@ function mapStageSize(
 }
 
 function drawFoggedMap(canvas: HTMLCanvasElement, payload: MapRenderPayload, renderMode: "gm" | "player", onFailure: () => void) {
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  const ctx = context;
   const image = new Image();
   const mask = new Image();
-  image.crossOrigin = "anonymous";
-  mask.crossOrigin = "anonymous";
-  let imageReady = false;
-  let maskReady = false;
+  image.crossOrigin = mask.crossOrigin = "anonymous";
+  let cancelled = false;
 
-  function maybeDraw() {
-    if (!imageReady || !maskReady) return;
-    canvas.width = payload.width;
-    canvas.height = payload.height;
-    ctx.clearRect(0, 0, payload.width, payload.height);
-    ctx.drawImage(image, 0, 0, payload.width, payload.height);
-
-    const maskCanvas = document.createElement("canvas");
-    maskCanvas.width = payload.width;
-    maskCanvas.height = payload.height;
-    const maskContext = maskCanvas.getContext("2d");
-    if (!maskContext) return;
-    maskContext.drawImage(mask, 0, 0, payload.width, payload.height);
-    const maskData = maskContext.getImageData(0, 0, payload.width, payload.height);
-
-    if (renderMode === "player") {
-      for (let index = 0; index < maskData.data.length; index += 4) {
-        const alpha = maskData.data[index];
-        maskData.data[index] = 255;
-        maskData.data[index + 1] = 255;
-        maskData.data[index + 2] = 255;
-        maskData.data[index + 3] = alpha;
-      }
-      maskContext.putImageData(maskData, 0, 0);
-      ctx.globalCompositeOperation = "destination-in";
-      ctx.drawImage(maskCanvas, 0, 0);
-      ctx.globalCompositeOperation = "source-over";
-      if (payload.grid.visible) {
-        const gridCanvas = document.createElement("canvas");
-        gridCanvas.width = payload.width;
-        gridCanvas.height = payload.height;
-        const gridContext = gridCanvas.getContext("2d");
-        if (gridContext) {
-          gridContext.strokeStyle = payload.grid.color;
-          gridContext.globalAlpha = payload.grid.opacity;
-          gridContext.lineWidth = 1;
-          for (const x of gridLinePositions(payload.width, payload.grid.size_px, payload.grid.offset_x)) {
-            gridContext.beginPath();
-            gridContext.moveTo(x, 0);
-            gridContext.lineTo(x, payload.height);
-            gridContext.stroke();
-          }
-          for (const y of gridLinePositions(payload.height, payload.grid.size_px, payload.grid.offset_y)) {
-            gridContext.beginPath();
-            gridContext.moveTo(0, y);
-            gridContext.lineTo(payload.width, y);
-            gridContext.stroke();
-          }
-          gridContext.globalAlpha = 1;
-          gridContext.globalCompositeOperation = "destination-in";
-          gridContext.drawImage(maskCanvas, 0, 0);
-          gridContext.globalCompositeOperation = "source-over";
-          ctx.drawImage(gridCanvas, 0, 0);
-        }
-      }
-      return;
+  function draw() {
+    if (cancelled) return;
+    const { width, height, grid } = payload;
+    if (mask.naturalWidth !== width || mask.naturalHeight !== height) throw Error("Mismatched fog mask");
+    const layer = document.createElement("canvas");
+    layer.width = width;
+    layer.height = height;
+    const maskContext = layer.getContext("2d")!;
+    maskContext.drawImage(mask, 0, 0);
+    const pixels = maskContext.getImageData(0, 0, width, height);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const covered = pixels.data[i] < 128;
+      pixels.data[i] = 5;
+      pixels.data[i + 1] = 8;
+      pixels.data[i + 2] = 12;
+      pixels.data[i + 3] = covered ? (renderMode === "gm" ? 173 : 255) : 0;
     }
+    maskContext.putImageData(pixels, 0, 0);
 
-    for (let index = 0; index < maskData.data.length; index += 4) {
-      const hiddenAlpha = 255 - maskData.data[index];
-      maskData.data[index] = 5;
-      maskData.data[index + 1] = 8;
-      maskData.data[index + 2] = 12;
-      maskData.data[index + 3] = Math.round(hiddenAlpha * 0.68);
+    // Composite off screen so a bad mask can never flash the source image.
+    const frame = document.createElement("canvas");
+    frame.width = width;
+    frame.height = height;
+    const ctx = frame.getContext("2d")!;
+    ctx.drawImage(image, 0, 0, width, height);
+    if (renderMode === "player" && grid.visible) {
+      ctx.strokeStyle = grid.color;
+      ctx.globalAlpha = grid.opacity;
+      ctx.beginPath();
+      for (const x of gridLinePositions(width, grid.size_px, grid.offset_x)) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+      }
+      for (const y of gridLinePositions(height, grid.size_px, grid.offset_y)) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
-    maskContext.putImageData(maskData, 0, 0);
-    ctx.drawImage(maskCanvas, 0, 0);
+    ctx.drawImage(layer, 0, 0);
+    canvas.getContext("2d")!.drawImage(frame, 0, 0);
+    canvas.dataset.fog = String(payload.fog!.revision);
   }
 
-  image.onload = () => {
-    imageReady = true;
-    maybeDraw();
-  };
-  mask.onload = () => {
-    maskReady = true;
-    maybeDraw();
-  };
-  image.onerror = onFailure;
-  mask.onerror = onFailure;
-  image.src = payload.asset_url;
-  mask.src = payload.fog?.mask_url ?? "";
+  function load(img: HTMLImageElement, url: string) {
+    return new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+  void Promise.all([load(image, payload.asset_url), load(mask, payload.fog!.mask_url)]).then(draw).catch(() => {
+    if (!cancelled) onFailure();
+  });
+  return () => { cancelled = true; };
 }
 
 function FogCanvas({
@@ -140,14 +110,14 @@ function FogCanvas({
   onFailure: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { grid, fog } = payload;
+  const fail = useRef(onFailure);
+  fail.current = onFailure;
   useEffect(() => {
-    if (!payload.fog?.enabled || !canvasRef.current) return;
-    try {
-      drawFoggedMap(canvasRef.current, payload, renderMode, onFailure);
-    } catch {
-      onFailure();
-    }
-  }, [onFailure, payload, renderMode]);
+    if (!fog?.enabled || !canvasRef.current) return;
+    return drawFoggedMap(canvasRef.current, payload, renderMode, () => fail.current());
+  }, [payload.asset_url, payload.width, payload.height, fog?.enabled, fog?.mask_url, fog?.revision,
+      grid.visible, grid.size_px, grid.offset_x, grid.offset_y, grid.color, grid.opacity, renderMode]);
   return <canvas ref={canvasRef} className="map-canvas" aria-label={payload.title} width={payload.width} height={payload.height} />;
 }
 
@@ -250,7 +220,7 @@ export function MapRenderer({
     <div ref={containerRef} className={`map-renderer fit-${payload.fit_mode} render-${renderMode}`} style={renderMode === "gm" ? { aspectRatio } : undefined}>
       <div className="map-stage" style={stageStyle}>
         {usesFog ? (
-          <FogCanvas payload={payload} renderMode={renderMode} onFailure={() => setFailed(true)} />
+          <FogCanvas key={payload.asset_url + payload.fog?.mask_url} payload={payload} renderMode={renderMode} onFailure={() => setFailed(true)} />
         ) : (
           <img src={payload.asset_url} alt={payload.title} onError={() => setFailed(true)} />
         )}

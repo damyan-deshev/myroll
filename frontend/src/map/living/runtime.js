@@ -1,4 +1,5 @@
 import * as T from "three";
+import { createFog } from "./fog.js";
 import { createNavigation, tableLanding } from "./navigation.js";
 import { atlasWorld } from "./atlas.js";
 import { courtyard, tabletop, release, lights } from "./scenery.js";
@@ -331,6 +332,10 @@ export function createBoard(el, payload, events, layout) {
     version = nextVersion;
     if (!world) return;
     world.syncGrid?.(next.grid);
+    if (!events.editable && next.fog?.enabled && !fog) {
+      fog = createFog(scene, renderer, clock, width, height, layered ? 1 / navigation.grid.pxPerCell : unit, invalidate, events.failure);
+    }
+    fog?.sync(next.fog, actors);
     const tokens = demo ?? next.tokens ?? [],
       key = JSON.stringify(tokens);
     if (key === signature) return;
@@ -398,7 +403,8 @@ export function createBoard(el, payload, events, layout) {
     for (const a of actors.values()) if (a.piece.visible) a.animate?.(clock.value);
     if (++frames % 9 === 1) renderer.shadowMap.needsUpdate = true;
     world.advance(clock.value, -1);
-    renderer.render(scene, camera);
+    if (fog) fog.render(camera);
+    else renderer.render(scene, camera);
     dirty = false;
   }
   function pointer(x, y) {
@@ -609,7 +615,9 @@ export function createBoard(el, payload, events, layout) {
   listen(el, "webglcontextlost", events.failure);
   const observer = new ResizeObserver(frame);
   observer.observe(el);
+  let fog;
   function unload() {
+    fog?.dispose();
     release(scene, ...(world?.templates ?? []));
     renderer.dispose();
   }

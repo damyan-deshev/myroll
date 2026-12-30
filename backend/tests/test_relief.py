@@ -159,4 +159,5 @@ def test_publish_switch_drag_and_fog_on_waterfall(seeded_settings):
     payload = client.post(endpoint, json=move).json()["player_display"]["payload"]
     assert payload["terrain"] == kind and "motion" not in payload
     assert client.post(url + "/fog/enable").is_success
-    assert "terrain" not in show(client, url)
+    assert client.get("/api/player-display").json()["payload"]["terrain"] == kind
+    assert show(client, url)["terrain"] == terrain.RELIEF_IDS[kind]

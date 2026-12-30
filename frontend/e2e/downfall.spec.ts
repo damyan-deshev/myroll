@@ -148,5 +148,64 @@ test("Downfall keeps one table across all three views and moves independent pawn
   await expect(croc).toContainText("Фабрика", { timeout: 15000 });
   await expect(gm.locator("[data-piece]")).toHaveCount(33);
   await expect(doll).toContainText("Мост · R9");
+  // Paint only the factory while staying in 3D. A 180° turn must carry the
+  // reveal to the opposite side of the screen and keep the court hidden.
+  await page.getByText("Мъгла и разкриване", { exact: true }).click();
+  await page.getByRole("button", { name: "Започни със скрита карта" }).click();
+  const projection = screen.locator("canvas");
+  await expect(projection).toHaveAttribute("data-fog", "1", { timeout: 10000 });
+  const plan = page.locator(".fog-editor .fog-interaction");
+  await plan.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const bounds = (await plan.boundingBox())!;
+  const paint = page.waitForResponse((r) => r.url().endsWith("/fog/operations"));
+  await page.mouse.move(bounds.x + bounds.width * 0.03, bounds.y + bounds.height * 0.12);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.38, bounds.y + bounds.height * 0.9, { steps: 6 });
+  await page.mouse.up();
+  const edited = (await (await paint).json()).player_display.payload;
+  expect(edited.terrain).toBe("downfall-v1");
+  expect(edited.tokens.length).toBeGreaterThan(0);
+  expect(edited.tokens.every((t: { x: number }) => t.x < 850)).toBe(true);
+  await expect(projection).toHaveAttribute("data-fog", "2");
+  await expect(gm).toBeVisible();
+  const imageStats = async () => {
+    const png = await player.screenshot();
+    return player.evaluate(async (data) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + data;
+      await img.decode();
+      const w = img.width,
+        h = img.height;
+      const ctx = new OffscreenCanvas(w, h).getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      // Count warm pixels on the two halves, excluding camera controls.
+      const pixels = ctx.getImageData(0, Math.floor(h * 0.22), w, Math.floor(h * 0.56)).data;
+      const counts = [0, 0];
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i] > 80 && pixels[i] > pixels[i + 2] * 1.3) counts[(i / 4) % w < w / 2 ? 0 : 1]++;
+      return counts;
+    }, png.toString("base64"));
+  };
+  const [left, right] = await imageStats();
+  expect(left).toBeGreaterThan(500);
+  expect(right).toBe(0);
+  await screen.getByRole("button", { name: "Завърти на 180°" }).click();
+  await expect(projection).toHaveAttribute("data-bearing", "180");
+  const [turnedLeft, turnedRight] = await imageStats();
+  expect(turnedLeft).toBe(0);
+  expect(turnedRight).toBeGreaterThan(500);
+  await page.getByRole("button", { name: "2D карта", exact: true }).click();
+  await expect(gm).toHaveCount(0);
+  await page.getByRole("button", { name: "Покажи на играчите", exact: true }).click();
+  const flat = player.locator(".render-player .map-canvas");
+  await expect(flat).toHaveAttribute("data-fog", "2");
+  await expect(player.locator(".map-token")).toHaveCount(edited.tokens.length);
+  const [flatLeft, flatRight] = await imageStats();
+  expect(flatLeft).toBeGreaterThan(500);
+  expect(flatRight).toBe(0);
+  await page.getByRole("button", { name: "Скрий всичко", exact: true }).click();
+  await expect(flat).toHaveAttribute("data-fog", "3");
+  await expect(player.locator(".map-token")).toHaveCount(0);
+  expect(await imageStats()).toEqual([0, 0]);
   expect(errors).toEqual([]);
 });

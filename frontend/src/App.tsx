@@ -6822,6 +6822,17 @@ function MapScopeWidget(props: SharedWidgetProps) {
   const selectedAtlas = atlasEntry(selectedSceneMap?.map.terrain);
   const relief = !!selectedSceneMap?.view_relief && !!selectedAtlas?.reliefId;
   const atlasLevels = selectedAtlas?.id === DOWNFALL ? "Hither" : selectedAtlas ? `${selectedAtlas.levels} нива` : "";
+  const { data: display } = useQuery({
+    queryKey: ["player-display"],
+    queryFn: api.playerDisplay,
+    refetchInterval: 2_000,
+    retry: false
+  });
+  const showingMap = display?.mode === "map" && display.payload.scene_map_id === selectedSceneMap?.id;
+  const screenStatus = !display ? "Свързване…"
+    : display.mode === "blackout" ? "Скрит екран"
+    : showingMap ? `На екрана · ${display.payload.terrain ? "3D" : "2D"}${display.payload.fog ? " · мъгла" : ""}`
+    : `На екрана · ${display.title ?? "друга сцена"}`;
   const fogQuery = useQuery({
     queryKey: ["scene-map-fog", selectedSceneMap?.id],
     queryFn: () => api.sceneMapFog(selectedSceneMap!.id),
@@ -7629,7 +7640,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   return (
     <div className="map-widget">
       <div className="map-primary-actions">
-        <div><strong>{selectedSceneMap?.view_3d && selectedAtlas ? `${selectedAtlas.title} · ${relief ? "Релеф" : atlasLevels}` : selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : selectedSceneMap?.map.name ?? "Карта за играта"}</strong><p className="muted">Личният избор не променя екрана на играчите.</p></div>
+        <div><strong>{selectedSceneMap?.view_3d && selectedAtlas ? `${selectedAtlas.title} · ${relief ? "Релеф" : atlasLevels}` : selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : selectedSceneMap?.map.name ?? "Карта за играта"}</strong><p className="muted" role="status">{screenStatus}</p></div>
         <button onClick={() => setMapPickerOpen((value) => !value)} aria-expanded={mapPickerOpen} disabled={chooseMap.isPending}>
           <Plus size={14} /> {selectedSceneMap ? "Смени карта" : "Добави карта"}
         </button>
@@ -7644,7 +7655,10 @@ function MapScopeWidget(props: SharedWidgetProps) {
           {relief ? `3D · ${atlasLevels}` : "Релеф"}
         </button>}
         {toggleTerrain.isError && <span role="alert">Изгледът не беше записан.</span>}
-        {selectedSceneMap?.view_3d && fogQuery.data?.enabled && <span className="map-publish-note">При активна мъгла играчите виждат разкритата част от 2D картата.</span>}
+        <a className="player-screen-link" href="/player" target="myroll-player-display">
+          <ExternalLink size={14} /> Отвори /player
+        </a>
+        {sendMap.isError && <span role="alert">Картата не беше показана.</span>}
         <button onClick={() => selectedSceneMap && sendMap.mutate(selectedSceneMap.id)} disabled={!selectedSceneMap || sendMap.isPending || toggleTerrain.isPending}>
           <Send size={14} /> Покажи на играчите
         </button>
@@ -7871,9 +7885,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       /> : null}
       <details className="map-context-details" open={advancedInterface || undefined}>
       <summary>Мъгла и разкриване</summary>
-      {selectedSceneMap?.view_3d ? <button onClick={() => toggleTerrain.mutate({ map: selectedSceneMap })} disabled={toggleTerrain.isPending}>
-        Редактирай мъглата върху 2D картата
-      </button> : <div className="fog-editor">
+      <div className="fog-editor">
         <div className="fog-header">
           <strong>{advancedInterface ? "Fog" : "Скриване на картата"}</strong>
           <span className={`fog-save-status status-${fogSaveStatus}`}>
@@ -7881,7 +7893,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
           </span>
         </div>
         <div className="fog-actions">
-          <button onClick={() => enableFog.mutate()} disabled={!selectedSceneMap || enableFog.isPending}>
+          <button onClick={() => enableFog.mutate()} disabled={!selectedSceneMap || enableFog.isPending || fogQuery.data?.enabled}>
             <EyeOff size={14} /> {advancedInterface ? "Enable hidden fog" : "Започни със скрита карта"}
           </button>
           <select aria-label="Fog tool" value={fogTool} onChange={(event) => setFogTool(event.target.value as "rect" | "brush")}>
@@ -7934,10 +7946,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
         </div>
         <p className="muted">
           {fogQuery.data?.enabled
-            ? `Revision ${fogQuery.data.revision} · draw on the map to ${fogMode}.`
-            : "Enable fog to start from a fully hidden player map."}
+            ? `${fogMode === "reveal" ? "Разкрий" : "Скрий"} област с влачене върху плана. ${showingMap ? "Промените се виждат веднага на общия екран." : "Натисни „Покажи на играчите“, когато си готов."}`
+            : "Започни със скрита карта, за да разкриваш части от нея."}
         </p>
-      </div>}
+        {selectedSceneMap?.view_3d && fogLayer && (
+          <MapRenderer payload={previewPayload} renderMode="gm" interactionLayer={fogLayer} />
+        )}
+      </div>
       </details>
       <details ref={tokenToolsRef} className="map-context-details" open={advancedInterface || undefined}>
       <summary>Жетони</summary>

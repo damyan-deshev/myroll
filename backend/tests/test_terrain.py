@@ -77,7 +77,8 @@ def test_court_places_pieces_across_blocked_bridge_and_shares_visible_positions(
     assert private["player_display"] is None
     assert client.post(url + "/fog/enable").is_success
     masked = show(client, url)
-    assert "terrain" not in masked and masked["fog"]["enabled"]
+    assert masked["terrain"] == terrain.COURT and masked["fog"]["enabled"]
+    assert masked["tokens"] == []
 
 
 def test_table_uses_original_pixels_and_public_view_is_pinned(seeded_settings):

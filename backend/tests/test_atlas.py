@@ -134,4 +134,4 @@ def test_registered_layout_publication_and_placement(seeded_settings):
         saved = client.get(url + "/tokens").json()["tokens"]
         assert next(t for t in saved if t["id"] == tokens["wolf"]["id"])["surface"] == highest
         assert client.post(url + "/fog/enable").is_success
-        assert "terrain" not in show(client, url)
+        assert show(client, url)["terrain"] == kind

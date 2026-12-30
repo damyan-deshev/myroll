@@ -5924,12 +5924,16 @@ def _public_token_payload(
     token: SceneMapToken,
     *,
     fog_mask,  # noqa: ANN001
+    fog_enabled: bool,
     map_width: int,
     map_height: int,
 ) -> dict[str, object] | None:
     if token.visibility == "gm_only":
         return None
-    if token.visibility == "hidden_until_revealed" and not _is_fog_point_visible(fog_mask, token.x, token.y, map_width, map_height):
+    # Cast miniatures are part of the encounter. Only explicit public markers
+    # (e.g. a party pin) can stay on top of a covered region.
+    needs_reveal = token.visibility == "hidden_until_revealed" or (fog_enabled and token.miniature)
+    if needs_reveal and not _is_fog_point_visible(fog_mask, token.x, token.y, map_width, map_height):
         return None
 
     payload: dict[str, object] = {
@@ -5980,6 +5984,7 @@ def _public_tokens_payload(
             db,
             token,
             fog_mask=fog_mask,
+            fog_enabled=bool(fog and fog.enabled),
             map_width=campaign_map.width,
             map_height=campaign_map.height,
         )
@@ -6025,17 +6030,14 @@ def _create_public_map_payload(
     }
     fog_payload = _public_fog_payload(db, scene_map)
     if fog_payload is not None:
-        # The existing fog mask describes the source image only. Never publish uncovered
-        # 3D geometry behind it. A new explicit publish is required to switch back.
         public_payload["fog"] = fog_payload
-    else:
-        # Keep a live projection on the variant the GM explicitly published.
-        kind = terrain.terrain_id(asset.checksum, campaign_map.width, campaign_map.height)
-        relief = terrain.RELIEF_IDS.get(kind)
-        if published is None and scene_map.view_3d:
-            public_payload["terrain"] = relief if relief and scene_map.view_relief else kind
-        elif published and published.get("terrain") in (kind, relief) and published.get("terrain"):
-            public_payload["terrain"] = published["terrain"]
+    # Keep the published view when an edit changes only the mask or cast.
+    kind = terrain.terrain_id(asset.checksum, campaign_map.width, campaign_map.height)
+    relief = terrain.RELIEF_IDS.get(kind)
+    if published is None and scene_map.view_3d:
+        public_payload["terrain"] = relief if relief and scene_map.view_relief else kind
+    elif published and published.get("terrain") in (kind, relief) and published.get("terrain"):
+        public_payload["terrain"] = published["terrain"]
     public_payload["tokens"] = _public_tokens_payload(
         db, settings, scene_map, campaign_map, include_terrain="terrain" in public_payload
     )

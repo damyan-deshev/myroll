@@ -1290,7 +1290,7 @@ function createPlayerMapPayload(input: {
 Rules:
 - Public map payload must be generated only through the centralized sanitizer.
 - No endpoint may hand-roll token filtering.
-- `player_visible` tokens are public even under fog.
+- `player_visible` markers remain public under fog. For tokens with a miniature, active fog requires a revealed centre even in 2D. Missing mask data hides those pieces.
 - `hidden_until_revealed` tokens are public only when the token center point is visible in the fog mask.
 - Token portrait `assetUrl` is included only for safe public-displayable assets referenced by the active public payload.
 

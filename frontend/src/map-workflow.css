@@ -37,3 +37,13 @@
   .map-primary-actions button { flex: 1 1 9rem; }
   .map-choice-gallery { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 }
+.player-screen-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  color: #a4dacc;
+  padding: .5rem;
+  text-underline-offset: .2rem;
+}
+.fog-editor .map-renderer { width: 100%; min-width: 0; }
+.fog-editor { grid-template-columns: minmax(0, 1fr); }

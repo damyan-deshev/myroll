@@ -1,5 +1,5 @@
 import { atlasEntry, DOWNFALL, downfallPieces } from "./catalog";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Camera,
   Expand,
@@ -150,7 +150,7 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
       window.clearTimeout(timer);
     };
   }, [failed]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     board.current?.sync(payload, edit?.version);
   }, [payload, edit?.version]);
   if (failed)
@@ -175,7 +175,7 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
           role="status"
           className="living-cover"
           style={
-            layered && !(downfall && !edit && !demo)
+            layered && !payload.fog?.enabled && !(downfall && !edit && !demo)
               ? {
                   backgroundImage: `linear-gradient(#080b12aa,#080b12bb), url(${entry?.image ?? "/terrain/obsidian-v1/preview.jpg"})`
                 }

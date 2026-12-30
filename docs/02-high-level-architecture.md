@@ -272,7 +272,7 @@ Current implementation:
 - gridless generated maps should be calibrated in the GM map workbench by changing live grid size and offsets, not by rewriting the source image or changing token/fog coordinate space;
 - token visibility is sanitized before public display:
   - `gm_only` never appears in player payloads;
-  - `player_visible` appears even under fog;
+  - `player_visible` markers stay visible under fog. Miniatures follow the mask at their base centre in both views.
   - `hidden_until_revealed` appears only when token center is visible in the fog mask;
   - labels appear only when `label_visibility = player_visible`;
 - public token portrait assets are served only when referenced by the current active player display payload;

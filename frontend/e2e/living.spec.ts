@@ -135,7 +135,10 @@ test("view the same living map from opposite sides, move to the gallery, reload 
   await expect(publicBoard).toBeVisible();
   await page.getByText("Мъгла и разкриване", { exact: true }).click();
   await page.getByRole("button", { name: "Започни със скрита карта" }).click();
-  await expect(player.locator(".render-player .map-canvas")).toBeVisible({ timeout: 10000 });
+  await expect(publicBoard.locator("canvas")).toHaveAttribute("data-fog", "1", { timeout: 10000 });
+  await expect(publicBoard.locator("canvas")).toHaveAttribute("data-bearing", "198");
+  await page.getByRole("button", { name: "Покажи на играчите", exact: true }).click();
+  await expect(player.locator(".render-player .map-canvas")).toHaveAttribute("data-fog", "1", { timeout: 10000 });
   await expect(publicBoard).toHaveCount(0);
   expect(errors).toEqual([]);
 });
