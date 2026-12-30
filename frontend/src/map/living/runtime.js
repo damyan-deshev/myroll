@@ -1,6 +1,7 @@
 import * as T from "three";
 import { gardenShots } from "./downfall/garden.js";
 import { projectionLink } from "./projection.js";
+import { cadence } from "./cadence";
 import { prepareLights, shadowChanges } from "./renderWork.js";
 import { createFog } from "./fog.js";
 import { createNavigation, tableLanding } from "./navigation.js";
@@ -176,8 +177,10 @@ export function createBoard(el, payload, events, layout) {
     dirty = true,
     live = !calm.matches,
     raf = 0,
-    frames = 0,
+    interactiveUntil = 0,
     last = 0;
+  const frameDue = cadence();
+  const shadowsDue = cadence();
   let animated = layered;
   let onscreen = true;
   const castersChanged = shadowChanges();
@@ -312,6 +315,8 @@ export function createBoard(el, payload, events, layout) {
     restUntil = clock.value + 4.5;
   }
   function frame() {
+    // Includes camera updates received from the GM's projection preview.
+    interactiveUntil = performance.now() + 200;
     const w = el.clientWidth,
       h = el.clientHeight;
     if (!world || !w || !h) return;
@@ -633,8 +638,10 @@ export function createBoard(el, payload, events, layout) {
     if (!camera || signal.aborted || document.hidden || !onscreen || !el.clientWidth || !el.clientHeight)
       return;
     if (fog?.pending) return; // The completed mask invalidates the board.
-    if (preview && now - last < 65) return schedule();
-    const dt = last ? Math.min(0.1, (now - last) * 0.001) : 0;
+    const active = drag || spin || turn || now < interactiveUntil;
+    const fps = preview ? 15 : active ? 60 : 30;
+    if (!frameDue(now, fps, !last)) return schedule();
+    const dt = last ? T.MathUtils.clamp((now - last) * 0.001, 0, 0.1) : 0;
     last = now;
     if (turn) {
       const u = calm.matches ? 1 : T.MathUtils.clamp((now - turn.start) / 590, 0, 1);
@@ -658,7 +665,8 @@ export function createBoard(el, payload, events, layout) {
     if (!dirty) return;
     if (!fog?.covered) {
       for (const a of actors.values()) if (a.piece.visible) a.animate?.(clock.value);
-      checkShadows = ++frames % 9 === 1;
+      // Keep motion in cast shadows independent of the display refresh rate.
+      checkShadows = shadowsDue(now, preview ? 2 : 10);
       world.advance(clock.value, -1);
     }
     if (drag?.moved) renderHeldPiece(actors.get(drag.id).piece);

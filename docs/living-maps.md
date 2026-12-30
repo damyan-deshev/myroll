@@ -23,6 +23,14 @@ In the Obsidian Court the guard and mage start at M9 on different levels. Try dr
 
 Solid geometry occludes the pieces. While the GM holds a miniature, its entire silhouette follows the pointer above the landing ring. Other screens retain the saved position until the drop succeeds. Changing the camera never moves a piece. The environment keeps moving throughout the drag and drop. Reduced motion starts the atmosphere paused.
 
+### Two displays and GPU load
+
+A living map animates on each visible display. With a stationary camera the main board and player display each target 30 frames per second. Moving a piece, turning, zooming, panning or drifting the camera raises that view to 60. The small public preview targets 15. Each display keeps its resolution, antialiasing and effects. The environment uses elapsed time, so moving a piece keeps the water and flames running at the same speed.
+
+For a still image choose **Пауза на атмосферата** in the relevant view. Camera, fog and piece changes still redraw the board. Choose **Съживи сцената** to restart it. A tab hidden behind another tab or a board scrolled completely out of view stops drawing. Switching tabs on the GM display leaves the visible projector running. Fully covering the map with fog keeps only the mist moving on the public display.
+
+To check the renderer on another device, use a test database and two visible browser windows. Record actual resolution and refresh rate, GPU load and energy for stationary views and Shift-drag, then cover each tab in turn. Compare the same camera and fog revision. Include an open lake, a close-up, a cottage floor, lava, a waterfall and a tall arena. The browser regression suite includes `frontend/e2e/living-work.spec.ts`, which counts WebGL passes while changing visibility, roofs and fog.
+
 ## Playing outdoors
 
 Open [Релеф](http://127.0.0.1:5173/gm/map?levels=relief) and choose **Атмосфера** to browse 33 woodland paths, 13 glades, 17 gardens, 17 beaches and [19 waterfalls](http://127.0.0.1:5173/gm/map?levels=falls). The same artwork is available under **2D оригинал**, **Релеф** and the numbered **3D** view. **Всички** and **Нови** start on the outdoor version where available. A floor filter opens the multi-level version.
