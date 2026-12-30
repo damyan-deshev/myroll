@@ -17,7 +17,7 @@ export function createBoard(
     failure(error: unknown): void;
     hint(text: string): void;
     locations(byId: Record<string, string>): void;
-    drop(id: string, target: Landing, previous: Landing | null, version: string): void;
+    drop(id: string, target: Landing, previous: Landing | null, version: string): Promise<void>;
   },
   layout?: unknown
 ): Board;

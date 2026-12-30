@@ -16,12 +16,12 @@ In the Obsidian Court the guard and mage start at M9 on different levels. Try dr
 | Drag empty space | Orbit the board |
 | 180° | Move to the opposite side at the same elevation |
 | Wheel or − / + | Zoom |
-| Shift + drag, right drag or drag in the overhead view | Pan |
+| Shift + drag (including three-finger drag on macOS), right drag or drag on empty space overhead | Pan in screen coordinates. Shift takes precedence over picking. |
 | Кино / Маса / Отгоре | Cinematic perspective, orthographic table or overhead view |
 | Camera icon in Кино | Toggle gentle camera drift while idle |
 | Expand icon | Enter or leave fullscreen |
 
-Solid geometry occludes the pieces. Changing the camera never moves a piece. The environment keeps moving throughout the drag and drop. Reduced motion starts the atmosphere paused.
+Solid geometry occludes the pieces. While the GM holds a miniature, its entire silhouette follows the pointer above the landing ring. Other screens retain the saved position until the drop succeeds. Changing the camera never moves a piece. The environment keeps moving throughout the drag and drop. Reduced motion starts the atmosphere paused.
 
 ## Playing outdoors
 

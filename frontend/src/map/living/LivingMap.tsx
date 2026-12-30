@@ -132,7 +132,7 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
               setHint(text);
             },
             locations: setLocations,
-            drop: (id, target, from, version) => void latest.current.submit(version, { id, target }, from)
+            drop: (id, target, from, version) => latest.current.submit(version, { id, target }, from)
           },
           geometry
         );
@@ -169,7 +169,7 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
   const playing = live ? "Пауза на атмосферата" : "Съживи сцената";
   return (
     <div ref={stage} className={`living-board ${edit ? "living-gm" : "living-player"}`} data-ready={ready}>
-      <canvas ref={canvas} aria-label="3D карта" style={{ touchAction: "none" }} />
+      <canvas ref={canvas} aria-label="3D карта" aria-description="Shift и влачене мести кадъра. Влачене по фона завърта картата." style={{ touchAction: "none" }} />
       {!ready && (
         <div
           role="status"

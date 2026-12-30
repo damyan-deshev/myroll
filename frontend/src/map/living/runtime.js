@@ -141,7 +141,8 @@ export function createBoard(el, payload, events, layout) {
     phi,
     zoom,
     panX,
-    panY;
+    panY,
+    panHeight;
   let drag = null,
     spin = null,
     turn = null,
@@ -187,6 +188,7 @@ export function createBoard(el, payload, events, layout) {
           : 0,
       panY - (view === "cine" ? (layout ? -0.5 : 0.83) : 0)
     );
+    aim.y += panHeight;
     const dist = view === "cine" ? cineDistance : 45;
     if (view === "cine") {
       camera = film;
@@ -255,7 +257,7 @@ export function createBoard(el, payload, events, layout) {
           ? 0.475
           : 0.93;
     zoom = 1;
-    panX = panY = driftA = driftH = 0;
+    panX = panY = panHeight = driftA = driftH = 0;
     turn = null;
     frame();
   }
@@ -333,7 +335,16 @@ export function createBoard(el, payload, events, layout) {
     if (!world) return;
     world.syncGrid?.(next.grid);
     if (!events.editable && next.fog?.enabled && !fog) {
-      fog = createFog(scene, renderer, clock, width, height, layered ? 1 / navigation.grid.pxPerCell : unit, invalidate, events.failure);
+      fog = createFog(
+        scene,
+        renderer,
+        clock,
+        width,
+        height,
+        layered ? 1 / navigation.grid.pxPerCell : unit,
+        invalidate,
+        events.failure
+      );
     }
     fog?.sync(next.fog, actors);
     const tokens = demo ?? next.tokens ?? [],
@@ -403,9 +414,48 @@ export function createBoard(el, payload, events, layout) {
     for (const a of actors.values()) if (a.piece.visible) a.animate?.(clock.value);
     if (++frames % 9 === 1) renderer.shadowMap.needsUpdate = true;
     world.advance(clock.value, -1);
-    if (fog) fog.render(camera);
+    if (drag?.moved) renderHeldPiece(actors.get(drag.id).piece);
+    else if (fog) fog.render(camera);
     else renderer.render(scene, camera);
     dirty = false;
+  }
+  // Temporarily lift the actual miniature. Clear only depth for the second
+  // pass so its own surfaces still occlude one another, even over a roof.
+  function renderHeldPiece(piece) {
+    const { visible } = piece;
+    const original = piece.position.clone();
+    const background = scene.background;
+    const hidden = [];
+    const b = el.getBoundingClientRect();
+    const { lastX: x, lastY: y } = drag;
+    try {
+      piece.visible = false;
+      renderer.render(scene, camera);
+      if (x < b.left || x >= b.right || y < b.top || y >= b.bottom) return;
+      const at = guide.landing.visible ? guide.landing.position : original;
+      const depth = at.clone().project(camera).z;
+      const liftPx = drag.touch ? 32 : 12;
+      piece.position
+        .set((2 * (x - b.left)) / b.width - 1, 1 - (2 * (y - liftPx - b.top)) / b.height, depth)
+        .unproject(camera);
+      for (const child of scene.children) {
+        if (!child.visible || child.isLight) continue;
+        child.visible = false;
+        hidden.push(child);
+      }
+      piece.visible = true;
+      scene.background = null;
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(scene, camera);
+    } finally {
+      renderer.autoClear = true;
+      scene.background = background;
+      for (const child of hidden) child.visible = true;
+      piece.visible = visible;
+      piece.position.copy(original);
+      piece.updateMatrixWorld(true);
+    }
   }
   function pointer(x, y) {
     const b = el.getBoundingClientRect();
@@ -473,6 +523,7 @@ export function createBoard(el, payload, events, layout) {
     d.lastX = x;
     d.lastY = y;
     if (!d.moved && Math.hypot(x - d.x, y - d.y) < 4) return;
+    if (!d.moved) renderer.shadowMap.needsUpdate = true;
     d.moved = dirty = true;
     d.landing = null;
     const inside = pointer(x, y);
@@ -525,6 +576,7 @@ export function createBoard(el, payload, events, layout) {
   function cancel() {
     if (!drag && !spin) return;
     clearTimeout(drag?.hold);
+    if (drag?.moved) renderer.shadowMap.needsUpdate = true;
     drag = spin = null;
     guide.clear();
     el.style.cursor = "grab";
@@ -544,7 +596,18 @@ export function createBoard(el, payload, events, layout) {
     cancel();
     if (!d.landing || version !== d.version) return;
     const previous = layered ? (a.cell < 0 ? null : { cell: a.cell }) : { x: a.token.x, y: a.token.y };
-    events.drop(d.id, d.landing, previous, d.version);
+    // Hold the final placement during the save. An invalid/stale drop restores
+    // the original position, unless a newer board already replaced it.
+    const original = a.piece.position.clone(),
+      visible = a.piece.visible;
+    a.piece.position.copy(layered ? ground(d.landing.cell) : tablePoint(d.landing));
+    a.piece.visible = true;
+    events.drop(d.id, d.landing, previous, d.version).finally(() => {
+      if (signal.aborted || version !== d.version || actors.get(d.id) !== a) return;
+      a.piece.position.copy(original);
+      a.piece.visible = visible;
+      renderer.shadowMap.needsUpdate = dirty = true;
+    });
   }
   function listen(target, name, fn, opts = {}) {
     target.addEventListener(name, fn, { ...opts, signal });
@@ -554,7 +617,7 @@ export function createBoard(el, payload, events, layout) {
     e.preventDefault();
     steady();
     turn = null;
-    const id = e.button === 0 && pick(e.clientX, e.clientY);
+    const id = !e.shiftKey && e.button === 0 && pick(e.clientX, e.clientY);
     if (id) return begin(id, e);
     spin = {
       p: e.pointerId,
@@ -564,7 +627,8 @@ export function createBoard(el, payload, events, layout) {
       t: phi,
       pan: e.shiftKey || e.button !== 0 || view === "plan",
       px: panX,
-      py: panY
+      py: panY,
+      height: panHeight
     };
     el.setPointerCapture(e.pointerId);
     el.style.cursor = "grabbing";
@@ -579,9 +643,12 @@ export function createBoard(el, payload, events, layout) {
       const q = camera.isPerspectiveCamera
         ? (2 * cineDistance * Math.tan(T.MathUtils.degToRad(camera.fov) * 0.5)) / (el.clientHeight * zoom)
         : (camera.right - camera.left) / el.clientWidth;
-      const ang = theta + driftA;
-      panX = spin.px - (dx * Math.cos(ang) + dy * Math.sin(ang)) * q;
-      panY = spin.py - (-dx * Math.sin(ang) + dy * Math.cos(ang)) * q;
+      // Translate along camera right/up. Ground-plane panning loses almost
+      // all vertical motion at the low angle used to look along a bridge.
+      const offset = new T.Vector3(-dx, dy, 0).applyQuaternion(camera.quaternion).multiplyScalar(q);
+      panX = spin.px + offset.x;
+      panY = spin.py + offset.z;
+      panHeight = spin.height + offset.y;
     } else {
       theta = spin.a - dx * 0.009;
       phi = T.MathUtils.clamp(spin.t + dy * 0.007, 0.16, 1.48);

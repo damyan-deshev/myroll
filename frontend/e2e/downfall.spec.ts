@@ -108,10 +108,45 @@ test("Downfall keeps one table across all three views and moves independent pawn
     box.x + box.width / 2 + x * px,
     box.y + box.height / 2 + z * px
   ];
+  // Shift takes priority even when a macOS drag starts on the miniature.
+  await page.mouse.move(...point(0, 0));
+  await page.keyboard.down("Shift");
+  await page.mouse.down();
+  await page.mouse.move(...point(4, 2), { steps: 4 });
+  await expect(gm.locator(".living-hint")).toHaveCount(0);
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await expect(canvas).toHaveAttribute("data-bearing", "0");
+  await expect(doll).toContainText("Мост · R9");
+  await page.mouse.down();
+  await page.mouse.move(...point(4, 4));
+  await expect(gm.locator(".living-hint")).toContainText("Езеро · R11");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await gm.getByRole("button", { name: "Начален изглед" }).click();
+  await nextFrames(page);
   await page.mouse.move(...point(0, 0));
   await page.mouse.down();
   await page.mouse.move(...point(0, 3), { steps: 6 });
   await expect(gm.locator(".living-hint")).toContainText("Езеро · R12");
+  // The held model is above the green ring, even though no drop was sent.
+  const [x, y] = point(0, 3);
+  const clipHeld = { x: x - 5, y: y - 17, width: 10, height: 10 };
+  const carried = await page.screenshot({ clip: clipHeld });
+  const warm = await page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + data;
+    await img.decode();
+    const ctx = new OffscreenCanvas(10, 10).getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, 10, 10).data;
+    let count = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > pixels[i + 2] * 1.3) count++;
+    return count;
+  }, carried.toString("base64"));
+  expect(warm).toBeGreaterThan(10);
+  expect((await landing()).equals(empty)).toBe(true);
+  await gm.screenshot({ path: info.outputPath("carrying.png") });
   const before = await canvas.screenshot();
   await nextFrames(page, 7);
   expect((await canvas.screenshot()).equals(before)).toBeFalsy();
