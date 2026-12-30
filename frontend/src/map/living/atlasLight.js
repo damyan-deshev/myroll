@@ -104,7 +104,8 @@ function skyDome(scene, sky, space, clock) {
     }`
   });
   const skyMesh = new T.Mesh(new T.SphereGeometry(102, 36, 24), material);
-  skyMesh.renderOrder = -2;
+  // Shade the sky only where opaque geometry left the far plane visible.
+  skyMesh.renderOrder = 2;
   skyMesh.frustumCulled = false;
   scene.add(skyMesh);
 }
@@ -189,6 +190,7 @@ export function paintedGround(scene, texture, clock, layout, feet) {
   const plane = new T.Mesh(new T.PlaneGeometry(w, h), material);
   plane.rotation.x = -Math.PI * 0.5;
   plane.receiveShadow = true;
+  plane.renderOrder = 1;
   scene.add(plane);
   return plane;
 }

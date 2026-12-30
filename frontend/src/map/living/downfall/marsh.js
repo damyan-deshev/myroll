@@ -57,6 +57,7 @@ function lake(scene, time, panoramic) {
   const water = new T.Mesh(new T.PlaneGeometry(540, 540), mat);
   water.rotation.x = -Math.PI * 0.5;
   water.position.y = -0.018;
+  water.renderOrder = 1;
   scene.add(water);
 }
 function reedBed() {

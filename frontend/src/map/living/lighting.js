@@ -250,6 +250,7 @@ export async function atmosphere(scene, statics, pieces, lava, gltf, clock, base
   const [statue, rock] = await Promise.all(["gothic_statue", "rock_face_02"].map(loadShell));
   const lake = new T.Mesh(new T.PlaneGeometry(125, 110).rotateX(-Math.PI / 2), lava);
   lake.position.y = -1.019;
+  lake.renderOrder = 1;
   surround.add(lake);
   const mat = new T.MeshStandardMaterial({
       color: 0x989aad,

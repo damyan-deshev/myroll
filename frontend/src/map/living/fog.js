@@ -88,6 +88,7 @@ export function createFog(scene, renderer, clock, width, height, unit, invalidat
   }
 
   let url, pending, revision;
+  let covered = false;
   function sync(fog, pieces) {
     const next = fog?.enabled ? fog.mask_url : null;
     if (next !== url) {
@@ -97,6 +98,7 @@ export function createFog(scene, renderer, clock, width, height, unit, invalidat
       uniforms.mapReveal.value?.dispose();
       uniforms.mapReveal.value = null;
       background.visible = uniforms.mapMasked.value = false;
+      covered = false;
       revision = "";
       if (next) {
         // Never show the previous (possibly more permissive) revision while loading.
@@ -116,7 +118,10 @@ export function createFog(scene, renderer, clock, width, height, unit, invalidat
               const data = ctx.getImageData(0, 0, width, height).data;
               const mask = new Uint8Array(width * height);
               for (let i = 0; i < mask.length; i++) mask[i] = data[4 * i];
-              if (mask.some((value) => value < 128)) {
+              covered = !mask.some((value) => value >= 128);
+              if (covered) {
+                background.visible = true;
+              } else if (mask.some((value) => value < 128)) {
                 const texture = new T.DataTexture(mask, width, height, T.RedFormat);
                 texture.needsUpdate = true;
                 uniforms.mapReveal.value = texture;
@@ -148,13 +153,20 @@ export function createFog(scene, renderer, clock, width, height, unit, invalidat
   }
   return {
     sync,
+    get pending() {
+      return !!pending;
+    },
+    get covered() {
+      return covered;
+    },
     render(camera) {
       if (pending) return;
       if (uniforms.mapMasked.value) {
         uniforms.mapUnproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
         renderer.getDrawingBufferSize(uniforms.mapViewport.value);
       }
-      renderer.render(scene, camera);
+      // A fully concealed board only needs the animated screen-space mist.
+      renderer.render(covered ? background : scene, camera);
       if (el.style.visibility) el.style.visibility = "";
       if (revision && el.dataset.fog !== revision) el.dataset.fog = revision;
       if (!revision && el.dataset.fog) delete el.dataset.fog;

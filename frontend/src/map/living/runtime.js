@@ -1,6 +1,7 @@
 import * as T from "three";
 import { gardenShots } from "./downfall/garden.js";
 import { projectionLink } from "./projection.js";
+import { prepareLights, shadowChanges } from "./renderWork.js";
 import { createFog } from "./fog.js";
 import { createNavigation, tableLanding } from "./navigation.js";
 import { atlasWorld } from "./atlas.js";
@@ -178,6 +179,28 @@ export function createBoard(el, payload, events, layout) {
     frames = 0,
     last = 0;
   let animated = layered;
+  let onscreen = true;
+  const castersChanged = shadowChanges();
+  let checkShadows = false;
+  scene.onBeforeRender = () => {
+    if (!checkShadows && !renderer.shadowMap.needsUpdate) return;
+    checkShadows = false;
+    if (castersChanged(scene)) renderer.shadowMap.needsUpdate = true;
+  };
+
+  function schedule() {
+    if (!raf && camera && onscreen && !document.hidden && !signal.aborted)
+      raf = requestAnimationFrame(draw);
+  }
+  function invalidate() {
+    dirty = true;
+    schedule();
+  }
+  function visibility() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = last = 0;
+    invalidate();
+  }
   let snapshot = payload,
     signature = "",
     drift = false,
@@ -237,7 +260,8 @@ export function createBoard(el, payload, events, layout) {
       a.piece.visible = inView(a.cell);
       if (a.piece.visible) a.piece.position.copy(ground(a.cell));
     }
-    renderer.shadowMap.needsUpdate = dirty = true;
+    renderer.shadowMap.needsUpdate = true;
+    invalidate();
     events.section?.(key);
   }
   function inView(i) {
@@ -259,7 +283,8 @@ export function createBoard(el, payload, events, layout) {
     world.district(key !== "close", key === "D12" || key === "route");
     cineDistance = key === "lake" ? 116 : 43.75;
     for (const a of actors.values()) a.piece.visible = a.cell >= 0 && inView(a.cell);
-    renderer.shadowMap.needsUpdate = dirty = true;
+    renderer.shadowMap.needsUpdate = true;
+    invalidate();
     events.section?.(key);
   }
   let projection,
@@ -380,7 +405,7 @@ export function createBoard(el, payload, events, layout) {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     world.sync(view, -1, camera, aim);
-    dirty = true;
+    invalidate();
   }
   function home() {
     theta =
@@ -450,6 +475,7 @@ export function createBoard(el, payload, events, layout) {
   }
   function command(action) {
     if (drag || spin) return;
+    invalidate();
     steady();
     if (house) {
       if (Object.hasOwn(rooms, action)) return visitRoom(action);
@@ -502,7 +528,7 @@ export function createBoard(el, payload, events, layout) {
       case "roofs":
         roofs = !roofs;
         world?.toggleRoofs?.();
-        renderer.shadowMap.needsUpdate = dirty = true;
+        renderer.shadowMap.needsUpdate = true;
         break;
       case "cine":
       case "plan":
@@ -584,6 +610,7 @@ export function createBoard(el, payload, events, layout) {
       }
       if (!a) {
         a = { ...world.create(t), appearance };
+        prepareLights(a.piece);
         scene.add(a.piece);
         actors.set(t.id, a);
       }
@@ -596,16 +623,17 @@ export function createBoard(el, payload, events, layout) {
     world.placement?.(actors);
     animated = layered || [...actors.values()].some((a) => a.animate);
     renderer.shadowMap.needsUpdate = true;
-    dirty = true;
+    invalidate();
     events.locations(
       Object.fromEntries(Array.from(actors, ([id, a]) => [id, layered ? describe(a.cell) : ""]))
     );
   }
   function draw(now) {
-    if (signal.aborted) return;
-    raf = requestAnimationFrame(draw);
-    if (!camera || document.hidden || !el.clientWidth || !el.clientHeight || (preview && now - last < 65))
+    raf = 0;
+    if (!camera || signal.aborted || document.hidden || !onscreen || !el.clientWidth || !el.clientHeight)
       return;
+    if (fog?.pending) return; // The completed mask invalidates the board.
+    if (preview && now - last < 65) return schedule();
     const dt = last ? Math.min(0.1, (now - last) * 0.001) : 0;
     last = now;
     if (turn) {
@@ -628,13 +656,16 @@ export function createBoard(el, payload, events, layout) {
       }
     }
     if (!dirty) return;
-    for (const a of actors.values()) if (a.piece.visible) a.animate?.(clock.value);
-    if (++frames % 9 === 1) renderer.shadowMap.needsUpdate = true;
-    world.advance(clock.value, -1);
+    if (!fog?.covered) {
+      for (const a of actors.values()) if (a.piece.visible) a.animate?.(clock.value);
+      checkShadows = ++frames % 9 === 1;
+      world.advance(clock.value, -1);
+    }
     if (drag?.moved) renderHeldPiece(actors.get(drag.id).piece);
     else if (fog) fog.render(camera);
     else renderer.render(scene, camera);
     dirty = false;
+    if (turn || (live && animated)) schedule();
   }
   // Temporarily lift the actual miniature. Clear only depth for the second
   // pass so its own surfaces still occlude one another, even over a roof.
@@ -724,7 +755,7 @@ export function createBoard(el, payload, events, layout) {
     el.setPointerCapture(e.pointerId);
     el.style.cursor = "grabbing";
     if (layered) guide.show(taken, inView);
-    dirty = true;
+    invalidate();
     events.hint(
       lift
         ? house
@@ -743,7 +774,8 @@ export function createBoard(el, payload, events, layout) {
     d.lastY = y;
     if (!d.moved && Math.hypot(x - d.x, y - d.y) < 4) return;
     if (!d.moved) renderer.shadowMap.needsUpdate = true;
-    d.moved = dirty = true;
+    d.moved = true;
+    invalidate();
     d.landing = null;
     if (house || lake) {
       const over = document.elementFromPoint(x, y)?.closest("[data-threshold]");
@@ -814,7 +846,7 @@ export function createBoard(el, payload, events, layout) {
     drag = spin = null;
     guide.clear();
     el.style.cursor = "grab";
-    dirty = true;
+    invalidate();
     events.hint("");
     steady();
   }
@@ -872,7 +904,8 @@ export function createBoard(el, payload, events, layout) {
       if (signal.aborted || version !== d.version || actors.get(d.id) !== a) return;
       a.piece.position.copy(original);
       a.piece.visible = visible;
-      renderer.shadowMap.needsUpdate = dirty = true;
+      renderer.shadowMap.needsUpdate = true;
+      invalidate();
     });
   }
   function listen(target, name, fn, opts = {}) {
@@ -948,6 +981,14 @@ export function createBoard(el, payload, events, layout) {
     { passive: false }
   );
   listen(el, "webglcontextlost", events.failure);
+  listen(document, "visibilitychange", visibility);
+  const intersection = new IntersectionObserver((entries) => {
+    const entry = entries[entries.length - 1];
+    if (onscreen === entry.isIntersecting) return;
+    onscreen = entry.isIntersecting;
+    visibility();
+  });
+  intersection.observe(el);
   const observer = new ResizeObserver(frame);
   observer.observe(el);
   let fog;
@@ -956,9 +997,6 @@ export function createBoard(el, payload, events, layout) {
     release(scene, ...(world?.templates ?? []));
     renderer.dispose();
   }
-  const invalidate = () => {
-    dirty = true;
-  };
   const loaded = house
     ? import("./downfall/cottage.js").then(({ cottageWorld }) =>
         cottageWorld(scene, layout, signal, invalidate)
@@ -979,6 +1017,7 @@ export function createBoard(el, payload, events, layout) {
         unload();
         return;
       }
+      prepareLights(scene);
       if (lake) focus(section);
       if (house) visitRoom(events.demo ? "south" : "F1");
       else home();
@@ -986,6 +1025,7 @@ export function createBoard(el, payload, events, layout) {
       if (!events.editable && !events.demo && el.closest(".player-map"))
         projection = projectionLink(payload, framing, follow);
       sync(snapshot, version);
+      cancelAnimationFrame(raf);
       draw(performance.now());
       events.ready();
     })
@@ -1003,6 +1043,7 @@ export function createBoard(el, payload, events, layout) {
       projection?.close();
       stop.abort();
       observer.disconnect();
+      intersection.disconnect();
       cancelAnimationFrame(raf);
       clearTimeout(drag?.hold);
       unload();
