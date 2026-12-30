@@ -14,6 +14,7 @@ export function createBoard(
     editable: boolean;
     demo?: boolean;
     ready(): void;
+    framing?(view: View, roofs: boolean): void;
     failure(error: unknown): void;
     hint(text: string): void;
     locations(byId: Record<string, string>): void;

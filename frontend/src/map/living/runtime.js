@@ -1,4 +1,5 @@
 import * as T from "three";
+import { projectionLink } from "./projection.js";
 import { createFog } from "./fog.js";
 import { createNavigation, tableLanding } from "./navigation.js";
 import { atlasWorld } from "./atlas.js";
@@ -159,6 +160,25 @@ export function createBoard(el, payload, events, layout) {
     driftA = 0,
     driftH = 0,
     restUntil = 0;
+  let projection,
+    roofs = false;
+  function framing() {
+    return { view, theta, phi, zoom, panX, panY, panHeight, roofs };
+  }
+  function follow(pose) {
+    if (spin || drag) return;
+    if (roofs !== !!pose.roofs) {
+      world?.toggleRoofs?.();
+      roofs = !!pose.roofs;
+      renderer.shadowMap.needsUpdate = true;
+    }
+    ({ view, theta, phi, zoom, panX, panY, panHeight } = pose);
+    drift = false;
+    driftA = driftH = 0;
+    turn = null;
+    events.framing?.(view, roofs);
+    frame();
+  }
   function steady() {
     restUntil = clock.value + 4.5;
   }
@@ -265,6 +285,7 @@ export function createBoard(el, payload, events, layout) {
     steady();
     zoom = T.MathUtils.clamp(zoom * v, 0.65, 4.6);
     frame();
+    projection?.publish();
   }
   function command(action) {
     if (drag || spin) return;
@@ -288,6 +309,7 @@ export function createBoard(el, payload, events, layout) {
     }
     switch (action) {
       case "roofs":
+        roofs = !roofs;
         world?.toggleRoofs?.();
         renderer.shadowMap.needsUpdate = dirty = true;
         break;
@@ -397,6 +419,7 @@ export function createBoard(el, payload, events, layout) {
       theta = turn.from + (turn.to - turn.from) * u * u * (3 - 2 * u);
       if (u === 1) turn = null;
       frame();
+      projection?.publish();
     }
     // Pointer capture never pauses the clock. Only the optional camera drift waits.
     if (live && animated) {
@@ -637,8 +660,9 @@ export function createBoard(el, payload, events, layout) {
   listen(el, "pointermove", (e) => {
     if (e.pointerId === drag?.p) return aim(e.clientX, e.clientY);
     if (e.pointerId !== spin?.p) return;
-    const dx = e.clientX - spin.x,
-      dy = e.clientY - spin.y;
+    const ratio = el.clientWidth / el.getBoundingClientRect().width;
+    const dx = (e.clientX - spin.x) * ratio,
+      dy = (e.clientY - spin.y) * ratio;
     if (spin.pan) {
       const q = camera.isPerspectiveCamera
         ? (2 * cineDistance * Math.tan(T.MathUtils.degToRad(camera.fov) * 0.5)) / (el.clientHeight * zoom)
@@ -650,10 +674,11 @@ export function createBoard(el, payload, events, layout) {
       panY = spin.py + offset.z;
       panHeight = spin.height + offset.y;
     } else {
-      theta = spin.a - dx * 0.009;
-      phi = T.MathUtils.clamp(spin.t + dy * 0.007, 0.16, 1.48);
+      theta = spin.a - dx * (preview ? 0.0045 : 0.009);
+      phi = T.MathUtils.clamp(spin.t + dy * (preview ? 0.0035 : 0.007), 0.16, 1.48);
     }
     frame();
+    projection?.publish();
   });
   listen(el, "pointerup", finish);
   listen(el, "pointercancel", cancel);
@@ -708,6 +733,8 @@ export function createBoard(el, payload, events, layout) {
         return;
       }
       home();
+      if (!events.editable && !events.demo && el.closest(".player-map"))
+        projection = projectionLink(payload, framing, follow);
       sync(snapshot, version);
       draw(performance.now());
       events.ready();
@@ -718,8 +745,12 @@ export function createBoard(el, payload, events, layout) {
   return {
     sync,
     begin,
-    command,
+    command(action) {
+      command(action);
+      if (action !== "play" && action !== "drift") projection?.publish();
+    },
     dispose() {
+      projection?.close();
       stop.abort();
       observer.disconnect();
       cancelAnimationFrame(raf);

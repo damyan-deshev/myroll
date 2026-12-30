@@ -126,6 +126,11 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
             editable: !!edit,
             demo,
             ready: () => setReady(true),
+            framing: (view, roofs) => {
+              setView(view);
+              setRoofs(roofs);
+              setDrift(false);
+            },
             failure,
             hint: (text) => {
               if (text) setError("");

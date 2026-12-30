@@ -1074,10 +1074,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload)
     }),
-  playerDisplayShowMap: (sceneMapId?: string | null) =>
+  playerDisplayShowMap: (sceneMapId?: string | null, resumeTerrain?: string) =>
     request<PlayerDisplayState>("/api/player-display/show-map", {
       method: "POST",
-      body: sceneMapId ? JSON.stringify({ scene_map_id: sceneMapId }) : undefined
+      body: sceneMapId ? JSON.stringify({ scene_map_id: sceneMapId, resume_terrain: resumeTerrain }) : undefined
     }),
   playerDisplayShowSnippet: (snippetId: string) =>
     request<PlayerDisplayState>("/api/player-display/show-snippet", {

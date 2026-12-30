@@ -69,6 +69,7 @@ button.flow-quiet { background: transparent; border-color: #3a474d; }
 .flow-shell .asset-list { max-height: 420px; overflow: auto; }
 .flow-player-preview { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #0b0e10; border: 1px solid #39474d; border-radius: 6px; }
 .flow-player-preview-stage { position: absolute; inset: 0 auto auto 0; width: 1280px; height: 720px; transform-origin: top left; pointer-events: none; }
+.flow-player-preview .living-player canvas { pointer-events: auto; }
 .flow-player-preview .player-display { width: 1280px; height: 720px; min-height: 720px; }
 .flow-player-preview .player-map .map-renderer { width: 1280px; height: 720px; min-height: 720px; }
 .flow-player-preview .player-image-media { max-width: 1280px; max-height: 720px; }

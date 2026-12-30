@@ -8264,6 +8264,16 @@ function useDisplayHeartbeat() {
   return heartbeat;
 }
 
+const resumeKey = "myroll.lastProjection.v1";
+type LastProjection = { campaign: string; scene: string; map: string; terrain: string; revision: number };
+function lastProjection(): LastProjection | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(resumeKey) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
 export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInterface?: boolean } = {}) {
   const queryClient = useQueryClient();
   const displayQuery = useQuery({
@@ -8272,6 +8282,18 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
     refetchInterval: 2_000,
     retry: false
   });
+  const current = displayQuery.data;
+  const [last, setLast] = useState(lastProjection);
+  const hidden = current?.mode === "blackout" || current?.mode === "intermission";
+  const previous = last && last.revision === current?.revision ? last : null;
+  const campaign = previous?.campaign ?? current?.active_campaign_id;
+  const scene = previous?.scene ?? current?.active_scene_id;
+  const maps = useQuery({
+    queryKey: ["scene-maps", campaign, scene],
+    queryFn: () => api.sceneMaps(campaign!, scene!),
+    enabled: Boolean(hidden && campaign && scene)
+  });
+  const target = previous ? maps.data?.find(m => m.id === previous.map) : maps.data?.find(m => m.is_active);
   const heartbeat = useDisplayHeartbeat();
   const [now, setNow] = useState(() => Date.now());
   const [opened, setOpened] = useState(false);
@@ -8318,8 +8340,22 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
     };
   }
 
-  const blackout = useMutation(mutateDisplay(api.playerDisplayBlackout));
-  const intermission = useMutation(mutateDisplay(api.playerDisplayIntermission));
+  async function cover(action: () => Promise<PlayerDisplayState>) {
+    const state = await action();
+    const id = current?.payload.scene_map_id;
+    const remembered = current?.mode === "map" && typeof id === "string" && current.active_campaign_id && current.active_scene_id
+      ? { map: id, campaign: current.active_campaign_id, scene: current.active_scene_id, terrain: String(current.payload.terrain ?? "2d") }
+      : previous;
+    if (remembered && current && state.revision === current.revision + 1) {
+      const entry = { ...remembered, revision: state.revision };
+      setLast(entry);
+      try { sessionStorage.setItem(resumeKey, JSON.stringify(entry)); } catch { /* The in-memory shortcut still works. */ }
+    }
+    return state;
+  }
+  const blackout = useMutation(mutateDisplay(() => cover(api.playerDisplayBlackout)));
+  const intermission = useMutation(mutateDisplay(() => cover(api.playerDisplayIntermission)));
+  const resume = useMutation(mutateDisplay(() => api.playerDisplayShowMap(target!.id, previous?.terrain)));
   const sceneTitle = useMutation(mutateDisplay(() => api.playerDisplayShowSceneTitle()));
   const identify = useMutation(mutateDisplay(api.playerDisplayIdentify));
 
@@ -8335,9 +8371,10 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
     } else setOpenError("Браузърът блокира новия прозорец. Разреши изскачащите прозорци за Myroll и опитай пак.");
   }
 
-  const error = blackout.error ?? intermission.error ?? sceneTitle.error ?? identify.error ?? displayQuery.error;
+  const error = resume.error ?? blackout.error ?? intermission.error ?? sceneTitle.error ?? identify.error ?? displayQuery.error;
   const heartbeatAge = heartbeat ? Math.max(0, Math.round((now - Date.parse(heartbeat.sentAt)) / 1000)) : null;
-  const busy = blackout.isPending || intermission.isPending || sceneTitle.isPending || identify.isPending;
+  const busy = resume.isPending || blackout.isPending || intermission.isPending || sceneTitle.isPending || identify.isPending;
+  const showAgain = hidden && target ? <button disabled={busy} onClick={() => resume.mutate()} title={target.map.name}><Eye size={14} />Покажи картата</button> : null;
 
   if (!advancedInterface) {
     const display = displayQuery.data;
@@ -8347,8 +8384,11 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
       <div ref={previewRef} className="flow-player-preview" aria-label="Преглед на публичния екран">
         {display ? <div className="flow-player-preview-stage" style={{ transform: `scale(${previewWidth / 1280})` }}><PlayerDisplaySurface state={display} now={now} reconnecting={displayQuery.isError} /></div> : <p>Зареждане…</p>}
       </div>
-      {display?.mode !== "blackout" && display?.mode !== "intermission" && display?.title ? <small>{display.title}</small> : null}
-      <div className="flow-actions flow-display-actions"><button aria-label="Отвори екрана" onClick={openPlayer}><ExternalLink size={14} />Отвори</button><button disabled={busy || !display} onClick={() => blackout.mutate()}><EyeOff size={14} />Скрий</button><button disabled={busy || !display} onClick={() => intermission.mutate()}>Пауза</button></div>
+      {showAgain && <small>{target?.map.name}</small>}
+      {display?.mode === "map" && !!display.payload.terrain
+        ? <small>Влачи за завъртане · Shift за местене · Скрол за мащаб</small>
+        : display?.mode !== "blackout" && display?.mode !== "intermission" && display?.title ? <small>{display.title}</small> : null}
+      <div className="flow-actions flow-display-actions"><button aria-label="Отвори екрана" onClick={openPlayer}><ExternalLink size={14} />Отвори</button>{display?.mode === "blackout" && showAgain ? showAgain : <button disabled={busy || !display || display.mode === "blackout"} onClick={() => blackout.mutate()}><EyeOff size={14} />Скрий</button>}{display?.mode === "intermission" && showAgain ? showAgain : <button disabled={busy || !display} onClick={() => intermission.mutate()}>Пауза</button>}</div>
       <details><summary>Още за екрана</summary><button disabled={busy || !display} onClick={() => identify.mutate()}>Разпознай екрана</button></details>
       {openError ? <p role="alert">{openError}</p> : null}
       {error ? <ErrorLine error={error} /> : null}
@@ -8370,7 +8410,8 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
         <button onClick={() => identify.mutate()} disabled={!displayQuery.data}>
           <Radio size={14} /> Identify
         </button>
-        <button onClick={() => blackout.mutate()}>Blackout</button>
+        {showAgain}
+        <button disabled={busy || hidden} onClick={() => blackout.mutate()}>Blackout</button>
         <button onClick={() => intermission.mutate()}>Intermission</button>
         <button className="wide-button" onClick={() => sceneTitle.mutate()}>
           Show active scene

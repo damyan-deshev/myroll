@@ -71,6 +71,28 @@ test("Downfall keeps one table across all three views and moves independent pawn
   await expect(screen.locator(".living-roster")).toHaveCount(0);
   await nextFrames(player);
   await player.screenshot({ path: info.outputPath("Downfall.jpg") });
+  const rail = page.locator(".flow-play-rail");
+  const miniature = rail.locator(".flow-player-preview .living-player canvas");
+  await expect(miniature).toHaveAttribute("data-bearing", "6");
+  await miniature.scrollIntoViewIfNeeded();
+  const windowBox = (await miniature.boundingBox())!;
+  await page.mouse.move(windowBox.x + windowBox.width / 2, windowBox.y + windowBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(windowBox.x + windowBox.width * 0.7, windowBox.y + windowBox.height * 0.6, {
+    steps: 6
+  });
+  await page.mouse.up();
+  await expect(miniature).not.toHaveAttribute("data-bearing", "6");
+  const bearing = (await miniature.getAttribute("data-bearing"))!;
+  await expect(screen.locator("canvas")).toHaveAttribute("data-bearing", bearing);
+  await expect(gm.locator("canvas")).toHaveAttribute("data-bearing", "6");
+  await rail.getByRole("button", { name: "Скрий", exact: true }).click();
+  await expect(player.locator(".player-blackout")).toBeVisible();
+  await rail.getByRole("button", { name: "Покажи картата", exact: true }).click();
+  await expect(screen.locator("canvas")).toHaveAttribute("data-bearing", bearing, { timeout: 15000 });
+  await expect(screen).toHaveAttribute("data-ready", "true");
+  await screen.getByRole("button", { name: "Начален изглед" }).click();
+  await expect(miniature).toHaveAttribute("data-bearing", "6");
   for (const name of ["D4", "D5", "D6"]) {
     await screen.getByRole("button", { name, exact: true }).click();
     await player.mouse.move(0, 0);
@@ -231,6 +253,13 @@ test("Downfall keeps one table across all three views and moves independent pawn
   expect(turnedRight).toBeGreaterThan(500);
   await page.getByRole("button", { name: "2D карта", exact: true }).click();
   await expect(gm).toHaveCount(0);
+  await rail.getByRole("button", { name: "Скрий", exact: true }).click();
+  await expect(player.locator(".player-blackout")).toBeVisible();
+  await page.reload();
+  await rail.getByRole("button", { name: "Покажи картата", exact: true }).click();
+  await expect(projection).toHaveAttribute("data-fog", "2", { timeout: 15000 });
+  await expect(projection).toHaveAttribute("data-bearing", "180");
+  await page.getByText("Мъгла и разкриване", { exact: true }).click();
   await page.getByRole("button", { name: "Покажи на играчите", exact: true }).click();
   const flat = player.locator(".render-player .map-canvas");
   await expect(flat).toHaveAttribute("data-fog", "2");

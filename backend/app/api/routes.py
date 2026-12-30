@@ -641,6 +641,7 @@ class SceneMapPatch(BaseModel):
 
 class ShowMapIn(BaseModel):
     scene_map_id: UUID | None = None
+    resume_terrain: str | None = Field(default=None, max_length=160)
 
 
 class FogMaskOut(BaseModel):
@@ -6292,9 +6293,13 @@ def _ensure_blob_exists(settings, asset: Asset) -> None:  # noqa: ANN001
         raise api_error(404, "asset_blob_not_found", "Asset blob not found")
 
 
-def _apply_map_display(display: PlayerDisplayRuntime, db: Session, settings, scene_map: SceneMap) -> None:  # noqa: ANN001
+def _apply_map_display(display: PlayerDisplayRuntime, db: Session, settings, scene_map: SceneMap,
+                       resume_terrain: str | None = None) -> None:  # noqa: ANN001
     campaign_map = _require_map(db, scene_map.map_id)
-    public_payload = _create_public_map_payload(db, settings, scene_map)
+    # Resume only the projection choice. Recheck assets, cast and current fog
+    # exactly as for a live update, never restore an old public snapshot.
+    published = {"terrain": resume_terrain} if resume_terrain is not None else None
+    public_payload = _create_public_map_payload(db, settings, scene_map, published=published)
     display.mode = "map"
     display.active_campaign_id = scene_map.campaign_id
     display.active_session_id = None
@@ -9027,7 +9032,7 @@ def show_map_player_display(request: Request, db: DbSession, payload: ShowMapIn 
         asset = _require_asset(db, campaign_map.asset_id)
         _ensure_blob_exists(request.app.state.settings, asset)
         display = _player_display_row(db)
-        _apply_map_display(display, db, request.app.state.settings, scene_map)
+        _apply_map_display(display, db, request.app.state.settings, scene_map, payload.resume_terrain if payload else None)
     return _player_display_response(db)
 
 
