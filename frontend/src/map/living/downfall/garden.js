@@ -1,5 +1,6 @@
 import * as T from "three";
 import { random, tau } from "./craft.js";
+import { ageGarden, atTheDoor } from "./rooms.js";
 import { cloud } from "./marsh.js";
 
 // The south door and beds share B6's grid with the indoor cutaway.
@@ -10,8 +11,9 @@ export const gardenShots = {
   garden: [1, 3 - 1.42, 4.5 + 2.7, 0.352, 0.374, 0.076, 0.327, 1.69]
 };
 
-export function plantGarden(scene, model, z, key) {
+export function plantGarden(scene, model, z, key, props) {
   const root = model.scene;
+  ageGarden(root);
   root.position.set(3, 0, z + 4.5);
   scene.add(root);
   const gates = new T.Group();
@@ -22,8 +24,8 @@ export function plantGarden(scene, model, z, key) {
   const sky = existing.find((light) => light.isHemisphereLight);
   const strength = existing.map((l) => l.intensity);
   const indoors = scene.background;
-  const outside = new T.Color(0x243b3d);
-  const haze = new T.FogExp2(0x4e6d75, 0.047);
+  const outside = new T.Color(0x1c2a23);
+  const haze = new T.FogExp2(0x526448, 0.047);
   const foliage = new Set();
   for (const mesh of [...root.children]) {
     const name = mesh.name;
@@ -55,6 +57,7 @@ export function plantGarden(scene, model, z, key) {
     });
   }
   root.add(gates, air, shadow);
+  const grime = atTheDoor(root, gates, props);
   const r = random("still water");
   const glow = cloud(air, false);
   const lamps = cloud(gates, false);
@@ -78,17 +81,17 @@ export function plantGarden(scene, model, z, key) {
       bloom.material.opacity = 0.32 * v;
     });
   }
-  lamp(-0.13, 1.11, 0.21, 0xffad5c, 8.3, 2.4, 1.8);
-  lamp(-0.022, 1.16, -1.53, 0xff8e43, 1.84, 1.24, 2.4);
+  lamp(-0.13, 1.11, 0.21, 0xe19541, 5.2, 2.4, 1.8);
+  lamp(-0.022, 1.16, -1.53, 0xa8c955, 1.22, 1.24, 2.4);
   lamp(1.12, 1.45, 0.665, 0xff913c, 3.04, 1.4, 3.8);
   lamp(-2.42, 1.4, 0.344, 0xff9f46, 1.94, 1.88, 5.1);
   lamp(-3.5, 1.33, 0.728, 0xff9737, 1.56, 1.04, 6.7);
   lamp(-1.952, 0.43, 2.94, 0xffad5d, 0.87, 0.65, 9.3);
-  const fill = new T.PointLight(0x9bd5ed, 2.17, 4.9);
+  const fill = new T.PointLight(0x82cbbc, 1.86, 4.9);
   fill.position.set(-1.37, 1.96, 3.64);
   air.add(...local, fill);
   for (let j = 0; j < 15; j++) {
-    const mist = vapour(0x9abdb8, false),
+    const mist = vapour(0x97a268, false),
       a = r() * tau;
     const x = r() * 10 - 5,
       h = 0.07 + r() * 0.24,
@@ -160,6 +163,7 @@ export function plantGarden(scene, model, z, key) {
     advance(t) {
       if (!root.visible) return;
       clock.value = t;
+      grime(t);
       if (on) for (const f of anim) f(t);
     }
   };

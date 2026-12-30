@@ -415,6 +415,11 @@ test("Cottage keeps a visitor through the balcony, upper floor, lake and garden"
     "B1",
     "B2",
     "eyes",
+    "cistern",
+    "specimens",
+    "tea",
+    "hooks",
+    "bed",
     "south",
     "garden",
     "mouths",
@@ -464,12 +469,25 @@ test("Cottage keeps a visitor through the balcony, upper floor, lake and garden"
   expect(masked.tokens.length).toBeGreaterThan(0);
   expect(masked.tokens.some((t: { id: string }) => t.id === original.id)).toBe(false);
   await expect(screen).toHaveAttribute("data-fog", "2");
-  for (const key of ["eyes", "B10", "south", "garden", "bronze", "B6"]) {
+  for (const key of [
+    "eyes",
+    "cistern",
+    "specimens",
+    "tea",
+    "hooks",
+    "bed",
+    "B10",
+    "south",
+    "garden",
+    "bronze",
+    "B6"
+  ]) {
     await choose.selectOption(key);
     await expect(screen).toHaveAttribute("data-section", key);
     await nextFrames(player, 4);
     const [left, right] = await warmPixels(player);
-    if (["eyes", "south", "garden", "B6"].includes(key)) expect(left + right).toBeGreaterThan(500);
+    if (["eyes", "cistern", "specimens", "south", "garden", "B6"].includes(key))
+      expect(left + right).toBeGreaterThan(500);
     else expect(left + right).toBe(0);
   }
   await page.reload();

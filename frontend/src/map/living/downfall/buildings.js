@@ -213,10 +213,10 @@ export function factory(b, roof, laundry = b) {
 }
 
 export function court(b, roof) {
-  const chalk = 0xd4c9a9,
-    wet = 0x8e9982,
+  const chalk = 0xb6a574,
+    wet = 0x5a6147,
     moss = 0x526132,
-    mellow = 0xb7af8d,
+    mellow = 0x8c845e,
     r = random("Soggy Court");
   b.drum(0x483e30, 10, 0.23, -1, 5.673, 0.741, 5.18, 49);
   for (let i = 0; i < 118; i++) {

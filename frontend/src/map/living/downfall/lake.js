@@ -1,4 +1,6 @@
 import * as T from "three";
+import { weather } from "./patina.js";
+import { outerMarsh, cottageLayers } from "./shores.js";
 import { Batch, random, tau } from "./craft.js";
 // Air moves through the entire basin. The field is independent of the hidden
 // house and of the GM's painted mask, even when viewed straight down.
@@ -38,10 +40,10 @@ function lakeMist(area) {
           float streak=noise(p*2.9+vec2(wind,billow)*2.+time*.014);
           float field=.55*billow+.3*streak+.15*noise(p*6.4+streak);
           float d=length(basin+vec2(4.,(wind-.5)*8.));
-          float density=.092+.085*(1.-smoothstep(1.,38.,d));
+          float density=.071+.083*(1.-smoothstep(1.,38.,d));
           float alpha=density*(.14+1.6*smoothstep(.22,.82,field))*(1.-smoothstep(41.,70.,d));
           if(clear) alpha*=mix(.24,1.,smoothstep(8.,30.,d));
-          gl_FragColor=vec4(mix(vec3(.43,.62,.62),vec3(.82,.88,.79),field),alpha);
+          gl_FragColor=vec4(mix(vec3(.156,.208,.18),vec3(.54,.56,.384),field),alpha);
         }`
     });
     const sheet = new T.Mesh(new T.PlaneGeometry(150, 150), m);
@@ -70,7 +72,7 @@ function bank(b, polygon, r) {
     bevelSize: 0.19,
     bevelSegments: 2
   });
-  b.add(land, 0x596331, 0, -0.07, 0, 1, 1, 1, [-Math.PI / 2, 0, 0]);
+  b.add(land, 0x635733, 0, -0.07, 0, 1, 1, 1, [-Math.PI / 2, 0, 0]);
   polygon.forEach(([x, z], i) => {
     const [u, v] = polygon[(i + 1) % polygon.length];
     const n = Math.ceil(Math.hypot(u - x, v - z) * 1.6);
@@ -179,18 +181,29 @@ export function tree(b, r, x, z, h, bare = false) {
     b.beam(bark, [x + 0.22, h * 0.46, z], mid, h * 0.067, 0.169);
     b.beam(bark, mid, end, 0.176, 0.041);
     b.beam(bark, mid, [end[0] + r() * 1.1 - 0.55, end[1] - 0.35, end[2] + r()], 0.12, 0.025);
-    if (!bare)
-      for (let k = 0; k < 4; k++)
-        b.chip(
-          choose(r, leaves),
-          end[0] + r() - 0.5,
-          end[1] + r() * 0.62,
-          end[2] + r() - 0.5,
-          1.32 + r() * 0.65,
-          0.75 + r() * 0.76,
-          1.1 + r(),
-          [0, a, 0]
-        );
+    if (!bare) {
+      // Branch tips break under heavy beards of swamp lichen.
+      const [ex, ey, ez] = end;
+      for (let j = 0; j < 4; j++) {
+        const s = (j % 2 ? 1 : -1) * (0.46 + r() * 0.65);
+        const tip = [ex + s * dz, ey + (r() - 0.53) * 1.074, ez - s * dx];
+        b.beam(bark, mid, tip, 0.074, 0.013, 5);
+        for (let k = 0; k < 4; k++) {
+          const [u, v, w] = tip,
+            L = 0.23 + r() * h * 0.31;
+          const q = k * 0.093;
+          b.beam(
+            choose(r, leaves),
+            [u + q, v, w],
+            [u + q - 0.174, v - L, w + q],
+            0.036 + r() * 0.058,
+            0.008,
+            4
+          );
+        }
+        if (r() > 0.32) b.chip(choose(r, leaves), ...tip, 0.613, 0.134, 0.434, [0.26, a, s * 0.29]);
+      }
+    }
   }
 }
 function balloon(b, r, x, z, storm) {
@@ -227,9 +240,9 @@ function balloon(b, r, x, z, storm) {
   if (storm) {
     dock(b, r, x, z, 1.3, 5, 3);
     b.box(0x2b2235, x, 2.1, z - 1.42, 5, 2, 0.18);
-    b.box(0x523843, x, 1.78, z + 1.18, 4.8, 1, 0.6);
+    b.box(0x523843, x, 1.628, z + 1.18, 4.8, 0.694, 0.6);
     for (let i = 0; i < 8; i++)
-      b.seed(i % 2 ? gold : 0x9a72c2, x - 1.78 + i * 0.49, 2.36, z + 1.22, 0.13, 0.19, 0.135);
+      b.seed(i % 2 ? gold : 0x9a72c2, x - 1.78 + i * 0.49, 2.062, z + 1.22, 0.13, 0.19, 0.135);
   } else {
     b.drum(wood, x, 1.63, z, 1.35, 1.52, 1.88);
     for (let j = 0; j < 5; j++) b.ring(tan, x, 1.46 + 0.23 * j, z, 1.63 + 0.08 * j, 0.062);
@@ -302,16 +315,27 @@ function cottage(b, roof, r) {
     }
     for (let i = 0; i < 15; i++)
       for (let j = 0; j < 19; j++) {
-        const col = choose(r, [0x485448, 0x566350, 0x495948, 0x738347, 0x42594e]);
+        const col = choose(r, [0x3f4334, 0x41392d, 0x45473c, 0x60602f, 0x33433c]);
+        const jitter = r() - 0.5,
+          pitch = r(),
+          twist = r() - 0.5;
+        // A collapsed bay on the south slope exposes the old battens.
+        const gap = s === 1 ? Math.hypot((j - 5.86) * 0.54, (i - 6.21) * 0.388) + 0.42 * jitter : 3;
+        if (gap < 1) continue;
+        const split = Math.max(0, 1.65 - gap);
         roof.box(
           col,
-          x + (j - 9) * 0.74 + (i % 2 ? 0.13 : 0),
-          11.48 + i * 0.397,
-          z + s * (6.26 - i * 0.428),
+          x + (j - 9) * 0.74 + (i % 2 ? 0.13 : 0) + twist * split * 0.41,
+          11.48 + i * 0.397 - 0.24 * Math.sin((j + 2) * 0.34) + 0.071 * jitter - split * 0.41,
+          z + s * (6.26 - i * 0.428 + split * 0.36),
           0.731,
           0.195,
           0.78,
-          [s * 0.76, 0, 0]
+          [
+            s * (0.76 + pitch * 0.15 + split * twist),
+            (0.095 + 0.91 * split) * twist,
+            0.141 * Math.sin(j * 0.33) + split * jitter
+          ]
         );
       }
   }
@@ -319,8 +343,13 @@ function cottage(b, roof, r) {
   for (const s of [-1, 1])
     for (let i = 0; i < 14; i++)
       roof.box(0x544137, x + s * 6.01, 11.6 + i * 0.398, z, 0.22, 0.41, 12.4 - i * 0.853);
-  roof.drum(0x584139, x - 3, 16, z + 1, 0.65, 4.5, 0.51, 9);
-  roof.ring(wood, x - 3, 18.19, z + 1, 0.54, 0.11);
+  roof.beam(0x584139, [x - 3, 13.7, z + 1], [x - 3.68, 18.19, z + 1.23], 0.66, 0.51, 9);
+  for (const h of [0, 0.24, 0.31])
+    roof.ring(wood, x - 3.68 + 0.154 * h, 18.19 - h, z + 1.23, 0.54, h === 0 ? 0.12 : 0.071, [
+      Math.PI / 2 + 0.033,
+      0,
+      0.151
+    ]);
 }
 
 function line(b, r, start, end) {
@@ -350,7 +379,7 @@ function line(b, r, start, end) {
     if (j % 2 > 1) b.box(color, x, y - h * 0.25, z, 1.02, 0.29, 0.043, [0, ang, 0.05]);
   }
 }
-export function district(root, data, cells) {
+export function district(root, data, cells, props) {
   const area = new T.Group(),
     b = new Batch(),
     roof = new Batch(),
@@ -429,7 +458,7 @@ export function district(root, data, cells) {
     for (let i = 0; i < 10; i++)
       b.beam(wood, [39 + i * 0.24, 1, z + 0.53], [39 + i * 0.24 + r() * 0.1, 3.33, z + 0.49], 0.059);
   b.drum(0x654b33, 36, 0.66, 2, 2.4, 0.067);
-  tree(b, r, 36, 2, 5.1);
+  tree(b, r, 36, 2, 5.1, true);
   for (const s of [-1, 1])
     for (let i = 0; i < 17; i++)
       b.ring(
@@ -444,7 +473,7 @@ export function district(root, data, cells) {
       );
   dock(b, r, 33, 8, 0.9, 9, 9);
   dock(b, r, 33, 5.8, 2.4, 9, 4.4);
-  tree(b, r, 33, 8, 10);
+  tree(b, r, 33, 8, 8.95);
   for (const [x, z, w] of [
     [30, 6, 2.5],
     [35, 6, 3],
@@ -507,16 +536,16 @@ export function district(root, data, cells) {
     [-11, 46],
     [-5, 49],
     [5, 53],
-    [10, 61],
+    [6, 62],
     [31, 55],
-    [37, 58],
+    [35, 57],
     [53, 48],
     [51, 37],
     [39, 32],
     [44, 23],
     [27, 40],
-    [29, -3],
-    [43, 5],
+    [27, -4],
+    [47, 5],
     [49, 59],
     [36, 63],
     [-7, 58],
@@ -553,26 +582,32 @@ export function district(root, data, cells) {
     area.add(rope);
   }
   cottage(home, top, r);
-  const structures = b.mesh(),
-    roofs = roof.mesh(),
-    hutBase = home.mesh(),
-    peak = top.mesh();
+  const wear = new T.Group();
+  area.add(wear);
+  const drift = outerMarsh(wear, props, data),
+    layers = cottageLayers(area, props);
+  const structures = weather(b.mesh()),
+    roofs = weather(roof.mesh()),
+    hutBase = weather(home.mesh()),
+    peak = weather(top.mesh());
   area.add(structures, roofs, hutBase, peak);
   return {
     anchor(tree) {
       // The tree is a movable piece. Its clothesline belongs at the original anchor.
       treeLine.visible = !!tree && tree.x + data.origin[0] === 32 && -tree.y + data.origin[1] === 33;
     },
-    statics: [structures, roofs, hutBase, peak],
+    statics: [structures, roofs, hutBase, peak, wear, layers.house, layers.roof],
     sync(wide, near, closed) {
       area.visible = wide;
       roofs.visible = closed;
       mist.clear.value = near;
-      hutBase.visible = near;
-      peak.visible = near && closed;
+      hutBase.visible = layers.house.visible = near;
+      peak.visible = layers.roof.visible = near && closed;
     },
     advance(t) {
       mist.time.value = t;
+      drift(t);
+      layers.advance(t);
     }
   };
 }

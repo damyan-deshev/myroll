@@ -47,9 +47,12 @@ RELIEFS = {RELIEF_IDS[k]: compile_relief(p, PLANS[k]) for k, p in RELIEF_PLANS.i
 DOWNFALL = {board.KIND: board for board in (downfall, downfall_lake, bavlorna)}
 for key, board in DOWNFALL.items():
     BY_IMAGE[board.BOARD["source"], board.ART["image"]["width"], board.ART["image"]["height"]] = key
-# A campaign may already own the first, pre-mist print of the lake.
+# Existing campaigns keep the artwork they imported and share the current 3D board.
 BY_IMAGE["3fdd101458238af9ad7a0eb84857487d57b13a054fc64ec37a7158703873eb3a", 3400, 3000] = downfall_lake.KIND
 BY_IMAGE["007699cfc7c828340f84fea041dca6bc4cc5ba20db93e02d8629540ace22dedc", 1728, 3264] = bavlorna.KIND
+BY_IMAGE["8a5f3b6dab01ef8888a097d485931345f40123aa853de2818db9c037455e243d", 2240, 1088] = downfall.KIND
+BY_IMAGE["deac22b31079fcb35d7d55efb14d0a45b4d9ca776efd9575434f932efd405eae", 3400, 3000] = downfall_lake.KIND
+BY_IMAGE["f9b91c11f1b340b3b715f3b3a0a58d18694cff1c2695a3d5bab6036845d36dce", 1728, 3264] = bavlorna.KIND
 LAYOUTS = {**BOARDS, **RELIEFS, **{key: board.BOARD for key, board in DOWNFALL.items()}}
 SUPPORTS = {
     key: {(c["on"], c["x"], c["y"]): i for i, c in enumerate(b["cells"])}

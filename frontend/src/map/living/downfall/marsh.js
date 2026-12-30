@@ -30,17 +30,24 @@ function lake(scene, time, panoramic) {
       float sky=smoothstep(.04,3.,d+.52*(wave-.45));
       float eddy=sin(bank*21.+h*5.-3.*t);
       vec3 v=normalize(cameraPosition-lakeOffset-p);
-      float f=pow(1.-abs(v.y),3.);
-      vec3 col=mix(vec3(.008,.025,.018),vec3(.013,.067,.078)+drift*vec3(.022,.075,.062)+f*.34,sky);
-      col+=vec3(.05,.085,.075)*smoothstep(.59,.87,wave);
-      col+=vec3(.046,.083,.061)*smoothstep(.69,.99,wave+.12*eddy)*(1.-smoothstep(.1,2.,abs(bank)));
+      float f=pow(1.-abs(v.y),4.);
+      vec2 q=uv*.58+drift*.68;
+      float scum=.55*noise(q)+.3*noise(q*3.1+h*.17)+.15*noise(q*9.+rip*.28);
+      float mat=smoothstep(.57,.74,scum+.117*(1.-sky));
+      float sheen=smoothstep(.45,.89,wave)*(.18+.82*f);
+      vec3 col=mix(vec3(.006,.013,.008),vec3(.012,.029,.026)+drift*vec3(.018,.021,.015)+f*vec3(.029,.053,.051),sky);
+      col+=vec3(.14,.186,.166)*sheen;
+      float rafts=noise(q*24.-drift);
+      col=mix(col,vec3(.072,.067,.017)*(.4+1.6*rafts),mat);
+      col+=vec3(.116,.097,.046)*smoothstep(.68,.92,rafts)*smoothstep(.81,.985,1.-abs(scum-.615)*5.);
+      col+=vec3(.042,.065,.044)*smoothstep(.78,.97,wave+.12*eddy)*(1.-smoothstep(.1,2.,abs(bank)));
       float gleam=abs(uv.x+1.5+drift*4.+sin(uv.y*.76)*.6);
-      col+=vec3(.145,.38,.41)*smoothstep(.55,.95,wave)*exp(-gleam*.58);
+      col+=vec3(.074,.21,.174)*smoothstep(.55,.95,wave)*exp(-gleam*.58);
       float lamp=abs(abs(uv.x+.31*drift)-4.96);
       col+=vec3(1.,.352,.058)*smoothstep(.26,.86,wave)*exp(-lamp*2.35-abs(uv.y-.18)*.632);
       col+=vec3(.54,.235,.05)*smoothstep(.52,.92,wave)*exp(-abs(uv.x+10.+drift)*.6-abs(uv.y-5.7)*.4);
       float fade=panoramic?smoothstep(46.,68.,length(uv-vec2(14.,28.))):smoothstep(9.,19.,length(uv*vec2(.4,1.)));
-      col=mix(col,vec3(.072,.169,.171),fade);
+      col=mix(col,vec3(.041,.064,.053),fade);
       gl_FragColor=vec4(col,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -151,12 +158,12 @@ export function marsh(scene) {
   key.position.set(-0.83, 2.63, 1.32);
   scene.add(key);
   for (const side of [-1, 1]) {
-    const m = haze(side === 1 ? 0xf9ac6e : 0x96ebe9, false);
+    const m = haze(side === 1 ? 0x987149 : 0x80a090, false);
     m.position.set(4.3 * side, 0.486, -3.774);
     m.scale.set(9.54, 3.546, 1);
     update.push((t) => {
       m.position.x = 4.3 * side + Math.sin(t * 0.16 + side);
-      m.material.opacity = 0.272 + 0.066 * Math.sin(t * 0.14 + side);
+      m.material.opacity = 0.213 + 0.046 * Math.sin(t * 0.14 + side);
     });
   }
   for (const [x, y, z, fire] of [
@@ -220,13 +227,17 @@ export function marsh(scene) {
     }
   }
   for (let i = 0; i < 16; i++) {
-    const mist = haze(0xaae2d9, false),
+    const mist = haze(0x99ac87, false),
       z = (i % 2 ? -1 : 1) * (7.25 + 3 * r()),
       x = r() * 42 - 21;
-    mist.scale.set(13 + 9 * r(), 1.72 + r() * 3, 1);
-    mist.material.opacity = 0.245 + r() * 0.147;
+    mist.scale.set(7 + 11 * r(), 2.71 + r() * 4, 1);
+    mist.material.opacity = 0.139 + r() * 0.107;
     update.push((t) =>
-      mist.position.set(x + 4 * Math.sin(0.09 * t + i * 13), 0.44, z + Math.sin(i + t * 0.16))
+      mist.position.set(
+        x + 4 * Math.sin(0.09 * t + i * 13),
+        0.21 + 1.152 * Math.sin(i * 3.97),
+        z + Math.sin(i + t * 0.16)
+      )
     );
   }
   const points = new T.BufferGeometry(),

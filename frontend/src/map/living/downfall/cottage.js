@@ -1,4 +1,6 @@
 import * as T from "three";
+import { foulRooms, stagnant } from "./rooms.js";
+import { weather } from "./patina.js";
 import { plantGarden } from "./garden.js";
 import { Batch, bucket, random, tau } from "./craft.js";
 import { cloud } from "./marsh.js";
@@ -206,7 +208,7 @@ function furnish(group, b, f, r, updates) {
     b.drum(gold, x, y + 0.024, z, 0.133, 0.05);
     const ember = new T.Mesh(
       new T.IcosahedronGeometry(0.069, 1),
-      new T.MeshBasicMaterial({ color: 0xffe7a4 })
+      new T.MeshBasicMaterial({ color: 0xffce81 })
     );
     ember.position.set(x, y + 0.325, z);
     group.add(ember);
@@ -214,8 +216,9 @@ function furnish(group, b, f, r, updates) {
       phase = r() * tau;
     updates.push((t) => {
       const s = 1 + 0.22 * Math.sin(k * t + phase) + 0.12 * Math.sin(13 * t + 3 * phase);
-      ember.scale.y = s * 1.63;
-      lamp.intensity = 2.18 * s;
+      ember.scale.set(0.617, s * 1.466, 0.646);
+      ember.position.x = x + 0.007 * Math.cos(t * 7 + phase);
+      lamp.intensity = 1.78 * s;
     });
   }
   function bed(x, z, col) {
@@ -293,16 +296,7 @@ function furnish(group, b, f, r, updates) {
         uniforms: { time: { value: 0 } },
         vertexShader: `varying vec2 p;
       void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader: `varying vec2 p;uniform float time;
-      void main(){
-       vec2 q=p;float t=time*.36;
-       for(int i=1;i<=4;i++){ q+=.18*sin(float(i)*q.yx*2.7+t*float(i))+ .08*cos(4.1*q.xy-t); }
-       float light=sin(q.x*4.+q.y*2.+t)*.5+.5;
-       float moss=smoothstep(2.45,3.54,max(abs(p.x),abs(p.y)));
-       float ripple=sin(length(p)*21.-time*2.9+light)*.5+.5;
-       vec3 c=mix(vec3(.073,.215,.193),vec3(.39,.54,.27),light*.39+.41*moss);
-       gl_FragColor=vec4(c+vec3(.38,.47,.29)*pow(ripple,10.)*pow(light,4.),.87);
-      }`,
+        fragmentShader: stagnant,
         transparent: true
       })
     );
@@ -405,8 +399,8 @@ function furnish(group, b, f, r, updates) {
     for (let j = 0; j < 7; j++)
       b.chip(0xbcb9a6, -7.1 + j * 0.067, 0.642, 1.03 - j * 0.028, 0.035, 0.01, 0.049);
     // Wicker specimen with eight bent wire legs, a horse skull and uneven teeth.
-    const hx = -6.11,
-      hz = -1.24;
+    const hx = -5.843,
+      hz = -0.375;
     for (let j = 0; j < 5; j++)
       b.ring(oak, hx, 0.69, hz + (j - 2) * 0.178, 0.31 - j * 0.016, 0.035, [0, 0, 0]);
     for (const s of [-1, 1])
@@ -689,11 +683,12 @@ function furnish(group, b, f, r, updates) {
 }
 export async function cottageWorld(scene, layout, signal, invalidate) {
   const unit = layout.grid.pxPerCell;
-  const [kit, doll, bronze, gardenModel] = await Promise.all([
+  const [kit, doll, bronze, gardenModel, props] = await Promise.all([
     miniatures(signal, invalidate, undefined, 1 / unit),
     loadGeometry("reeds", signal, "/terrain/downfall-v1/"),
     loadGeometry("bronze", signal, "/terrain/downfall-v1/"),
-    loadGeometry("garden", signal, "/terrain/downfall-v1/")
+    loadGeometry("garden", signal, "/terrain/downfall-v1/"),
+    loadGeometry("relics", signal, "/terrain/downfall-v1/")
   ]);
   const { offsets, heights, tiles } = layout.house,
     updates = [];
@@ -705,7 +700,8 @@ export async function cottageWorld(scene, layout, signal, invalidate) {
     group.userData.tiles = tiles.filter((t) => t[0] === i + 1);
     structure(b, i + 1, group.userData.tiles, r);
     furnish(group, b, i + 1, r, updates);
-    group.add(b.mesh());
+    group.add(weather(b.mesh()));
+    updates.push(foulRooms(group, props, i + 1));
     scene.add(group);
     return group;
   });
@@ -715,9 +711,17 @@ export async function cottageWorld(scene, layout, signal, invalidate) {
     if (m.isMesh) m.castShadow = m.receiveShadow = true;
   });
   floors[2].add(bronze.scene);
-  scene.background = new T.Color(0x192a2b);
+  scene.background = new T.Color(0x101b19);
+  for (const light of scene.children) {
+    if (light.isHemisphereLight) {
+      light.intensity = 0.84;
+      light.groundColor.setHex(0x977546);
+      light.color.setHex(0x90bfc9);
+    }
+    if (light.isDirectionalLight && !light.castShadow) light.intensity *= 0.29;
+  }
   const key = scene.children.find((o) => o.isDirectionalLight && o.castShadow);
-  const garden = plantGarden(scene, gardenModel, offsets[0], key);
+  const garden = plantGarden(scene, gardenModel, offsets[0], key, props);
   const focus = (floor, exterior = false) => {
     floors.forEach((g, i) => (g.visible = !exterior && (!floor || floor === i + 1)));
     const z = offsets[floor - 1] ?? 0;
@@ -725,7 +729,7 @@ export async function cottageWorld(scene, layout, signal, invalidate) {
     key.target.updateMatrixWorld();
     key.position.set(-5.4, 14, z - 3.6);
     garden.focus(floor, exterior);
-    if (!exterior) key.intensity = 2.36;
+    if (!exterior) key.intensity = 1.97;
     const d = exterior ? 7 : floor ? 16 : 31;
     Object.assign(key.shadow.camera, { left: -d, right: d, top: d, bottom: -d });
     key.shadow.camera.updateProjectionMatrix();
@@ -734,7 +738,7 @@ export async function cottageWorld(scene, layout, signal, invalidate) {
   return {
     focus,
     statics: [...floors, garden.root],
-    templates: [...Object.values(kit.pieces), doll.scene],
+    templates: [...Object.values(kit.pieces), doll.scene, props.scene],
     create: figurine(kit, doll.scene, unit),
     sync(view, bearing, camera) {
       garden.sync(camera);

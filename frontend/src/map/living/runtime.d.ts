@@ -4,6 +4,11 @@ export type Action =
   | View
   | `F${number}`
   | `B${number}`
+  | "cistern"
+  | "specimens"
+  | "tea"
+  | "hooks"
+  | "bed"
   | "eyes"
   | "south"
   | "garden"

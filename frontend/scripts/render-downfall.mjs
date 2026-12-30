@@ -42,6 +42,7 @@ try {
         renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
       lights(scene, renderer, true);
       renderer.setPixelRatio(1);
+      renderer.toneMappingExposure = 1.196;
       const world = await (cottage ? cottageWorld : downfallWorld)(
         scene,
         layout,
@@ -76,6 +77,7 @@ try {
         actor.piece.rotation.y = (-t.rotation * Math.PI) / 180;
         actor.animate?.(2.51);
       }
+      renderer.toneMappingExposure = 1.011;
       if (cottage) {
         world.focus(2);
         const camera = new T.PerspectiveCamera(36, 2, 0.1, 135);
@@ -101,7 +103,6 @@ try {
       );
       if (lake) camera.position.set(5, 125, 70);
       camera.lookAt(0, 1.3, 0.5);
-      renderer.toneMappingExposure = 0.807;
       return { "map.webp": map, "preview.jpg": take(camera, 1440, 720, "jpeg") };
     },
     { lake: process.argv.includes("--lake"), cottage }

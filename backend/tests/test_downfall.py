@@ -10,6 +10,19 @@ from backend.tests.test_api import (
 from backend.tests.test_terrain import show
 
 
+def test_previous_downfall_prints_keep_their_3d_board():
+    from backend.app import bavlorna, downfall_lake
+
+    for source, board in [
+        ("8a5f3b6dab01ef8888a097d485931345f40123aa853de2818db9c037455e243d", downfall),
+        ("deac22b31079fcb35d7d55efb14d0a45b4d9ca776efd9575434f932efd405eae", downfall_lake),
+        ("f9b91c11f1b340b3b715f3b3a0a58d18694cff1c2695a3d5bab6036845d36dce", bavlorna),
+    ]:
+        size = board.ART["image"]
+        assert terrain.terrain_id(source, size["width"], size["height"]) == board.KIND
+        assert terrain.terrain_id(source, size["height"], size["width"]) == terrain.TABLE
+
+
 def test_downfall_cast_is_independent_and_playable(seeded_settings):
     client = _client(seeded_settings)
     cid = _create_campaign(client)["id"]

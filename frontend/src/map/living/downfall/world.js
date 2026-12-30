@@ -1,5 +1,7 @@
 import * as T from "three";
 import { miniatures, loadGeometry } from "../scenery.js";
+import { weather } from "./patina.js";
+import { drownedCourt } from "./shores.js";
 import { Batch } from "./craft.js";
 import { bridge, factory, court } from "./buildings.js";
 import { marsh } from "./marsh.js";
@@ -8,9 +10,10 @@ import { figurine } from "./pieces.js";
 
 export async function downfallWorld(scene, layout, signal, invalidate) {
   const unit = layout.grid.pxPerCell;
-  const [kit, doll] = await Promise.all([
+  const [kit, doll, props] = await Promise.all([
     miniatures(signal, invalidate, undefined, 1 / unit),
-    loadGeometry("reeds", signal, "/terrain/downfall-v1/")
+    loadGeometry("reeds", signal, "/terrain/downfall-v1/"),
+    loadGeometry("relics", signal, "/terrain/downfall-v1/")
   ]);
   const b = new Batch(),
     canopy = new Batch();
@@ -21,15 +24,55 @@ export async function downfallWorld(scene, layout, signal, invalidate) {
   factory(b, canopy, shortLine);
   bridge(b);
   court(b, canopy);
-  const structures = b.mesh(),
-    roofs = canopy.mesh();
+  const structures = weather(b.mesh()),
+    roofs = weather(canopy.mesh());
   roofs.visible = false;
-  const laundry = shortLine.mesh();
+  const laundry = weather(shortLine.mesh());
   local.add(structures, roofs, laundry);
-  scene.background = new T.Color(0x558281);
-  scene.fog = new T.Fog(0x558281, 52, 68);
+  scene.background = new T.Color(0x263932);
+  scene.fog = new T.Fog(0x33403b, 52, 68);
+  for (const light of scene.children) {
+    if (light.isHemisphereLight) {
+      light.intensity = 1.139;
+      light.color.setHex(0x96bac3);
+      light.groundColor.setHex(0xc2863b);
+    }
+    if (light.isDirectionalLight) {
+      light.intensity *= light.castShadow ? 0.77 : 0.347;
+      if (light.castShadow) light.color.setHex(0xb1ccbf);
+    }
+  }
+  const precinct = new T.Group();
+  local.add(precinct);
+  const lit = drownedCourt(precinct, props);
   const air = marsh(local);
-  const lake = layout.lake ? district(local, layout.lake, layout.cells) : null;
+  weather(air.greenery);
+  const lake = layout.lake ? district(local, layout.lake, layout.cells, props) : null;
+  // Three.js evaluates every visible point light per fragment, including
+  // lamps across the lake. Budget by target, so orbiting never changes which
+  // fixtures illuminate the scene. The halos and flames keep running.
+  const lamps = [];
+  if (lake)
+    local.traverse((o) => {
+      if (o.isPointLight) lamps.push(o);
+    });
+  const pos = new T.Vector3();
+  let focus;
+  function lightDistrict(aim) {
+    if (!aim || !lamps.length) return;
+    focus = aim;
+    const candidates = [];
+    for (const lamp of lamps) {
+      lamp.visible = false;
+      let p = lamp.parent;
+      while (p !== local && p.visible) p = p.parent;
+      if (p !== local) continue;
+      const d = lamp.getWorldPosition(pos).distanceToSquared(aim);
+      candidates.push({ lamp, d });
+    }
+    candidates.sort((a, b) => a.d - b.d);
+    for (const { lamp } of candidates.slice(0, 10)) lamp.visible = true;
+  }
   let wide = !!lake,
     near = false;
   const key = scene.children.find((o) => o.isDirectionalLight && o.castShadow);
@@ -54,18 +97,19 @@ export async function downfallWorld(scene, layout, signal, invalidate) {
     air.panoramic.value = wide;
     laundry.visible = !wide;
     lake?.sync(wide, near, roofs.visible);
+    lightDistrict(focus);
   }
   refresh();
   return {
     get statics() {
-      return [structures, roofs, air.greenery, ...(wide ? lake.statics : [])];
+      return [structures, roofs, air.greenery, precinct, laundry, ...(wide ? lake.statics : [])];
     },
     placement(actors) {
       if (!lake) return;
       const tree = Array.from(actors.values()).find((a) => a.token.miniature === "barkless");
       lake.anchor(layout.cells[tree?.cell]);
     },
-    templates: [...Object.values(kit.pieces), doll.scene],
+    templates: [...Object.values(kit.pieces), doll.scene, props.scene],
     create: figurine(kit, doll.scene, unit),
     toggleRoofs() {
       roofs.visible = !roofs.visible;
@@ -76,17 +120,19 @@ export async function downfallWorld(scene, layout, signal, invalidate) {
       near = cottage;
       refresh();
     },
-    sync(view, level, camera) {
+    sync(view, level, camera, aim) {
+      lightDistrict(aim);
       const distance = camera.isOrthographicCamera ? 45 : 43.75;
       if (wide) {
-        scene.fog.near = camera.isOrthographicCamera ? 70 : 107;
-        scene.fog.far = camera.isOrthographicCamera ? 125 : 216;
+        scene.fog.near = camera.isOrthographicCamera ? 66 : 54;
+        scene.fog.far = camera.isOrthographicCamera ? 130 : 321;
         return;
       }
       scene.fog.near = distance + 8;
       scene.fog.far = distance + 24;
     },
     advance(t) {
+      lit(t);
       air.advance(t, roofs.visible);
       if (wide) lake?.advance(t);
     }

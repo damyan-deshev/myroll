@@ -72,6 +72,27 @@ function previewTokens({ grid, positions, cells, preview }) {
   });
 }
 
+// Bearing, pitch, optional frame half-height and local target.
+const lakeViews = {
+  route: [2.58, 0.33],
+  D1: [0.644, 0.781, 4.521, -8.25, 36, 0.667],
+  D2: [-0.38, 0.411, 7.991],
+  D3: [-0.218, 0.884, 4.49],
+  D7: [-0.39, 0.381, 4.05, 7, 13, 0.48],
+  D8: [-0.352, 0.899, 3.02],
+  D9: [0.273, 0.426, 3.033, 36, 2, 1.94],
+  D10: [0.413, 0.31, 2.02, 51, -2.62, 2.247],
+  D11: [1.153, 0.772, 6.022],
+  D12: [-0.542, 0.213, 10.261],
+  D13: [-1.11, 0.47, 5.86],
+  D14: [0.41, 0.481, 3.78],
+  D15: [-0.437, 0.831, 3.096],
+  D16: [0.393, 0.855, 3.111],
+  D17: [0.38, 0.911, 3.253],
+  D18: [0.147, 0.468, 3.482],
+  D19: [0.595, 0.49, 4.236]
+};
+
 export function createBoard(el, payload, events, layout) {
   const demo = events.demo && layout ? previewTokens(layout) : null;
   const navigation = createNavigation(layout);
@@ -171,29 +192,34 @@ export function createBoard(el, payload, events, layout) {
   // Floor, east, south, height above boards, vertical half-span, orbit, elevation.
   const rooms = house
     ? {
-        F1: [1, 0, 0, 0.4, 9.3],
-        F2: [2, 1, 0, 0.55, 10.4],
-        F3: [3, 0, 0, 0.55, 6.12],
-        B1: [1, 1, -1, 0.3, 7.44],
-        B2: [1, -6.47, -1, 0.68, 4.52, 1.34, 0.83],
-        B3: [1, 7.48, -4.52, 0.52, 2.52],
-        B4: [1, 7, -1, 0.69, 3.04, 1.1, 0.69],
-        B5: [1, 7.54, 2, 0.52, 2.46, -0.82, 0.79],
-        B6: [1, 1, 5.51, 0.3, 3.5],
-        B7: [2, -4.74, -3.3, 0.54, 4, 2.92, 0.76],
-        B8: [2, -7, -5, 0.55, 3.21, 0.68, 0.72],
-        B9: [2, -4.6, -4.57, 0.36, 3.07, 0, 1.27],
-        B10: [2, 0, -4, 0.56, 4.02, 0.16, 0.68],
-        B11: [2, 6, -4.5, 0.51, 3.42],
-        B12: [2, 4.55, -0.52, 0.5, 2.85],
-        B13: [2, 6, 4, 0.58, 4.12],
-        B14: [2, 10.35, 4.5, 0.4, 3.06, 1.87, 0.45],
-        B15: [2, -0.44, 2.5, 0.5, 3.86],
-        B16: [2, -5.75, 1, 0.65, 3.73],
-        B17: [2, -5.54, 5.5, 0.7, 3.56],
-        B18: [3, -1.15, -0.21, 0.51, 5.5],
-        B19: [3, 3, -0.48, 0.61, 4.3, 0.93, 0.95],
+        F1: [1, 0, 0.91, 0.4, 7.61],
+        F2: [2, 1, 0, 0.55, 8.587],
+        F3: [3, 0, 0, 0.55, 4.82],
+        B1: [1, 1, -1, 0.3, 5.38, 0.22, 0.728],
+        B2: [1, -6.47, -1, 0.68, 2.77, 1.34, 0.83],
+        B3: [1, 7.48, -4.52, 0.77, 1.43, -0.25, 0.7],
+        B4: [1, 7, -1, 0.69, 2.12, 1.1, 0.69],
+        B5: [1, 7.54, 2, 0.52, 1.444, -0.82, 0.79],
+        B6: [1, 1, 6.21, 0.3, 3.41],
+        B7: [2, -4.74, -3.3, 0.54, 3.31, 2.92, 0.76],
+        B8: [2, -7, -5.343, 0.64, 2.046, 0.68, 0.72],
+        B9: [2, -4.6, -4.57, 0.36, 2.18, 0, 1.27],
+        B10: [2, 0, -4, 0.66, 2.659, 0.16, 0.62],
+        B11: [2, 6, -4.5, 0.51, 2.85],
+        B12: [2, 4.55, -0.52, 0.5, 2.19],
+        B13: [2, 6, 4, 0.58, 3.41],
+        B14: [2, 10.35, 4.5, 0.4, 2.12, 1.682, 0.496],
+        B15: [2, -0.44, 2.5, 0.5, 2.81],
+        B16: [2, -5.75, 1, 0.65, 2.37],
+        B17: [2, -5.54, 5.5, 0.7, 2.357],
+        B18: [3, -1.36, 0, 0.51, 3.89],
+        B19: [3, 3, -0.48, 0.61, 3.03, 0.93, 0.95],
         eyes: [1, -8.04, -1.18, 1.12, 1.54, 1.08, 0.243],
+        specimens: [1, -7.12, -1.882, 0.706, 0.778, -0.365, 0.877, 2.186],
+        cistern: [1, 1, -1, 0.11, 2.18, 0.123, 0.48, 6.124],
+        tea: [2, 0, -4, 0.71, 1.091, -0.17, 0.322, 3.913],
+        hooks: [2, 6.049, 4.104, 0.982, 1.17, 2.972, 0.368, 3.53],
+        bed: [3, -2.631, 1.762, 0.851, 1.18, -0.657, 0.425, 3.023],
         ...gardenShots,
         mouths: [2, -4, -1.25, 1.14, 1.27, -0.23, 0.31],
         bronze: [3, 3.96, 2, 0.57, 1.14, -0.92, 0.76]
@@ -203,7 +229,7 @@ export function createBoard(el, payload, events, layout) {
     if (!rooms || !Object.hasOwn(rooms, key)) return;
     section = key;
     storey = rooms[key][0];
-    cineDistance = atGate() ? rooms[key][7] : roomDistance;
+    cineDistance = rooms[key][7] ?? roomDistance;
     world.focus(storey, atGate());
     el.dataset.section = key;
     el.dataset.floor = String(storey);
@@ -270,7 +296,15 @@ export function createBoard(el, payload, events, layout) {
     const a = theta + driftA,
       t = view === "plan" ? Math.PI / 2 - 0.000001 : Math.max(0.112, phi + driftH);
     el.dataset.bearing = String(((Math.round(T.MathUtils.radToDeg(a)) % 360) + 360) % 360);
-    renderer.toneMappingExposure = view === "cine" ? 0.807 : 0.968;
+    renderer.toneMappingExposure = lift
+      ? view === "cine"
+        ? atGate()
+          ? 0.807
+          : 1.011
+        : 1.196
+      : view === "cine"
+        ? 0.807
+        : 0.968;
     const aim = new T.Vector3(
       panX,
       layout
@@ -312,7 +346,7 @@ export function createBoard(el, payload, events, layout) {
           Math.atan(
             (section === "lake"
               ? Math.max(64 / camera.aspect, 49)
-              : atGate()
+              : house && rooms[section][7]
                 ? rooms[section][4] * Math.max(1, 1.56 / camera.aspect)
                 : lift
                   ? Math.max(19.2 / camera.aspect, 7.65)
@@ -345,7 +379,7 @@ export function createBoard(el, payload, events, layout) {
     camera.lookAt(aim);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    world.sync(view, -1, camera);
+    world.sync(view, -1, camera, aim);
     dirty = true;
   }
   function home() {
@@ -399,11 +433,12 @@ export function createBoard(el, payload, events, layout) {
         : mode === "plan"
           ? Math.max((25.4 * factor) / aspect, 20) / 2
           : Math.max((30.8 * factor) / aspect, 19) / 2;
-    zoom = atGate()
-      ? mode === "cine"
+    zoom =
+      mode === "cine" && rooms[key][7]
         ? 1
-        : available / Math.max(2.74, 6.7 / aspect)
-      : T.MathUtils.clamp(available / (half * Math.max(1, 1.36 / aspect)), 0.38, maxZoom);
+        : atGate()
+          ? available / Math.max(2.74, 6.7 / aspect)
+          : T.MathUtils.clamp(available / (half * Math.max(1, 1.36 / aspect)), 0.38, maxZoom);
     events.framing?.(view, false);
     frame();
   }
@@ -430,13 +465,14 @@ export function createBoard(el, payload, events, layout) {
       if (!["D4", "D5", "D6"].includes(action)) {
         const route = action === "route";
         const [x, z, height, span] = route ? [3, 10, 5.2, 11.6] : lake.sites[Number(action.slice(1)) - 1];
-        panX = x;
-        panY = z - 0.5;
-        panHeight = height - focusHeight;
-        theta = route ? 2.58 : action === "D12" ? -2.47 : action === "D13" ? -1.11 : 0.147;
-        phi = route ? 0.33 : action === "D12" ? 0.37 : ["D2", "D10", "D13"].includes(action) ? 0.47 : 0.79;
+        const [yaw, pitch, half = span, X = x, Z = z, H = height] = lakeViews[action] ?? [0.147, 0.79];
+        panX = X;
+        panY = Z - 0.5;
+        panHeight = H - focusHeight;
+        theta = yaw;
+        phi = pitch;
         zoom = T.MathUtils.clamp(
-          Math.max(19.2 / film.aspect, 7.65) / Math.max(span, (span * 1.35) / film.aspect),
+          Math.max(19.2 / film.aspect, 7.65) / Math.max(half, (half * 1.35) / film.aspect),
           0.38,
           4.6
         );
@@ -452,12 +488,12 @@ export function createBoard(el, payload, events, layout) {
       const direction = action === "D4" ? -1 : action === "D6" ? 1 : 0;
       panX = 10 * direction;
       panY = -direction - 0.5;
-      theta = direction ? 0.09 * direction : 0.196;
-      phi = direction ? 0.87 : 0.5;
+      theta = direction === 1 ? -0.325 : direction ? -0.18 : 0.008;
+      phi = direction === 1 ? 0.641 : direction ? 0.78 : 0.496;
       zoom = Math.min(
         4.5,
         Math.max(19.2 / film.aspect, 7.65) /
-          (direction ? Math.max(6.6 / film.aspect, 5.85) : Math.max(5.67 / film.aspect, 2.58))
+          (direction ? Math.max(7.21 / film.aspect, 5.29) : Math.max(5.67 / film.aspect, 2.24))
       );
       frame();
       return;
