@@ -12,5 +12,5 @@ ATLAS_OUT="$(mktemp -d "$PWD/artifacts/atlas-XXXXXXXX")"
   node scripts/render-atlas.mjs "$@"
 )
 # Stage outside Vite's public directory so hot reload cannot interrupt a render.
-cp "$ATLAS_OUT"/rise-*-v1.jpg frontend/public/terrain/atlas-v1/
+cp "$ATLAS_OUT"/*-v1.jpg frontend/public/terrain/atlas-v1/
 python -m scripts.index_maps

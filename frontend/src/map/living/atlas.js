@@ -2,6 +2,8 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { miniatures } from "./scenery.js";
 import { lightsAndAir, paintedGround, palette } from "./atlasLight.js";
+import { loadRapids } from "./whitewater.js";
+import { countryside } from "./relief.js";
 import { summit } from "./summit.js";
 import { landmarks } from "./atlasSites.js";
 
@@ -482,10 +484,11 @@ function trimWork({ layout, scene, p, R, glow, part }, lamps) {
 
 export async function atlasWorld(scene, payload, layout, clock, signal, invalidate) {
   const loader = new T.TextureLoader();
-  const [art, bump, kit] = await Promise.all([
+  const [art, bump, kit, water] = await Promise.all([
     loader.loadAsync(payload.asset_url),
     loader.loadAsync("/terrain/obsidian-v1/rock_boulder_cracked_bump.jpg"),
-    miniatures(signal, invalidate, undefined, 1 / layout.grid.pxPerCell)
+    miniatures(signal, invalidate, undefined, 1 / layout.grid.pxPerCell),
+    layout.landscape === "cliff" ? loadRapids(layout, signal) : undefined
   ]);
   art.colorSpace = T.SRGBColorSpace;
   art.anisotropy = 8;
@@ -495,11 +498,11 @@ export async function atlasWorld(scene, payload, layout, clock, signal, invalida
   const feet = [];
   const { glow, advance } = lightsAndAir(scene, layout, R);
   const { part, finish } = masonry(scene, R, bump);
-  const tools = { layout, p: palette(layout.style), scene, R, glow, part, feet };
+  const tools = { layout, water, p: palette(layout.style), scene, R, glow, part, feet };
   const beforeDecoration = scene.children.length;
   const updateSummit = summit(tools);
   const updateSites = landmarks(tools);
-  const updateTrim = bridges(tools);
+  const updateTrim = layout.relief ? countryside(tools, bump, clock) : bridges(tools);
   const ornaments = scene.children.slice(beforeDecoration).filter((part) => part.isMesh || part.isGroup);
   const architecture = finish();
   const ground = paintedGround(scene, art, clock, layout, feet);
@@ -512,7 +515,7 @@ export async function atlasWorld(scene, payload, layout, clock, signal, invalida
       advance(time);
       updateSummit?.(time);
       updateSites(time);
-      updateTrim(time);
+      updateTrim?.(time);
     }
   };
 }

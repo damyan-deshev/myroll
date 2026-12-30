@@ -11,7 +11,15 @@ const expansion = JSON.parse(
 const collection = JSON.parse(
   await readFile(new URL("../../bundled/terrain/atlas-v1/collection.json", import.meta.url))
 );
-const plans = process.argv.includes("--new") ? collection : { ...original, ...expansion, ...collection };
+const relief = JSON.parse(
+  await readFile(new URL("../../bundled/terrain/atlas-v1/relief.json", import.meta.url))
+);
+const mode = process.argv.includes("--relief");
+const plans = mode
+  ? relief
+  : process.argv.includes("--new")
+    ? collection
+    : { ...original, ...expansion, ...collection };
 const output = process.env.ATLAS_OUT ?? "../artifacts/atlas";
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
@@ -48,10 +56,11 @@ try {
     }
     return urls;
   });
-  const filter = process.argv.slice(2).filter((arg) => arg !== "--new");
-  for (const id of Object.keys(plans)) {
-    if (filter.length && !filter.some((name) => id === "rise-" + name + "-v1")) continue;
-    if (!sources[id]) throw Error("No registered artwork for " + id);
+  const filter = process.argv.slice(2).filter((arg) => arg !== "--new" && arg !== "--relief");
+  for (const base of Object.keys(plans)) {
+    const id = mode ? base.replace(/^rise-/, "relief-") : base;
+    if (filter.length && !filter.some((name) => base === "rise-" + name + "-v1")) continue;
+    if (!sources[base]) throw Error("No registered artwork for " + id);
     await page.evaluate(
       async ({ id, url }) => {
         window.atlasBoard?.dispose();
@@ -79,7 +88,7 @@ try {
         });
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       },
-      { id, url: sources[id] }
+      { id, url: sources[base] }
     );
     if (errors.length) throw Error(id + " " + errors.join("\n"));
     await page.screenshot({ path: join(output, id + ".jpg"), quality: width > 900 ? 93 : 84 });

@@ -18,12 +18,15 @@ from backend.app.map_embeddings import DIM, MODEL, Encoder, digest_file, model_i
 from backend.app.settings import project_root
 
 THEMES = json.loads((terrain.ROOT / "atlas-v1" / "themes.json").read_text())
+LANDSCAPES = json.loads((terrain.ROOT / "atlas-v1" / "landscapes.json").read_text())
 IMAGES = project_root() / "frontend" / "public" / "terrain"
 
 # Soft matches for physical details that can be lost when a query also describes mood.
 # Category keys and English art titles are supplied by the production pack.
 FEATURES = {
     "вода": "pool pools water canal canals river riverbanks flooded waterfall stream swamp marsh bog shore beach ford",
+    "водопад": "waterfall waterfalls cascade rapids",
+    "релеф": "relief",
     "река": "river riverbanks stream waterfall ford",
     "мост": "bridge bridges boardwalk causeway walkway",
     "гора": "forest woodland trees grove",
@@ -105,6 +108,13 @@ def describe(title: str, category: str, label: str, tags: tuple[str, ...], kind:
         if plan.get("crawl"):
             details.append("Изследване на подземие · dungeon crawl")
         preview = IMAGES / "atlas-v1" / (kind + ".jpg")
+        if kind in terrain.RELIEF_PLANS:
+            landscape = terrain.RELIEF_PLANS[kind]["landscape"]
+            group_name, outdoor = LANDSCAPES[landscape]
+            details.extend(["Релеф · relief", group_name, outdoor])
+            preferred = IMAGES / "atlas-v1" / (terrain.RELIEF_IDS[kind] + ".jpg")
+            if preferred.is_file():
+                preview = preferred
     elif kind == terrain.COURT:
         name, about = "Обсидиановият двор", "Двор, мост и галерия над лавата"
         details.append(name + ". " + about + ".")

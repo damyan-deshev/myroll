@@ -5,6 +5,7 @@ declare module "virtual:myroll-atlas" {
       title: string;
       about: string;
       levels: number;
+      landscape?: "forest" | "glade" | "garden" | "cliff" | "beach";
       boss?: boolean;
       crawl?: boolean;
       isNew: boolean;

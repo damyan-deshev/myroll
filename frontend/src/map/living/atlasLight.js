@@ -161,7 +161,16 @@ export function paintedGround(scene, texture, clock, layout, feet) {
       float t=atlasTime;
       float s=sin(p.x*1.3+p.y*.8+t*.59)+.72*sin(p.y*2.83-p.x*.9-t*.46);
       float u=sin(p.y*7.7+p.x*2.1+s*2.+t*1.42)+sin(p.x*9.1-p.y*1.3-s*.9-t*1.91);
-      float ripple=pow(.5+.25*u,5.);
+      ${
+        layout.relief
+          ? `
+      float current = p.y*7.7-t*1.57+1.8*s+.93*sin(p.x*3.71+p.y*1.6+t*.67);
+      u=sin(current+p.x*1.64)+sin(current*1.89+p.x*5.2-t*.65+1.1*cos(s*3.+p.x*.78));
+      float broken=sin(p.x*5.45+p.y*9.1+s-t*1.7)+sin(p.x*3.87-p.y*14.1+u*1.23+t*3.1);
+      float ripple=pow(.5+.25*u,5.)*(.38+.28*sin(p.x*1.91+s+p.y*3.4+t*.58))+.53*pow(.5+.25*broken,7.);`
+          : "float ripple=pow(.5+.25*u,5.);"
+      }
+
       float wet=smoothstep(.03,.24,${style === "sewer" ? "art.g-art.r*1.4" : "min(art.g,art.b)-art.r*1.12"});
       vec3 water=texture2D(map,vMapUv+.0023*vec2(u,s)).rgb;
       diffuseColor.rgb=mix(art,mix(art,water,.81)+vec3(.1,.27,.25)*ripple,wet);
@@ -204,6 +213,14 @@ export function lightsAndAir(scene, layout, R) {
   fills[0].intensity = dark ? 1.05 : 1.23;
   fills[1].color.set(hot ? 0xff5424 : dark ? 0x906ed8 : 0xffb259);
   fills[1].intensity = hot ? 3.6 : 1.51;
+  if (layout.relief && !dark) {
+    key.position.set(-11, 14, 9);
+    key.color.set(0xffeed4);
+    key.intensity = 3.35;
+    hemisphere.color.set(0xc3e6ff);
+    hemisphere.groundColor.set(0x9ba885);
+    hemisphere.intensity = 1.36;
+  }
   const texture = glowTex(),
     sources = [],
     lamps = [];
@@ -228,7 +245,7 @@ export function lightsAndAir(scene, layout, R) {
     }
     sources.push({ halo, lamp, r, f: 2 + R() * 3, a: 100 * R() });
   }
-  const n = rain ? 1120 : space ? 980 : 480;
+  const n = layout.relief ? 82 : rain ? 1120 : space ? 980 : 480;
   const verts = new Float32Array(n * 3),
     color = new Float32Array(n * 3);
   const attr = new T.BufferAttribute(verts, 3).setUsage(T.DynamicDrawUsage);

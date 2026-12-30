@@ -2,8 +2,8 @@
 
 Open **Игра → Карта** at [the GM table](http://127.0.0.1:5173/gm/map). The [player display](http://127.0.0.1:5173/player) has an independent camera.
 
-1. Choose **Добави карта** or **Смени карта**. Under **Атлас на картите**, browse [224 two-level maps](http://127.0.0.1:5173/gm/map?levels=2), [260 three-level maps](http://127.0.0.1:5173/gm/map?levels=3) and [124 taller encounters](http://127.0.0.1:5173/gm/map?levels=tall). Each count includes the ground floor. Click a thumbnail to open an interactive preview with four sample figures. Compare **2D оригинал**, rotate the camera and use the arrow keys to browse. **Използвай картата** opens the current preview mode (2D or 3D) in the scene. The three-level group includes **Обсидиановият двор**.
-2. On an empty multi-level map, **Добави 4 видими фигури** creates four player-visible campaign tokens. For individual pieces, use **Жетони → Фигура в 3D** and save the token. A portrait or colored pawn works too. On maps without a layout choose **3D маса** to use the original art as a playing surface with the same miniatures.
+1. Choose **Добави карта** or **Смени карта**. Under **Атлас на картите**, browse [224 two-level maps](http://127.0.0.1:5173/gm/map?levels=2), [260 three-level maps](http://127.0.0.1:5173/gm/map?levels=3) and [124 taller encounters](http://127.0.0.1:5173/gm/map?levels=tall). Each count includes the ground floor. Click a thumbnail to open an interactive preview with four sample figures. Compare **2D оригинал**, rotate the camera and use the arrow keys to browse. **Използвай картата** opens the current preview mode (2D, Релеф or 3D) in the scene. The three-level group includes **Обсидиановият двор**.
+2. On an empty Релеф or multi-level map, **Добави 4 видими фигури** creates four player-visible campaign tokens. For individual pieces, use **Жетони → Фигура в 3D** and save the token. A portrait or colored pawn works too. On maps without a layout choose **3D маса** to use the original art as a playing surface with the same miniatures.
 3. Choose **Покажи на играчите** when the scene is ready. The 2D and 3D view buttons change the GM's saved choice. Publish again to change the audience's view. Once a map is live, edits to visible tokens appear on the player display.
 4. Drag a figure by its model or from the strip along the bottom. Dots show reachable cells on each level. At an overlap, use Tab, Shift+Tab, the wheel or a sustained touch to cycle between possible destinations. Escape cancels. Undo submits the previous landing for validation against the current board.
 
@@ -20,6 +20,14 @@ In the Obsidian Court the guard and mage start at M9 on different levels. Try dr
 | Expand icon | Enter or leave fullscreen |
 
 Solid geometry occludes the pieces. Changing the camera never moves a piece. The environment keeps moving during a drag and while a piece follows its route. Reduced motion starts the atmosphere paused.
+
+## Playing outdoors
+
+Open [Релеф](http://127.0.0.1:5173/gm/map?levels=relief) and choose **Атмосфера** to browse 33 woodland paths, 13 glades, 17 gardens, 17 beaches and [19 waterfalls](http://127.0.0.1:5173/gm/map?levels=falls). The same artwork is available under **2D оригинал**, **Релеф** and the numbered **3D** view. **Всички** and **Нови** start on the outdoor version where available. A floor filter opens the multi-level version.
+
+Try [Пътят на козирозите](http://127.0.0.1:5173/gm/map?levels=falls&asset=myroll.battle_map.fantasy.diverse.wilderness.waterfall_cliff_crossing.004). Select **Използвай картата · Релеф**, then **Добави 4 видими фигури**. Drag the mage to a lit point on the ledge near the waterfall. The hint shows the landing surface and height. The route favours level ground and takes intermediate steps to reach the top. Each playable square has a single surface. The falling water, plunge pool and high cliffs are scenery. Switch to **Отгоре** or rotate **180°** to see behind a rock.
+
+The view choice belongs to the scene. The original pixel coordinates stay fixed as you change views. A piece without a support in the new view stays available in the GM strip under **За поставяне**. Drag it to a free square to place it. **Покажи на играчите** publishes the chosen view. Active fog uses the revealed 2D map. A stale tab asks you to reload positions if the scene changed during a move.
 
 ## Finding an encounter
 
@@ -97,6 +105,31 @@ cp ../artifacts/atlas/rise-*-v1.jpg public/terrain/atlas-v1/
 For a single render, publish and index step, run `scripts/prepare_atlas.sh --new` from the project root with the optional search dependencies installed. The renderer looks up each terrain in the registered packs. It copies only completed previews into the public directory before refreshing the indexes.
 
 Use `--new` to render the expansion. Pass short names such as `nebula coliseum` to re-render individual entries. Use `PLAYWRIGHT_BASE_URL` to select another Vite port and `CHROMIUM_PATH` for a local Chromium executable.
+
+## Preparing outdoor layouts
+
+Run `python -m scripts.atlas.relief` after generating the main atlas. The planner uses the original artwork, category and grid to select ground, cluster climbable terrain and reserve scenery. Adjust the placement rules when adding an art family. The waterfall family currently has a river along the left edge. Keep its rendering and excluded cells aligned when moving the river. Use `--check` to verify the checked-in plans. The server compiles these plans separately from the multi-level boards. Restart the backend after a change, then run `scripts/prepare_atlas.sh --relief` to render and index their previews. Run `python -m pytest -q backend/tests/test_relief.py` to check routes, variant switches, publication, fog and the water data.
+
+### Baking the waterfalls
+
+The browser loads one compressed 48 × 48 × 48 liquid volume sequence on demand. Marching cubes reconstructs a moving surface between the 96 frames. The first 16 frames blend across the seam. The renderer varies the initial phase and rate for each map and animates the pool, spray, light and mist independently.
+
+For a new bake, use Blender 5.3, the atlas Python environment and the [original waterfall project](https://github.com/sid-bhargav/Whitewater-Fluid-Simulation/blob/d08ed8c9646824f45f09d9ce4827b9f05cf6be05/waterfall.blend). See [credits](../frontend/public/terrain/water/CREDITS.md). Run from the repository root with a local copy of `waterfall.blend`. The uncompressed working cache for the three simulations occupies 5.7 GB.
+
+```sh
+source .venv/bin/activate
+mkdir -p artifacts
+work=$(mktemp -d "$PWD/artifacts/rapids-XXXXXXXX")
+source_file=/path/to/waterfall.blend
+for profile in rapid fork shelf
+do
+  blender -b --factory-startup --disable-autoexec -t 10 "$source_file" \
+    --python-exit-code 1 -P scripts/atlas/bake_waterfall.py -- "$work/$profile" 176 112 "$profile" || exit 1
+  python -m scripts.atlas.pack_waterfall "$work/$profile" "frontend/public/terrain/water/$profile.bin" || exit 1
+done
+```
+
+Open [the falls](http://127.0.0.1:5173/gm/map?levels=falls) to check the lip and contact with the river from both sides. Refresh previews and the index after a visual change. The original project SHA-256 is `c7d6af6f6ffb97c83ebf90ed5c68537c7ed2cb9fc54e62d45cbccaba15b26fda`.
 
 ## Preparing the Obsidian Court
 

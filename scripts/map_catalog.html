@@ -36,7 +36,7 @@
   <input type="search" id="query" placeholder="Име или ключови думи" aria-label="Търсене">
   <select id="theme" aria-label="Тема"><option value="">Всички теми</option></select>
   <select id="level" aria-label="Нива"><option value="">Всички нива</option></select>
-  <select id="encounter" aria-label="Сценарии"><option value="">Всички срещи</option><option value="boss">Босове</option><option value="crawl">Подземия</option></select>
+  <select id="encounter" aria-label="Сценарии"><option value="">Всички срещи</option><option value="relief">Релеф</option><option value="falls">Водопади</option><option value="boss">Босове</option><option value="crawl">Подземия</option></select>
   <button id="recent" aria-pressed="false">Само новите</button>
 </nav>
 <div class="row"><span id="count" role="status"></span><button hidden id="clear">Изчисти</button></div>
@@ -79,7 +79,7 @@ function draw(){
     const m=data[i],el=$("#card").content.firstElementChild.cloneNode(true);
     const field=s=>el.querySelector(s);
     field("img").src="data:image/jpeg;base64,"+m.thumb;
-    field("small").textContent=(m.boss?"Бос · ":m.crawl?"Подземие · ":"")+(m.levels===1?"2D":m.levels+" нива");
+    field("small").textContent=(m.relief?"Релеф · ":"")+(m.boss?"Бос · ":m.crawl?"Подземие · ":"")+(m.levels===1?"2D":m.levels+" нива");
     field("aside").textContent=m.group+" · "+m.grid;
     field("h2").textContent=m.title;
     field("p").textContent=m.about;

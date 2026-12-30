@@ -262,6 +262,7 @@ class SceneMap(Base):
     player_fit_mode: Mapped[str] = mapped_column(default="fit", nullable=False)
     player_grid_visible: Mapped[bool] = mapped_column(default=True, nullable=False)
     view_3d: Mapped[bool] = mapped_column(default=False, nullable=False, server_default=text("0"))
+    view_relief: Mapped[bool] = mapped_column(default=False, nullable=False, server_default=text("0"))
     created_at: Mapped[str] = mapped_column(nullable=False)
     updated_at: Mapped[str] = mapped_column(nullable=False)
 

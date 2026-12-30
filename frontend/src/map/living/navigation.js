@@ -13,7 +13,8 @@ export function createNavigation(board = original) {
   function cellOf(token) {
     const x = Math.floor(token.x / grid.pxPerCell) + 0.5 - grid.cols / 2;
     const y = grid.rows / 2 - Math.floor(token.y / grid.pxPerCell) - 0.5;
-    return cells.findIndex((c) => c.on === (token.surface ?? "court") && c.x === x && c.y === y);
+    const support = token.surface?.startsWith("relief-") ? "court" : (token.surface ?? "court");
+    return cells.findIndex((c) => (board.relief || c.on === support) && c.x === x && c.y === y);
   }
   function ground(i) {
     const c = cells[i],
@@ -68,7 +69,8 @@ export function createNavigation(board = original) {
         neigh = neigh.concat([rope[1 - rope.indexOf(i)]]);
       for (const j of neigh) {
         if (taken.has(j)) continue;
-        const d = dist.get(i) + (isRope(i, j) ? 6 : 1);
+        const ascent = board.relief ? 4 * Math.abs(cells[i].z - cells[j].z) : 0;
+        const d = dist.get(i) + (isRope(i, j) ? 6 : 1 + ascent);
         if (d < (dist.get(j) ?? Infinity)) {
           dist.set(j, d);
           via.set(j, [...via.get(i), j]);

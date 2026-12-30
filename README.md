@@ -52,6 +52,8 @@ That separation is the product. The UI is allowed to be practical. The boundary 
 
 Every map can be played as a 3D tabletop with draggable miniatures. Open **Игра → Карта → Добави карта → Обсидиановият двор · 3D** for a multilevel encounter with a bridge, stairs, a climbable rope and a gallery. The GM and players can orbit independently or turn 180°. The scene runs locally in the browser.
 
+[Релеф](http://127.0.0.1:5173/gm/map?levels=relief) keeps the board open on 99 outdoor maps. Drag a miniature onto a boulder, a stump or a log. The [19 waterfalls](http://127.0.0.1:5173/gm/map?levels=falls) use three precomputed Blender simulations. [Waterfall credits](frontend/public/terrain/water/CREDITS.md).
+
 [Controls, publishing and preparing terrain in Blender](docs/living-maps.md) · [Terrain resource credits](frontend/public/terrain/obsidian-v1/CREDITS.md)
 
 ## Bundled Content Is A First-Class Feature

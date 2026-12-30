@@ -602,6 +602,7 @@ class MapGridPatch(BaseModel):
 
 class SceneMapOut(BaseModel):
     view_3d: bool
+    view_relief: bool
     id: str
     campaign_id: str
     scene_id: str
@@ -628,6 +629,7 @@ class SceneMapCreate(BaseModel):
 
 class SceneMapPatch(BaseModel):
     view_3d: bool | None = None
+    view_relief: bool | None = None
     player_fit_mode: str | None = None
     player_grid_visible: bool | None = None
 
@@ -5773,6 +5775,7 @@ def _scene_map_out(db: Session, scene_map: SceneMap) -> SceneMapOut:
     campaign_map = _require_map(db, scene_map.map_id)
     return SceneMapOut(
         view_3d=scene_map.view_3d,
+        view_relief=scene_map.view_relief,
         id=scene_map.id,
         campaign_id=scene_map.campaign_id,
         scene_id=scene_map.scene_id,
@@ -6028,9 +6031,11 @@ def _create_public_map_payload(
     else:
         # Keep a live projection on the variant the GM explicitly published.
         kind = terrain.terrain_id(asset.checksum, campaign_map.width, campaign_map.height)
-        use_terrain = scene_map.view_3d if published is None else published.get("terrain") == kind
-        if use_terrain:
-            public_payload["terrain"] = kind
+        relief = terrain.RELIEF_IDS.get(kind)
+        if published is None and scene_map.view_3d:
+            public_payload["terrain"] = relief if relief and scene_map.view_relief else kind
+        elif published and published.get("terrain") in (kind, relief) and published.get("terrain"):
+            public_payload["terrain"] = published["terrain"]
     public_payload["tokens"] = _public_tokens_payload(
         db, settings, scene_map, campaign_map, include_terrain="terrain" in public_payload
     )
@@ -6407,7 +6412,9 @@ def _republish_scene_map_if_public_payload_changed(
     next_payload = _create_public_map_payload(db, settings, scene_map, published=payload)
     if before_payload is not None and _canonical_json(before_payload) == _canonical_json(next_payload):
         return None
-    if motion and next_payload.get("terrain") in terrain.BOARDS:
+    # Cell indices belong to one layout. Never replay a walk on a different board.
+    audience_kind = next_payload.get("terrain")
+    if motion and audience_kind in terrain.LAYOUTS and (audience_kind in terrain.RELIEFS) == scene_map.view_relief:
         token_id, path = motion
         # Only an already visible piece can animate. A late viewer starts at the end.
         old_ids = {t["id"] for t in payload.get("tokens", [])}
@@ -6715,9 +6722,9 @@ def upload_asset_batch(
 @router.get("/api/terrain/{kind}")
 def terrain_layout(kind: str) -> dict:
     # Only public, immutable bundled layouts. No campaign or token data.
-    if kind not in terrain.BOARDS:
+    if kind not in terrain.LAYOUTS:
         raise api_error(404, "terrain_not_found", "Непозната карта.")
-    return terrain.BOARDS[kind]
+    return terrain.LAYOUTS[kind]
 
 
 @router.get("/api/bundled-asset-packs", response_model=list[BundledPackOut])
@@ -8352,6 +8359,10 @@ def patch_scene_map(scene_map_id: UUID, payload: SceneMapPatch, db: DbSession) -
     with db.begin():
         scene_map = _require_scene_map(db, scene_map_id)
         data = payload.model_dump(exclude_unset=True)
+        if data.get("view_relief"):
+            kind = _map_out(db, _require_map(db, scene_map.map_id)).terrain
+            if kind not in terrain.RELIEF_IDS:
+                raise api_error(422, "missing_relief", "Тази карта няма подготвен релеф.")
         if "player_fit_mode" in data and data["player_fit_mode"] is not None:
             data["player_fit_mode"] = _require_fit_mode(str(data["player_fit_mode"]))
         for key, value in data.items():
@@ -8491,23 +8502,24 @@ def create_scene_map_token(
     return TokenMutationOut(token=_token_out(db, token), player_display=player_display)
 
 
-def _terrain_turn(db: Session, scene_map_id: UUID, version: str) -> tuple[SceneMap, CampaignMap, str, list[SceneMapToken]]:
+def _terrain_turn(db: Session, scene_map_id: UUID, turn: terrain.BoardRequest) -> tuple[SceneMap, CampaignMap, str, list[SceneMapToken]]:
     # Serialize readers intending to move on the same SQLite board before checking occupancy.
     db.execute(text("BEGIN IMMEDIATE"))
     scene_map = _require_scene_map(db, scene_map_id)
     board = _require_map(db, scene_map.map_id)
     asset = _require_asset(db, board.asset_id)
     tokens = _tokens_for_scene_map(db, scene_map.id)
-    if not scene_map.view_3d or terrain.version(tokens) != version:
+    if not scene_map.view_3d or turn.relief != scene_map.view_relief or terrain.version(tokens) != turn.version:
         raise api_error(409, "board_changed", "Картата е променена. Зареди отново позициите.")
-    return scene_map, board, terrain.terrain_id(asset.checksum, board.width, board.height), tokens
+    kind = terrain.terrain_id(asset.checksum, board.width, board.height)
+    return scene_map, board, terrain.RELIEF_IDS[kind] if turn.relief else kind, tokens
 
 
 @router.post("/api/scene-maps/{scene_map_id}/terrain/move", response_model=TerrainResult)
 def move_miniature(scene_map_id: UUID, payload: terrain.Move, request: Request, db: DbSession) -> TerrainResult:
     settings = request.app.state.settings
     with db.begin():
-        scene_map, board, kind, tokens = _terrain_turn(db, scene_map_id, payload.version)
+        scene_map, board, kind, tokens = _terrain_turn(db, scene_map_id, payload)
         token = next((t for t in tokens if t.id == str(payload.token_id)), None)
         if token is None:
             raise api_error(404, "token_not_found", "Фигурата липсва от картата.")
@@ -8523,12 +8535,12 @@ def move_miniature(scene_map_id: UUID, payload: terrain.Move, request: Request, 
 def add_miniatures(scene_map_id: UUID, payload: terrain.BoardRequest, request: Request, db: DbSession) -> TerrainResult:
     settings = request.app.state.settings
     with db.begin():
-        scene_map, _, kind, tokens = _terrain_turn(db, scene_map_id, payload.version)
-        if kind not in terrain.BOARDS or tokens:
+        scene_map, _, kind, tokens = _terrain_turn(db, scene_map_id, payload)
+        if kind not in terrain.LAYOUTS or tokens:
             raise api_error(409, "empty_court_required", "За комплекта е нужна празна карта с нива.")
         before = _public_payload_before_token_mutation(db, settings, scene_map)
         now = utc_now_z()
-        layout = terrain.BOARDS[kind]
+        layout = terrain.LAYOUTS[kind]
         size = round(layout["grid"]["pxPerCell"] * .78)
         for model, (name, color) in terrain.STARTERS.items():
             index = layout["positions"][model]

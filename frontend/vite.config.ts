@@ -17,6 +17,9 @@ export default defineConfig({
       load(id) {
         if (id !== "\0virtual:myroll-atlas") return;
         const plans: Record<string, unknown> = {};
+        const pathToRelief = fileURLToPath(new URL("../bundled/terrain/atlas-v1/relief.json", import.meta.url));
+        this.addWatchFile(pathToRelief);
+        const relief = JSON.parse(readFileSync(pathToRelief, "utf8"));
         for (const file of ["collection", "expansion", "plans"]) {
           const path = fileURLToPath(new URL(`../bundled/terrain/atlas-v1/${file}.json`, import.meta.url));
           this.addWatchFile(path);
@@ -27,6 +30,7 @@ export default defineConfig({
               title,
               about,
               levels: decks.length + 1,
+              landscape: relief[key]?.landscape,
               boss,
               crawl,
               isNew: file === "collection"

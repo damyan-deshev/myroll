@@ -6820,6 +6820,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
     [activeSceneMap, sceneMapsQuery.data, selectedSceneMapId]
   );
   const selectedAtlas = atlasEntry(selectedSceneMap?.map.terrain);
+  const relief = !!selectedSceneMap?.view_relief && !!selectedAtlas?.reliefId;
+  const atlasLevels = selectedAtlas ? `${selectedAtlas.levels} нива` : "";
   const fogQuery = useQuery({
     queryKey: ["scene-map-fog", selectedSceneMap?.id],
     queryFn: () => api.sceneMapFog(selectedSceneMap!.id),
@@ -7120,7 +7122,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
     }
   });
   const toggleTerrain = useMutation({
-    mutationFn: (map: SceneMap) => api.patchSceneMap(map.id, { view_3d: !map.view_3d }),
+    mutationFn: ({ map, natural }: { map: SceneMap; natural?: boolean }) =>
+      api.patchSceneMap(map.id, natural === undefined ? { view_3d: !map.view_3d } : { view_3d: true, view_relief: natural }),
     onSuccess: cacheSceneMap
   });
   const sendMap = useMutation({
@@ -7234,7 +7237,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   }, [fogQuery.data, gridColor, gridEnabled, gridOffsetX, gridOffsetY, gridOpacity, gridSize, localTokens, playerFitMode, selectedSceneMap]);
 
   const chooseMap = useMutation({
-    mutationFn: async (choice: { kind: "campaign"; map: MapRecord } | { kind: "bundled"; packId: string; assetId: string; living?: boolean } | { kind: "upload"; file: File } | { kind: "asset"; asset: Asset }) => {
+    mutationFn: async (choice: { kind: "campaign"; map: MapRecord } | { kind: "bundled"; packId: string; assetId: string; living?: boolean; relief?: boolean } | { kind: "upload"; file: File } | { kind: "asset"; asset: Asset }) => {
       const campaignId = props.selectedCampaignId!;
       const editor = latestDraftRef.current;
       let map: MapRecord;
@@ -7272,8 +7275,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
         : await api.assignSceneMap(campaignId, scene.id, {
           map_id: map.id, is_active: true, player_fit_mode: "fit", player_grid_visible: true
         });
-      if (choice.kind === "bundled" && choice.living !== undefined && choice.living !== sceneMap.view_3d) {
-        sceneMap = await api.patchSceneMap(sceneMap.id, { view_3d: choice.living });
+      if (choice.kind === "bundled" && choice.living !== undefined && (choice.living !== sceneMap.view_3d || !!choice.relief !== !!sceneMap.view_relief)) {
+        sceneMap = await api.patchSceneMap(sceneMap.id, { view_3d: choice.living, view_relief: !!choice.relief });
       }
       return { scene, sceneMap, map, editor, createdScene };
     },
@@ -7626,14 +7629,19 @@ function MapScopeWidget(props: SharedWidgetProps) {
   return (
     <div className="map-widget">
       <div className="map-primary-actions">
-        <div><strong>{selectedSceneMap?.view_3d && selectedAtlas ? `${selectedAtlas.title} · ${selectedAtlas.levels} нива` : selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : selectedSceneMap?.map.name ?? "Карта за играта"}</strong><p className="muted">Личният избор не променя екрана на играчите.</p></div>
+        <div><strong>{selectedSceneMap?.view_3d && selectedAtlas ? `${selectedAtlas.title} · ${relief ? "Релеф" : atlasLevels}` : selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : selectedSceneMap?.map.name ?? "Карта за играта"}</strong><p className="muted">Личният избор не променя екрана на играчите.</p></div>
         <button onClick={() => setMapPickerOpen((value) => !value)} aria-expanded={mapPickerOpen} disabled={chooseMap.isPending}>
           <Plus size={14} /> {selectedSceneMap ? "Смени карта" : "Добави карта"}
         </button>
         {selectedSceneMap && <button
           disabled={toggleTerrain.isPending || sendMap.isPending}
-          onClick={() => toggleTerrain.mutate(selectedSceneMap)}>
-          {selectedSceneMap.view_3d ? "2D карта" : selectedAtlas ? `3D · ${selectedAtlas.levels} нива` : selectedSceneMap.map.terrain === "obsidian-v1" ? "3D двор" : "3D маса"}
+          onClick={() => toggleTerrain.mutate({ map: selectedSceneMap })}>
+          {selectedSceneMap.view_3d ? "2D карта" : relief ? "Релеф" : selectedAtlas ? `3D · ${atlasLevels}` : selectedSceneMap.map.terrain === "obsidian-v1" ? "3D двор" : "3D маса"}
+        </button>}
+        {selectedSceneMap && selectedAtlas?.reliefId && <button
+          disabled={toggleTerrain.isPending || sendMap.isPending}
+          onClick={() => toggleTerrain.mutate({ map: selectedSceneMap, natural: !relief })}>
+          {relief ? `3D · ${atlasLevels}` : "Релеф"}
         </button>}
         {toggleTerrain.isError && <span role="alert">Изгледът не беше записан.</span>}
         {selectedSceneMap?.view_3d && fogQuery.data?.enabled && <span className="map-publish-note">При активна мъгла играчите виждат разкритата част от 2D картата.</span>}
@@ -7707,7 +7715,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       </div> : null}
       {mapPickerOpen || advancedInterface ? <div className="map-picker" aria-label="Избор на карта" aria-busy={chooseMap.isPending}>
         <AtlasPicker key={selectedBundledPackId} maps={bundledMapsQuery.data ?? []} disabled={chooseMap.isPending}
-          onSelect={(map, living) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living })} />
+          onSelect={(map, living, relief) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living, relief })} />
         {featuredCourt && <button type="button" className="living-feature" disabled={chooseMap.isPending}
           onClick={() => startMapChoice({ kind: "bundled", packId: featuredCourt.pack_id, assetId: featuredCourt.id, living: true })}>
           <img src="/terrain/obsidian-v1/preview.jpg" alt="" />
@@ -7825,14 +7833,14 @@ function MapScopeWidget(props: SharedWidgetProps) {
       {previewPayload || advancedInterface ? <>
       {previewPayload && selectedSceneMap?.view_3d ? (
         <LivingMap
-          payload={{ ...previewPayload, terrain: selectedSceneMap.map.terrain,
+          payload={{ ...previewPayload, terrain: relief ? selectedAtlas?.reliefId : selectedSceneMap.map.terrain,
             tokens: renderTokensFromSceneTokens(tokensQuery.data?.tokens) }}
           edit={{
             version: tokensQuery.data?.version,
             tokens: tokensQuery.data?.tokens ?? [],
             submit: (version, move) => move
-              ? api.moveMiniature(selectedSceneMap.id, version, move.id, move.target)
-              : api.addCompany(selectedSceneMap.id, version),
+              ? api.moveMiniature(selectedSceneMap.id, version, move.id, move.target, relief)
+              : api.addCompany(selectedSceneMap.id, version, relief),
             commit: (result) => {
               queryClient.setQueryData(["scene-map-tokens", selectedSceneMap.id], result.board);
               applyPlayerDisplayResult(result.player_display);
@@ -7856,7 +7864,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       /> : null}
       <details className="map-context-details" open={advancedInterface || undefined}>
       <summary>Мъгла и разкриване</summary>
-      {selectedSceneMap?.view_3d ? <button onClick={() => toggleTerrain.mutate(selectedSceneMap)} disabled={toggleTerrain.isPending}>
+      {selectedSceneMap?.view_3d ? <button onClick={() => toggleTerrain.mutate({ map: selectedSceneMap })} disabled={toggleTerrain.isPending}>
         Редактирай мъглата върху 2D картата
       </button> : <div className="fog-editor">
         <div className="fog-header">

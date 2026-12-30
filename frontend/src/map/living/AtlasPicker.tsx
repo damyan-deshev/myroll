@@ -8,13 +8,13 @@ import type { BundledMap } from "../../types";
 
 export function initialLevels() {
   const count = new URLSearchParams(location.search).get("levels");
-  return count && /^(?:[2-6]|tall|new|all|boss|crawl)$/.test(count) ? count : "";
+  return count && /^(?:[2-6]|tall|new|all|boss|crawl|relief|falls)$/.test(count) ? count : "";
 }
 
 type Props = {
   maps: BundledMap[];
   disabled: boolean;
-  onSelect(map: BundledMap, living: boolean): void;
+  onSelect(map: BundledMap, living: boolean, relief: boolean): void;
 };
 
 function useMapSearch(packId: string | undefined, query: string, similar?: string) {
@@ -42,9 +42,12 @@ function useMapSearch(packId: string | undefined, query: string, similar?: strin
 }
 
 export function AtlasPicker({ maps, disabled, onSelect }: Props) {
-  const [levels, setLevels] = useState(() => (Number(initialLevels()) >= 4 ? "tall" : initialLevels()));
+  const [levels, setLevels] = useState(() => {
+    const key = initialLevels();
+    return key === "falls" ? "relief" : Number(key) >= 4 ? "tall" : key;
+  });
   const [floorCount, setFloorCount] = useState(() => (Number(initialLevels()) >= 4 ? initialLevels() : ""));
-  const [group, setGroup] = useState("");
+  const [group, setGroup] = useState(() => (initialLevels() === "falls" ? "Водопади" : ""));
   const [previewId, setPreviewId] = useState(() =>
     initialLevels() ? new URLSearchParams(location.search).get("asset") : null
   );
@@ -56,6 +59,7 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
   if (!entries.length) return null;
   const tabs = [
     { key: "new", name: "Нови", items: entries.filter((e) => e.isNew) },
+    { key: "relief", name: "Релеф", items: entries.filter((e) => e.natural) },
     { key: "2", name: "2 нива", items: entries.filter((e) => e.levels === 2) },
     { key: "3", name: "3 нива", items: entries.filter((e) => e.levels === 3) },
     { key: "tall", name: "4+ нива", items: entries.filter((e) => (e.levels ?? 0) >= 4) },
@@ -71,10 +75,22 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
     floorCount && counts.includes(Number(floorCount))
       ? current.filter((e) => e.levels === Number(floorCount))
       : current;
+  const preferRelief = scope === "relief" || (!floorCount && (scope === "all" || scope === "new"));
   const groups = new Map<string, CatalogEntry[]>();
-  for (const entry of selected) {
+  for (const item of selected) {
+    const entry =
+      preferRelief && item.natural
+        ? { ...item, ...item.natural, group: scope === "relief" ? item.natural.group : item.group }
+        : item;
     if (!groups.has(entry.group)) groups.set(entry.group, []);
     groups.get(entry.group)!.push(entry);
+  }
+  if (scope === "relief" && groups.has("Водопади")) {
+    const ordered = [...groups].sort(
+      ([a], [b]) => Number(b === "Водопади") - Number(a === "Водопади") || a.localeCompare(b, "bg")
+    );
+    groups.clear();
+    for (const [key, items] of ordered) groups.set(key, items);
   }
   const candidates = group ? (groups.get(group) ?? []) : [...groups.values()].flat();
   const searching = !!term || !!similar;
@@ -141,7 +157,7 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
                 />
               </label>
             )}
-            {counts.length > 1 && (
+            {scope !== "relief" && counts.length > 1 && (
               <select
                 aria-label="Брой нива"
                 value={floorCount}
@@ -224,16 +240,17 @@ export function AtlasPicker({ maps, disabled, onSelect }: Props) {
       )}
       {preview >= 0 && visible[preview] && (
         <AtlasPreview
-          entry={visible[preview]}
+          entry={entries.find((item) => item.map.id === previewId)!}
+          preferRelief={preferRelief}
           index={preview}
           count={visible.length}
           disabled={disabled}
           onStep={(delta) =>
             setPreviewId(visible[(preview + delta + visible.length) % visible.length].map.id)
           }
-          onSelect={(living) => {
+          onSelect={(living, relief) => {
             closePreview();
-            onSelect(visible[preview].map, living);
+            onSelect(visible[preview].map, living, relief);
           }}
           onSimilar={() => {
             setSimilar(visible[preview]);
@@ -256,13 +273,26 @@ type PreviewProps = {
   disabled: boolean;
   onClose(): void;
   onStep(delta: number): void;
-  onSelect(living: boolean): void;
+  preferRelief: boolean;
+  onSelect(living: boolean, relief: boolean): void;
 };
 
-function AtlasPreview({ entry, index, count, disabled, onClose, onSelect, onStep, onSimilar }: PreviewProps) {
+function AtlasPreview({
+  entry,
+  preferRelief,
+  index,
+  count,
+  disabled,
+  onClose,
+  onSelect,
+  onStep,
+  onSimilar
+}: PreviewProps) {
   const { map } = entry;
   const dialog = useRef<HTMLDialogElement>(null);
   const [original, setOriginal] = useState(false);
+  const [showRelief, setRelief] = useState(preferRelief);
+  const relief = !!entry.reliefId && showRelief;
   const url = api.bundledMapPreviewUrl(map.pack_id, map.id);
   useEffect(() => {
     const current = dialog.current!;
@@ -285,10 +315,38 @@ function AtlasPreview({ entry, index, count, disabled, onClose, onSelect, onStep
           <strong>{entry.title}</strong>
           <small>{entry.image ? map.title : entry.group}</small>
         </div>
-        {entry.image && (
-          <button onClick={() => setOriginal(!original)} type="button">
-            {original ? "3D изглед" : "2D оригинал"}
-          </button>
+        {entry.reliefId ? (
+          <nav aria-label="Изглед на картата">
+            <button type="button" aria-pressed={original} onClick={() => setOriginal(true)}>
+              2D оригинал
+            </button>
+            <button
+              type="button"
+              aria-pressed={!original && relief}
+              onClick={() => {
+                setOriginal(false);
+                setRelief(true);
+              }}
+            >
+              Релеф
+            </button>
+            <button
+              type="button"
+              aria-pressed={!original && !relief}
+              onClick={() => {
+                setOriginal(false);
+                setRelief(false);
+              }}
+            >
+              3D · {entry.levels} нива
+            </button>
+          </nav>
+        ) : (
+          entry.image && (
+            <button onClick={() => setOriginal(!original)} type="button">
+              {original ? "3D изглед" : "2D оригинал"}
+            </button>
+          )
         )}
         <button type="button" aria-label="Затвори прегледа" onClick={onClose}>
           <X size={18} />
@@ -302,7 +360,7 @@ function AtlasPreview({ entry, index, count, disabled, onClose, onSelect, onStep
             demo
             payload={{
               type: "map",
-              terrain: map.terrain,
+              terrain: relief ? entry.reliefId : map.terrain,
               scene_map_id: map.id,
               map_id: map.id,
               asset_id: map.id,
@@ -338,17 +396,17 @@ function AtlasPreview({ entry, index, count, disabled, onClose, onSelect, onStep
             </button>
           </>
         )}
-        <p>{entry.about}</p>
+        <p>{relief && !original ? entry.natural?.about : entry.about}</p>
         <button type="button" onClick={onSimilar}>
           <Images size={16} /> Подобни
         </button>
         <button
           type="button"
           className="atlas-select"
-          onClick={() => onSelect(!!entry.image && !original)}
+          onClick={() => onSelect(!!entry.image && !original, relief)}
           disabled={disabled}
         >
-          Използвай картата · {original || !entry.image ? "2D" : "3D"}
+          Използвай картата · {original || !entry.image ? "2D" : relief ? "Релеф" : "3D"}
         </button>
       </footer>
     </dialog>

@@ -1297,6 +1297,7 @@ export type BundledMapCreateResult = {
 
 export type SceneMap = {
   view_3d?: boolean;
+  view_relief?: boolean;
   id: string;
   campaign_id: string;
   scene_id: string;

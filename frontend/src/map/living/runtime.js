@@ -112,9 +112,19 @@ export function createBoard(el, payload, events, layout) {
   const { cells, ground, cellOf, hits, reachable, linePath, describe, isRope } = navigation;
   const factor = layout ? Math.max(layout.grid.cols / 24, layout.grid.rows / 18) : 1;
   const height3D = layout?.cells.reduce((max, cell) => Math.max(max, cell.z), 0) ?? 0;
+  const natural = layout?.relief,
+    waterfall = layout?.landscape === "cliff";
   const vertical = height3D > 5 || layout?.boss;
-  const cineDistance = layout ? (vertical ? 36 : 30) * factor : 24.9;
-  const focusHeight = vertical ? height3D * 0.39 + 0.36 : layout?.labels.deck2 ? 2.3 : 1.38;
+  const cineDistance = layout ? (natural ? 40 : vertical ? 36 : 30) * factor : 24.9;
+  const focusHeight = natural
+    ? waterfall
+      ? 2.15
+      : 0.4
+    : vertical
+      ? height3D * 0.39 + 0.36
+      : layout?.labels.deck2
+        ? 2.3
+        : 1.38;
   // Frame the high ornament and the front corners in the initial shot.
   // Keep the lens fixed while orbiting, including the 180 degree turn.
   let portrait = 0,
@@ -214,12 +224,14 @@ export function createBoard(el, payload, events, layout) {
     if (view === "cine") {
       camera = film;
       camera.aspect = w / h;
-      const half = layout
-        ? Math.max(
-            factor * Math.max(14.5 / camera.aspect, drift ? 7.4 : 8.25),
-            Math.max(landscape, portrait / camera.aspect) * (drift ? 0.91 : 1.025)
-          )
-        : Math.max(11.84 / camera.aspect, drift ? 6.78 : 8.24);
+      const half = natural
+        ? Math.max((waterfall ? 16.2 : 15.5) / camera.aspect, waterfall ? 11.97 : 10.45)
+        : layout
+          ? Math.max(
+              factor * Math.max(14.5 / camera.aspect, drift ? 7.4 : 8.25),
+              Math.max(landscape, portrait / camera.aspect) * (drift ? 0.91 : 1.025)
+            )
+          : Math.max(11.84 / camera.aspect, drift ? 6.78 : 8.24);
       camera.fov = T.MathUtils.radToDeg(2 * Math.atan(half / dist));
       camera.zoom = zoom;
     } else {
@@ -245,14 +257,15 @@ export function createBoard(el, payload, events, layout) {
     theta =
       view === "cine"
         ? layout
-          ? T.MathUtils.degToRad(layout.angle)
+          ? T.MathUtils.degToRad(waterfall ? 16 + layout.angle * 0.5 : layout.angle)
           : 0.306
         : view === "plan"
           ? 0
           : layered
             ? 0.435
             : 0.25;
-    phi = view === "cine" ? (layout ? 0.5 : 0.222) : layered ? 0.475 : 0.93;
+    phi =
+      view === "cine" ? (natural ? (waterfall ? 0.58 : 0.93) : layout ? 0.5 : 0.222) : layered ? 0.475 : 0.93;
     zoom = 1;
     panX = panY = driftA = driftH = 0;
     turn = null;
@@ -464,7 +477,9 @@ export function createBoard(el, payload, events, layout) {
     dirty = true;
     events.hint(
       layered
-        ? "Влачи до светла точка. При застъпване смени нивото с Tab, колелото или задържане."
+        ? natural
+          ? "Пусни върху камък или дънер, за да се качиш."
+          : "Влачи до светла точка. При застъпване смени нивото с Tab, колелото или задържане."
         : "Пусни фигурата върху картата."
     );
   }

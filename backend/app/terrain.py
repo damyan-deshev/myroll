@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.app.api.errors import api_error
 from backend.app.atlas import compile_board
 from backend.app.db.models import CampaignMap, SceneMapToken
+from backend.app.relief import compile_relief
 
 Miniature = Literal["azure", "red", "wolf", "chest"]
 COURT = "obsidian-v1"
@@ -34,9 +35,17 @@ BY_IMAGE = {
 }
 if len(BY_IMAGE) != len(BOARDS):
     raise ValueError("Duplicate terrain artwork")
+RELIEF_PLANS = json.loads((ROOT / "atlas-v1" / "relief.json").read_text())
+RELIEF_IDS = {key: key.replace("rise-", "relief-", 1) for key in RELIEF_PLANS}
+RELIEFS = {RELIEF_IDS[k]: compile_relief(p, PLANS[k]) for k, p in RELIEF_PLANS.items()}
+LAYOUTS = {**BOARDS, **RELIEFS}
 SUPPORTS = {
     key: {(c["on"], c["x"], c["y"]): i for i, c in enumerate(b["cells"])}
-    for key, b in BOARDS.items()
+    for key, b in LAYOUTS.items()
+}
+OUTDOOR_CELLS = {
+    key: {(c["x"], c["y"]): i for i, c in enumerate(b["cells"])}
+    for key, b in RELIEFS.items()
 }
 CELLS = BOARD["cells"]
 GRID = BOARD["grid"]
@@ -53,6 +62,7 @@ STARTERS = {
 class BoardRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    relief: bool = False
 
 
 class Move(BoardRequest):
@@ -74,22 +84,29 @@ def version(tokens: list[SceneMapToken]) -> str:
 
 
 def pixels(index: int, kind: str = COURT) -> tuple[float, float]:
-    grid = BOARDS[kind]["grid"]
-    c = BOARDS[kind]["cells"][index]
+    grid = LAYOUTS[kind]["grid"]
+    c = LAYOUTS[kind]["cells"][index]
     return ((grid["cols"] / 2 + c["x"]) * grid["pxPerCell"],
             (grid["rows"] / 2 - c["y"]) * grid["pxPerCell"])
 
 
 def cell_of(token: SceneMapToken, kind: str = COURT) -> int | None:
     # A legacy token is grounded on the courtyard. Never silently lift it onto a bridge.
-    grid = BOARDS[kind]["grid"]
+    grid = LAYOUTS[kind]["grid"]
     x = math.floor(token.x / grid["pxPerCell"]) + .5 - grid["cols"] / 2
     y = grid["rows"] / 2 - math.floor(token.y / grid["pxPerCell"]) - .5
-    return SUPPORTS[kind].get((token.surface or "court", x, y))
+    # Relief has exactly one visible surface per XY. Project the saved
+    # position without editing the user's token when switching views.
+    if kind in OUTDOOR_CELLS:
+        return OUTDOOR_CELLS[kind].get((x, y))
+    support = token.surface or "court"
+    if support.startswith("relief-"):
+        support = "court"
+    return SUPPORTS[kind].get((support, x, y))
 
 
 def route(token: SceneMapToken, target: int, tokens: list[SceneMapToken], kind: str = COURT) -> list[int]:
-    cells = BOARDS[kind]["cells"]
+    cells = LAYOUTS[kind]["cells"]
     if not 0 <= target < len(cells):
         raise api_error(422, "invalid_landing", "Няма опора на това място.")
     start = cell_of(token, kind)
@@ -111,7 +128,10 @@ def route(token: SceneMapToken, target: int, tokens: list[SceneMapToken], kind: 
             return list(reversed(path))
         if cost != distance[here]:
             continue
-        edges = [(n, 1) for n in cells[here]["next"]]
+        edges = [
+            (n, 1 + (4 * abs(cells[n]["z"] - cells[here]["z"]) if kind in RELIEFS else 0))
+            for n in cells[here]["next"]
+        ]
         if kind == COURT and token.miniature in ("azure", "red") and here in ROPES:
             edges.append((ROPES[here], 6))
         for nxt, weight in edges:
@@ -124,12 +144,12 @@ def route(token: SceneMapToken, target: int, tokens: list[SceneMapToken], kind: 
 
 def move(piece: SceneMapToken, request: Move, tokens: list[SceneMapToken], terrain: str,
          board: CampaignMap) -> list[int]:
-    if terrain in BOARDS:
+    if terrain in LAYOUTS:
         if request.cell is None or request.x is not None or request.y is not None:
             raise api_error(422, "landing_required", "Избери поле и ниво.")
         path = route(piece, request.cell, tokens, terrain)
         piece.x, piece.y = pixels(request.cell, terrain)
-        piece.surface = BOARDS[terrain]["cells"][request.cell]["on"]
+        piece.surface = LAYOUTS[terrain]["cells"][request.cell]["on"]
         return path
     if (request.cell is not None or request.x is None or request.y is None or
             not (0 <= request.x <= board.width and 0 <= request.y <= board.height)):

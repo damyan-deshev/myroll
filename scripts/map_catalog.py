@@ -10,7 +10,7 @@ from PIL import Image
 
 from backend.app import terrain
 from backend.app.map_embeddings import model_id
-from backend.app.map_index import Catalog, features, index_path
+from backend.app.map_index import LANDSCAPES, Catalog, features, index_path
 from backend.app.map_search import MapIndex
 
 
@@ -29,6 +29,7 @@ def export_html(data: Catalog, root: Path, destination: Path, base_url: str):
     for i, (asset, doc) in enumerate(zip(data.pack.maps, data.documents, strict=True)):
         kind = terrain.terrain_id(asset.checksum_sha256, asset.width, asset.height)
         plan = terrain.PLANS.get(kind, {})
+        landscape = terrain.RELIEF_PLANS.get(kind, {}).get("landscape")
         url = (
             base_url.rstrip("/")
             + "/gm/map?"
@@ -38,7 +39,9 @@ def export_html(data: Catalog, root: Path, destination: Path, base_url: str):
             {
                 "title": doc.title,
                 "group": doc.group,
-                "about": doc.about,
+                "about": LANDSCAPES[landscape][1] if landscape else doc.about,
+                "relief": bool(landscape),
+                "falls": landscape == "cliff",
                 "levels": doc.levels,
                 "new": kind in terrain.COLLECTION,
                 "boss": bool(plan.get("boss")),

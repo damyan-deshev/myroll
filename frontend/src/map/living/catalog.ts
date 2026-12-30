@@ -1,20 +1,39 @@
 import type { BundledMap } from "../../types";
 import plans from "virtual:myroll-atlas";
+import landscapes from "../../../../bundled/terrain/atlas-v1/landscapes.json";
 import themes from "../../../../bundled/terrain/atlas-v1/themes.json";
 
 const themeByKey = new Map(Object.entries(themes));
 
-export type AtlasId = keyof typeof plans;
+type BaseId = keyof typeof plans;
+export type AtlasId = BaseId | `relief-${string}-v1`;
+
+function baseId(id: string) {
+  return id.replace(/^relief-/, "rise-") as BaseId;
+}
 
 export function isAtlas(id: unknown): id is AtlasId {
-  return typeof id === "string" && Object.hasOwn(plans, id);
+  if (typeof id !== "string") return false;
+  const base = baseId(id);
+  return Object.hasOwn(plans, base) && (base === id || !!plans[base].landscape);
 }
 
 export function atlasEntry(id: unknown) {
   if (!isAtlas(id)) return;
+  const base = baseId(id);
+  const plan = plans[base];
+  const natural = plan.landscape ? landscapes[plan.landscape] : undefined;
+  const reliefId = natural ? (base.replace(/^rise-/, "relief-") as AtlasId) : undefined;
   return {
     id,
-    ...plans[id],
+    ...plan,
+    reliefId,
+    natural: natural && {
+      group: natural[0],
+      about: natural[1],
+      image: `/terrain/atlas-v1/${reliefId}.jpg`,
+      label: "Релеф"
+    },
     image: `/terrain/atlas-v1/${id}.jpg`
   };
 }
@@ -32,9 +51,23 @@ export function catalogEntry(map: BundledMap) {
   const levels = entry?.levels ?? (court ? 3 : undefined);
   const encounter = entry?.boss ? "Бос" : entry?.crawl ? "Подземие" : "";
   const label = (encounter ? encounter + " · " : "") + (levels ? levels + " нива" : "2D");
-  const words = [title, about, label, group, theme?.description, map.title, map.category_label, ...map.tags];
+  const words = [
+    entry?.natural?.group,
+    entry?.natural?.about,
+    entry?.natural?.label,
+    title,
+    about,
+    label,
+    group,
+    theme?.description,
+    map.title,
+    map.category_label,
+    ...map.tags
+  ];
   return {
     map,
+    natural: entry?.natural,
+    reliefId: entry?.reliefId,
     group,
     title,
     about,

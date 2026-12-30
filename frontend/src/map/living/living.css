@@ -394,6 +394,16 @@
   gap: 4px;
   flex: 1 1 200px;
 }
+.atlas-preview header nav {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.atlas-preview header nav [aria-pressed="true"] {
+  color: #ffdfa5;
+  background: #433928;
+  border-color: #b4945e;
+}
 .atlas-preview header strong {
   font-size: 18px;
 }
@@ -485,9 +495,17 @@
   .atlas-preview header > div {
     display: contents;
   }
-  .atlas-preview header button:last-child {
+  .atlas-preview header > button:last-child {
     grid-area: 1 / 2;
     justify-self: end;
+  }
+  .atlas-preview header nav {
+    grid-column: 1 / -1;
+  }
+  .atlas-preview header nav button {
+    flex: auto;
+    padding-inline: 5px;
+    font-size: 13px;
   }
   .atlas-preview header small {
     grid-area: 2 / 1;

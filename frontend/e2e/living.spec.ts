@@ -467,3 +467,118 @@ test("select the 2D original from a six-level preview and reopen the same board 
   expect(boards[0].view_3d).toBe(false);
   expect(boards[0].map.terrain).toBe("rise-arena-lair-006-v1");
 });
+
+test("relief keeps the waterfall moving while a piece climbs the bank", async ({
+  page,
+  request,
+  context
+}, info) => {
+  test.setTimeout(110000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" || /geometry buffers too small/i.test(m.text())) errors.push(m.text());
+  });
+  const campaign = await (
+    await request.post(api + "/api/campaigns", { data: { name: "Rapids " + Date.now() } })
+  ).json();
+  const link = api + "/api/campaigns/" + campaign.id;
+  const session = await (await request.post(link + "/sessions", { data: { title: "Outdoors" } })).json();
+  const scene = await (
+    await request.post(link + "/scenes", { data: { title: "Rapids", session_id: session.id } })
+  ).json();
+  await page.addInitScript(({ key, selection }) => sessionStorage.setItem(key, JSON.stringify(selection)), {
+    key: WORKSPACE_SELECTION_KEY,
+    selection: { campaignId: campaign.id, sessionId: session.id, sceneId: scene.id }
+  });
+  const kind = "relief-waterfall-cliff-crossing-001-v1";
+  const data = await (await request.get(api + "/api/terrain/" + kind)).json();
+  await page.setViewportSize({ width: 393, height: 848 });
+  await page.goto("/gm/map?levels=falls&asset=" + data.map);
+  const dialog = page.getByRole("dialog", { name: "Преглед на карта" });
+  const demo = dialog.locator(".living-board");
+  await expect(demo).toHaveAttribute("data-ready", "true", { timeout: 30000 });
+  await expect(page.locator(".atlas-card")).toHaveCount(19);
+  await expect(dialog.getByRole("button", { name: "Релеф", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+  await page.screenshot({ path: info.outputPath("falls-mobile.png") });
+  await dialog.getByRole("button", { name: /^3D ·/ }).click();
+  await expect(demo).toHaveAttribute("data-ready", "true", { timeout: 15000 });
+  await dialog.getByRole("button", { name: "2D оригинал" }).click();
+  await expect(dialog.locator(".atlas-stage img")).toBeVisible();
+  await dialog.getByRole("button", { name: "Релеф", exact: true }).click();
+  await expect(demo).toHaveAttribute("data-ready", "true", { timeout: 15000 });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await dialog.getByRole("button", { name: "Използвай картата · Релеф" }).click();
+  const gm = page.locator(".living-gm"),
+    canvas = gm.locator("canvas");
+  await expect(gm).toHaveAttribute("data-ready", "true", { timeout: 20000 });
+  await gm.getByRole("button", { name: "Добави 4 видими фигури" }).click();
+  const wolf = gm.locator('[data-piece="wolf"]');
+  await expect(wolf).toContainText("Терен");
+  const publication = page.waitForResponse((r) => r.url().endsWith("/player-display/show-map"));
+  await page.getByRole("button", { name: "Покажи на играчите", exact: true }).click();
+  expect((await (await publication).json()).payload.terrain).toBe(kind);
+  const player = await context.newPage();
+  await player.goto("/player");
+  const audience = player.locator(".living-player");
+  await expect(audience).toHaveAttribute("data-ready", "true", { timeout: 20000 });
+  const bearing = Number(await audience.locator("canvas").getAttribute("data-bearing"));
+  await audience.getByRole("button", { name: "Завърти на 180°" }).click();
+  await expect(audience.locator("canvas")).toHaveAttribute("data-bearing", String((bearing + 180) % 360));
+  await page.bringToFront();
+  await gm.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await gm.getByRole("button", { name: "Отгоре" }).click();
+  await nextFrames(page);
+  const b = (await canvas.boundingBox())!;
+  const scale =
+    Math.min(b.width / 25.4, b.height / 19.5) / Math.max(data.grid.cols / 24, data.grid.rows / 18);
+  const target = data.cells.findIndex(
+    (c: { on: string; z: number }, i: number) =>
+      c.on === "relief-ledge" && c.z === 2 && !Object.values(data.positions).includes(i)
+  );
+  expect(target).toBeGreaterThan(-1);
+  const actor = (await wolf.boundingBox())!;
+  await page.mouse.move(actor.x + actor.width / 2, actor.y + actor.height / 2);
+  await page.mouse.down();
+  const drop = data.cells[target];
+  await page.mouse.move(b.x + b.width / 2 + drop.x * scale, b.y + b.height / 2 - drop.y * scale, {
+    steps: 5
+  });
+  const hint = gm.locator(".living-hint");
+  await expect(hint).toContainText("Скала");
+  await expect(hint).toContainText("+10 ft");
+  const clip = {
+    x: b.x + b.width / 2 - (data.grid.cols / 2 - 1.6) * scale,
+    y: b.y + b.height / 2 - (data.grid.rows / 2 - 0.6) * scale,
+    width: 1.55 * scale,
+    height: 2.1 * scale
+  };
+  const before = await page.screenshot({ clip });
+  await nextFrames(page, 9);
+  expect(before.equals(await page.screenshot({ clip }))).toBeFalsy();
+  const moved = page.waitForResponse((r) => r.url().endsWith("/terrain/move"));
+  await page.mouse.up();
+  const result = await (await moved).json();
+  expect(result.route.at(-1)).toBe(target);
+  expect(result.player_display.payload.motion.path).toEqual(result.route);
+  await expect(wolf).toContainText("Скала");
+  const primary = page.locator(".map-primary-actions");
+  await primary.getByRole("button", { name: "2D карта" }).click();
+  await expect(page.locator(".render-gm")).toBeVisible();
+  await primary.getByRole("button", { name: /^3D ·/ }).click();
+  await expect(gm).toHaveAttribute("data-ready", "true", { timeout: 20000 });
+  await primary.getByRole("button", { name: "Релеф", exact: true }).click();
+  await expect(wolf).toContainText("Скала");
+  await page.reload();
+  await expect(wolf).toContainText("Скала", { timeout: 20000 });
+  const boards = await (await request.get(link + "/scenes/" + scene.id + "/maps")).json();
+  expect(boards).toHaveLength(1);
+  expect(boards[0].view_relief).toBe(true);
+  await page.goto("/gm/map?levels=relief");
+  await expect(page.locator(".atlas-card")).toHaveCount(99);
+  expect(errors).toEqual([]);
+});

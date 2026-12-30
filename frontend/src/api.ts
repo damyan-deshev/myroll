@@ -905,7 +905,7 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload)
     }),
-  patchSceneMap: (sceneMapId: string, payload: { view_3d?: boolean; player_fit_mode?: DisplayFitMode; player_grid_visible?: boolean }) =>
+  patchSceneMap: (sceneMapId: string, payload: { view_3d?: boolean; view_relief?: boolean; player_fit_mode?: DisplayFitMode; player_grid_visible?: boolean }) =>
     request<SceneMap>(`/api/scene-maps/${sceneMapId}`, {
       method: "PATCH",
       body: JSON.stringify(payload)
@@ -920,15 +920,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ operations })
     }),
-  moveMiniature: (sceneMapId: string, version: string, tokenId: string, landing: Landing) =>
+  moveMiniature: (sceneMapId: string, version: string, tokenId: string, landing: Landing, relief = false) =>
     request<TerrainResult>(`/api/scene-maps/${sceneMapId}/terrain/move`, {
       method: "POST",
-      body: JSON.stringify({ version, token_id: tokenId, ...landing })
+      body: JSON.stringify({ version, token_id: tokenId, ...landing, relief })
     }),
-  addCompany: (sceneMapId: string, version: string) =>
+  addCompany: (sceneMapId: string, version: string, relief = false) =>
     request<TerrainResult>(`/api/scene-maps/${sceneMapId}/terrain/company`, {
       method: "POST",
-      body: JSON.stringify({ version })
+      body: JSON.stringify({ version, relief })
     }),
   sceneMapTokens: (sceneMapId: string) => request<TokensResponse>(`/api/scene-maps/${sceneMapId}/tokens`),
   createSceneMapToken: (
