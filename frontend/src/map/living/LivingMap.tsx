@@ -1,4 +1,4 @@
-import { atlasEntry } from "./catalog";
+import { atlasEntry, DOWNFALL, downfallPieces } from "./catalog";
 import { useEffect, useRef, useState } from "react";
 import {
   Camera,
@@ -42,6 +42,9 @@ export function LivingMap(props: Props) {
 
 function BoardView({ payload, edit, reconnecting, demo }: Props) {
   const entry = atlasEntry(payload.terrain);
+  const downfall = entry?.id === DOWNFALL;
+  const [roofs, setRoofs] = useState(false);
+  const [group, setGroup] = useState("");
   const layered = !!entry || payload.terrain === "obsidian-v1";
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -173,7 +176,7 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
           role="status"
           className="living-cover"
           style={
-            layered
+            layered && !(downfall && !edit && !demo)
               ? {
                   backgroundImage: `linear-gradient(#080b12aa,#080b12bb), url(${entry?.image ?? "/terrain/obsidian-v1/preview.jpg"})`
                 }
@@ -201,6 +204,31 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
                     {title}
                   </button>
                 )
+            )}
+            {downfall && (
+              <>
+                {(["D4", "D5", "D6"] as const).map((part) => (
+                  <button
+                    key={part}
+                    onClick={() => {
+                      command(part);
+                      setView("cine");
+                      setDrift(false);
+                    }}
+                  >
+                    {part}
+                  </button>
+                ))}
+                <button
+                  aria-pressed={roofs}
+                  onClick={() => {
+                    command("roofs");
+                    setRoofs(!roofs);
+                  }}
+                >
+                  Покриви
+                </button>
+              </>
             )}
             <button title="Завърти на 180°" aria-label="Завърти на 180°" onClick={() => command("flip")}>
               <RotateCw />
@@ -258,26 +286,50 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
                 </div>
               )}
               <div className="living-roster">
-                {edit.tokens.map((t) => (
-                  <button
-                    key={t.id}
-                    data-piece={t.miniature ?? "marker"}
-                    disabled={pending || !edit.version}
-                    onPointerDown={(e) => board.current?.begin(t.id, e.nativeEvent)}
-                    title="Влачи до желаното поле"
+                {downfall && (
+                  <select
+                    aria-label="Група фигурки"
+                    value={group}
+                    onChange={(e) => {
+                      setGroup(e.currentTarget.value);
+                      e.currentTarget.parentElement?.scrollTo({ left: 0 });
+                    }}
                   >
-                    <GripVertical color={t.color} />
-                    <span>
-                      {t.name}
-                      {t.visibility === "gm_only"
-                        ? " · GM"
-                        : t.visibility === "hidden_until_revealed"
-                          ? " · Мъгла"
-                          : ""}
-                      {locations[t.id] && <small>{locations[t.id]}</small>}
-                    </span>
-                  </button>
-                ))}
+                    <option value="">Всички · {edit.tokens.length}</option>
+                    <option value="ickrind ember">D4 · Фабрика</option>
+                    <option value="clapperclaw old-king">D5 · Мост</option>
+                    <option value="gullop snoodle knight courtier harpist">D6 · Двор</option>
+                    <option value="party">Други фигурки</option>
+                  </select>
+                )}
+                {edit.tokens
+                  .filter(
+                    (t) =>
+                      !group ||
+                      (group === "party"
+                        ? !Object.hasOwn(downfallPieces, t.miniature ?? "")
+                        : group.split(" ").includes(t.miniature ?? ""))
+                  )
+                  .map((t) => (
+                    <button
+                      key={t.id}
+                      data-piece={t.miniature ?? "marker"}
+                      disabled={pending || !edit.version}
+                      onPointerDown={(e) => board.current?.begin(t.id, e.nativeEvent)}
+                      title="Влачи до желаното поле"
+                    >
+                      <GripVertical color={t.color} />
+                      <span>
+                        {t.name}
+                        {t.visibility === "gm_only"
+                          ? " · GM"
+                          : t.visibility === "hidden_until_revealed"
+                            ? " · Мъгла"
+                            : ""}
+                        {locations[t.id] && <small>{locations[t.id]}</small>}
+                      </span>
+                    </button>
+                  ))}
                 {layered && edit.version && edit.tokens.length === 0 && (
                   <button
                     className="living-add"
@@ -285,7 +337,7 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
                     onClick={() => void submit(edit.version!)}
                   >
                     <Plus />
-                    Добави 4 видими фигури
+                    {downfall ? "Подреди 33 видими фигурки" : "Добави 4 видими фигури"}
                   </button>
                 )}
                 {undo && undo.version === edit.version && (

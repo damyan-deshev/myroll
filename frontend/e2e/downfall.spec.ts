@@ -1,0 +1,129 @@
+import { expect, test, type Page } from "@playwright/test";
+import { WORKSPACE_SELECTION_KEY } from "../src/workspaceSelection";
+
+const api = process.env.MYROLL_E2E_API_BASE ?? "http://127.0.0.1:8000";
+test.use({
+  launchOptions: {
+    executablePath: process.env.CHROMIUM_PATH,
+    args: process.platform === "darwin" ? ["--use-angle=metal"] : ["--enable-unsafe-swiftshader"]
+  },
+  reducedMotion: "no-preference"
+});
+
+async function nextFrames(p: Page, n = 3) {
+  await p.evaluate(
+    (count) =>
+      new Promise<void>((resolve) => {
+        const step = () => (--count ? requestAnimationFrame(step) : resolve());
+        requestAnimationFrame(step);
+      }),
+    n
+  );
+}
+
+test("Downfall keeps one table across all three views and moves independent pawns", async ({
+  page,
+  context,
+  request
+}, info) => {
+  test.setTimeout(110_000);
+  const errors: string[] = [];
+  const watch = (p: Page) => {
+    p.on("pageerror", (error) => errors.push(error.message));
+    p.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.location().url + " " + m.text());
+    });
+  };
+  watch(page);
+  const campaign = await (
+    await request.post(api + "/api/campaigns", { data: { name: "Downfall " + Date.now() } })
+  ).json();
+  const link = api + "/api/campaigns/" + campaign.id;
+  const session = await (await request.post(link + "/sessions", { data: { title: "Crossing" } })).json();
+  const scene = await (
+    await request.post(link + "/scenes", { data: { title: "Bridge", session_id: session.id } })
+  ).json();
+  await page.addInitScript(({ key, selection }) => sessionStorage.setItem(key, JSON.stringify(selection)), {
+    key: WORKSPACE_SELECTION_KEY,
+    selection: { campaignId: campaign.id, sessionId: session.id, sceneId: scene.id }
+  });
+  await page.goto("/gm/map");
+  await page.getByLabel("Сцена", { exact: true }).filter({ visible: true }).waitFor();
+  await page.getByRole("button", { name: "Добави карта", exact: true }).click();
+  await page.locator(".downfall-feature").click({ timeout: 45000 });
+  const gm = page.locator(".living-gm");
+  await expect(gm).toHaveAttribute("data-ready", "true", { timeout: 30000 });
+  const doll = gm.locator('[data-piece="clapperclaw"]');
+  await expect(gm.locator("[data-piece]")).toHaveCount(33);
+  await expect(doll).toContainText("Мост · R9");
+  const groups = gm.getByLabel("Група фигурки");
+  await groups.selectOption({ label: "D5 · Мост" });
+  await expect(gm.locator("[data-piece]")).toHaveCount(11);
+  const published = page.waitForResponse((r) => r.url().endsWith("/player-display/show-map"));
+  await page.getByRole("button", { name: "Покажи на играчите", exact: true }).click();
+  const display = await (await published).json();
+  expect(display.payload.terrain).toBe("downfall-v1");
+  const player = await context.newPage();
+  watch(player);
+  await player.goto("/player");
+  const screen = player.locator(".living-player");
+  await expect(screen).toHaveAttribute("data-ready", "true", { timeout: 30000 });
+  await expect(screen.locator(".living-roster")).toHaveCount(0);
+  await nextFrames(player);
+  await player.screenshot({ path: info.outputPath("Downfall.jpg") });
+  for (const name of ["D4", "D5", "D6"]) {
+    await screen.getByRole("button", { name, exact: true }).click();
+    await player.mouse.move(0, 0);
+    await nextFrames(player);
+    await player.screenshot({ path: info.outputPath(name + ".jpg") });
+  }
+  await screen.getByRole("button", { name: "Покриви" }).click();
+  await screen.getByRole("button", { name: "Начален изглед" }).click();
+  await nextFrames(player);
+  await player.screenshot({ path: info.outputPath("closed.jpg") });
+  await screen.getByRole("button", { name: "Покриви" }).click();
+  await screen.getByRole("button", { name: "Завърти на 180°" }).click();
+  await expect(screen.locator("canvas")).toHaveAttribute("data-bearing", "186");
+  await gm.getByRole("button", { name: "Отгоре" }).click();
+  await gm.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await gm.screenshot({ path: info.outputPath("gm.jpg") });
+  const canvas = gm.locator("canvas"),
+    box = (await canvas.boundingBox())!;
+  const px = Math.min(box.width / ((25.4 * 35) / 24), box.height / 20);
+  const point = (x: number, z: number): [number, number] => [
+    box.x + box.width / 2 + x * px,
+    box.y + box.height / 2 + z * px
+  ];
+  await page.mouse.move(...point(0, 0));
+  await page.mouse.down();
+  await page.mouse.move(...point(0, 3), { steps: 6 });
+  await expect(gm.locator(".living-hint")).toContainText("Езеро · R12");
+  const before = await canvas.screenshot();
+  await nextFrames(page, 7);
+  expect((await canvas.screenshot()).equals(before)).toBeFalsy();
+  const dropped = page.waitForResponse((r) => r.url().endsWith("/terrain/move"));
+  await page.mouse.up();
+  const result = await (await dropped).json();
+  expect(result.player_display.payload.motion.path).toEqual(result.route);
+  await expect(doll).toContainText("Езеро · R12");
+  await expect(screen.locator("canvas")).toHaveAttribute("aria-busy", "true");
+  await expect(canvas).toHaveAttribute("aria-busy", "false");
+  await gm.getByRole("button", { name: "Върни последния ход" }).click();
+  await expect(doll).toContainText("Мост · R9");
+  await expect(canvas).toHaveAttribute("aria-busy", "false");
+  await groups.selectOption({ label: "D6 · Двор" });
+  await expect(gm.locator("[data-piece]")).toHaveCount(15);
+  const croc = gm.locator('[data-piece="snoodle"]');
+  await croc.evaluate((el) => el.scrollIntoView({ inline: "center", block: "nearest" }));
+  await croc.hover();
+  await page.mouse.down();
+  await page.mouse.move(...point(-9, 0), { steps: 8 });
+  await expect(gm.locator(".living-hint")).toContainText("Фабрика");
+  await page.mouse.up();
+  await expect(croc).toContainText("Фабрика");
+  await page.reload();
+  await expect(croc).toContainText("Фабрика", { timeout: 15000 });
+  await expect(gm.locator("[data-piece]")).toHaveCount(33);
+  await expect(doll).toContainText("Мост · R9");
+  expect(errors).toEqual([]);
+});

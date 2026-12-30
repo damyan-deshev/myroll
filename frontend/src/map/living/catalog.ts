@@ -6,13 +6,29 @@ import themes from "../../../../bundled/terrain/atlas-v1/themes.json";
 const themeByKey = new Map(Object.entries(themes));
 
 type BaseId = keyof typeof plans;
-export type AtlasId = BaseId | `relief-${string}-v1`;
+export const DOWNFALL = "downfall-v1";
+export const downfallPieces = {
+  clapperclaw: "Clapperclaw",
+  ickrind: "Duke Ickrind",
+  ember: "Въглен",
+  "old-king": "Бивш монарх",
+  gullop: "Gullop XIX",
+  snoodle: "Snoodle",
+  knight: "Рицар",
+  courtier: "Придворен",
+  harpist: "Арфист"
+};
+export function isDownfallPiece(key: unknown): key is keyof typeof downfallPieces {
+  return typeof key === "string" && Object.hasOwn(downfallPieces, key);
+}
+export type AtlasId = BaseId | typeof DOWNFALL | `relief-${string}-v1`;
 
 function baseId(id: string) {
   return id.replace(/^relief-/, "rise-") as BaseId;
 }
 
 export function isAtlas(id: unknown): id is AtlasId {
+  if (id === DOWNFALL) return true;
   if (typeof id !== "string") return false;
   const base = baseId(id);
   return Object.hasOwn(plans, base) && (base === id || !!plans[base].landscape);
@@ -20,6 +36,19 @@ export function isAtlas(id: unknown): id is AtlasId {
 
 export function atlasEntry(id: unknown) {
   if (!isAtlas(id)) return;
+  if (id === DOWNFALL)
+    return {
+      id,
+      title: "Downfall · D4–D6",
+      about: "Фабриката, говорещият мост и дворът на Gullop XIX",
+      image: "/terrain/downfall-v1/preview.jpg",
+      levels: 2,
+      isNew: true,
+      natural: undefined,
+      reliefId: undefined,
+      boss: false,
+      crawl: false
+    };
   const base = baseId(id);
   const plan = plans[base];
   const natural = plan.landscape ? landscapes[plan.landscape] : undefined;
@@ -50,7 +79,10 @@ export function catalogEntry(map: BundledMap) {
   const image = entry?.image ?? (court ? "/terrain/obsidian-v1/preview.jpg" : undefined);
   const levels = entry?.levels ?? (court ? 3 : undefined);
   const encounter = entry?.boss ? "Бос" : entry?.crawl ? "Подземие" : "";
-  const label = (encounter ? encounter + " · " : "") + (levels ? levels + " нива" : "2D");
+  const label =
+    map.terrain === DOWNFALL
+      ? "3D · D4–D6"
+      : (encounter ? encounter + " · " : "") + (levels ? levels + " нива" : "2D");
   const words = [
     entry?.natural?.group,
     entry?.natural?.about,

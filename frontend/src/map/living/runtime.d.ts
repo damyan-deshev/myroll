@@ -1,6 +1,6 @@
 import type { Landing, MapRenderPayload } from "../../types";
 export type View = "cine" | "scene" | "plan";
-export type Action = View | "in" | "out" | "home" | "drift" | "play" | "flip";
+export type Action = View | "in" | "out" | "home" | "drift" | "play" | "flip" | "D4" | "D5" | "D6" | "roofs";
 export type Board = {
   sync(payload: MapRenderPayload, version?: string): void;
   begin(id: string, event: PointerEvent): void;

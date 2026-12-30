@@ -1,5 +1,7 @@
 # Playing a 3D map
 
+For a prepared adventure, see [Downfall D4–D6 and the operating guide for building the next table](adventure-tables.md). The Witchlight pack has a dedicated card in the map picker. Adding it to a new scene places its movable cast once. Each screen has its own camera presets and removable roofs.
+
 Open **Игра → Карта** at [the GM table](http://127.0.0.1:5173/gm/map). The [player display](http://127.0.0.1:5173/player) has an independent camera.
 
 1. Choose **Добави карта** or **Смени карта**. Under **Атлас на картите**, browse [224 two-level maps](http://127.0.0.1:5173/gm/map?levels=2), [260 three-level maps](http://127.0.0.1:5173/gm/map?levels=3) and [124 taller encounters](http://127.0.0.1:5173/gm/map?levels=tall). Each count includes the ground floor. Click a thumbnail to open an interactive preview with four sample figures. Compare **2D оригинал**, rotate the camera and use the arrow keys to browse. **Използвай картата** opens the current preview mode (2D, Релеф or 3D) in the scene. The three-level group includes **Обсидиановият двор**.

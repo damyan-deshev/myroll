@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "packId": "witchlight-v1",
+  "title": "Witchlight · Prismeer",
+  "assetCount": 1,
+  "categories": [
+    {
+      "categoryKey": "hither.downfall",
+      "categoryPath": "hither/downfall",
+      "acceptedCount": 1
+    }
+  ],
+  "assets": [
+    {
+      "id": "witchlight.downfall.d4-d6",
+      "title": "Downfall · D4–D6",
+      "collection": "Witchlight",
+      "categoryKey": "hither.downfall",
+      "categoryLabel": "Downfall",
+      "categoryPath": "hither/downfall",
+      "file": "hither/downfall/map.webp",
+      "grid": {
+        "cols": 35,
+        "rows": 17,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 64,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 2240,
+        "height": 1088
+      },
+      "tags": [
+        "Witchlight",
+        "Downfall",
+        "Hither",
+        "мост",
+        "блато",
+        "фабрика",
+        "беседка",
+        "Clapperclaw",
+        "Gullop"
+      ],
+      "checksum": {
+        "sha256": "8a5f3b6dab01ef8888a097d485931345f40123aa853de2818db9c037455e243d"
+      }
+    }
+  ]
+}

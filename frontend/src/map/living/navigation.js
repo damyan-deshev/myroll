@@ -14,7 +14,9 @@ export function createNavigation(board = original) {
     const x = Math.floor(token.x / grid.pxPerCell) + 0.5 - grid.cols / 2;
     const y = grid.rows / 2 - Math.floor(token.y / grid.pxPerCell) - 0.5;
     const support = token.surface?.startsWith("relief-") ? "court" : (token.surface ?? "court");
-    return cells.findIndex((c) => (board.relief || c.on === support) && c.x === x && c.y === y);
+    return cells.findIndex(
+      (c) => (board.relief || board.placement === "lift" || c.on === support) && c.x === x && c.y === y
+    );
   }
   function ground(i) {
     const c = cells[i],
@@ -29,7 +31,13 @@ export function createNavigation(board = original) {
     const x = Math.floor(c.x + grid.cols / 2);
     const column = (x >= 26 ? "A" : "") + String.fromCharCode(65 + (x % 26));
     return (
-      labels[c.on] + " · " + column + (grid.rows / 2 - Math.floor(c.y)) + " · " + (h ? "+" + h : 0) + " ft"
+      labels[c.on] +
+      " · " +
+      column +
+      Math.ceil(grid.rows / 2 - c.y) +
+      " · " +
+      (h ? "+" + Math.round(h * 10) / 10 : 0) +
+      " ft"
     );
   }
   // A solid but unusable tile blocks drops onto the floor underneath by default.
@@ -57,6 +65,10 @@ export function createNavigation(board = original) {
   const isRope = (a, b) => a !== b && rope.includes(a) && rope.includes(b);
   // Preview only. The server rechecks both occupancy and the board version on drop.
   function reachable(start, model, taken) {
+    if (board.placement === "lift")
+      return new Map(
+        cells.flatMap((_, i) => (taken.has(i) || i === start ? [] : [[i, start < 0 ? [i] : [start, i]]]))
+      );
     if (start < 0) return new Map(cells.flatMap((_, i) => (taken.has(i) ? [] : [[i, [i]]])));
     const via = new Map([[start, [start]]]),
       dist = new Map([[start, 0]]),
@@ -85,6 +97,18 @@ export function createNavigation(board = original) {
   // boarding and dismount points so climbing follows the visible strand.
   function linePath(path) {
     const out = [ground(path[0])];
+    if (board.placement === "lift" && path.length === 2) {
+      const a = out[0],
+        b = ground(path[1]);
+      const lift = Math.min(3.35, 0.53 + 0.32 * a.distanceTo(b));
+      for (let i = 1; i <= 12; i++) {
+        const t = i / 12,
+          p = a.clone().lerp(b, t);
+        p.y += lift * Math.sin(t * Math.PI);
+        out.push(p);
+      }
+      return out;
+    }
     for (let i = 1; i < path.length; i++) {
       const a = ground(path[i - 1]);
       const b = ground(path[i]);

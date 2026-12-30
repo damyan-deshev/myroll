@@ -44,7 +44,7 @@ import {
   PLAYER_DISPLAY_CHANNEL
 } from "./playerDisplayTransport";
 import { AtlasPicker, initialLevels } from "./map/living/AtlasPicker";
-import { atlasEntry } from "./map/living/catalog";
+import { atlasEntry, DOWNFALL, downfallPieces } from "./map/living/catalog";
 import { LivingMap } from "./map/living/LivingMap";
 import { renderTokensFromSceneTokens } from "./map/tokenProjection";
 import { MapRenderer } from "./map/MapRenderer";
@@ -6821,7 +6821,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   );
   const selectedAtlas = atlasEntry(selectedSceneMap?.map.terrain);
   const relief = !!selectedSceneMap?.view_relief && !!selectedAtlas?.reliefId;
-  const atlasLevels = selectedAtlas ? `${selectedAtlas.levels} нива` : "";
+  const atlasLevels = selectedAtlas?.id === DOWNFALL ? "Hither" : selectedAtlas ? `${selectedAtlas.levels} нива` : "";
   const fogQuery = useQuery({
     queryKey: ["scene-map-fog", selectedSceneMap?.id],
     queryFn: () => api.sceneMapFog(selectedSceneMap!.id),
@@ -7716,6 +7716,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
       {mapPickerOpen || advancedInterface ? <div className="map-picker" aria-label="Избор на карта" aria-busy={chooseMap.isPending}>
         <AtlasPicker key={selectedBundledPackId} maps={bundledMapsQuery.data ?? []} disabled={chooseMap.isPending}
           onSelect={(map, living, relief) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living, relief })} />
+        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
+          <button type="button" className="downfall-feature" disabled={chooseMap.isPending}
+            onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-v1", assetId: "witchlight.downfall.d4-d6", living: true })}>
+            <img src="/terrain/downfall-v1/preview.jpg" alt="" />
+            <span><strong>Witchlight · Downfall · D4–D6</strong><small>Фабриката, мостът и беседката · 33 подвижни фигурки</small></span>
+          </button>
+        )}
         {featuredCourt && <button type="button" className="living-feature" disabled={chooseMap.isPending}
           onClick={() => startMapChoice({ kind: "bundled", packId: featuredCourt.pack_id, assetId: featuredCourt.id, living: true })}>
           <img src="/terrain/obsidian-v1/preview.jpg" alt="" />
@@ -7979,6 +7986,9 @@ function MapScopeWidget(props: SharedWidgetProps) {
               <option value="red">Страж</option>
               <option value="wolf">Вълк</option>
               <option value="chest">Сандък</option>
+              {selectedAtlas?.id === DOWNFALL && Object.entries(downfallPieces).map(([id, name]) =>
+                <option key={id} value={id}>{name}</option>
+              )}
             </select>
           </label>
           <label>

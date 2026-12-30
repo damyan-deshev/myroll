@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "categoryKey": "hither.downfall",
+  "grid": {
+    "cols": 35,
+    "rows": 17,
+    "type": "square",
+    "feetPerCell": 5,
+    "pxPerCell": 64,
+    "offsetX": 0,
+    "offsetY": 0
+  },
+  "assets": [
+    {
+      "id": "witchlight.downfall.d4-d6",
+      "file": "map.webp"
+    }
+  ]
+}

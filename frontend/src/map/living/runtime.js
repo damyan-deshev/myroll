@@ -88,19 +88,20 @@ function travel(actor, points) {
 }
 
 // Gallery-only pieces. This mode has no campaign link or editing callbacks.
-function previewTokens({ grid, positions, cells }) {
+function previewTokens({ grid, positions, cells, preview }) {
   const { cols, rows, pxPerCell: unit } = grid;
-  return Object.entries(positions).map(([miniature, index], i) => {
+  const seeds = preview ?? Object.entries(positions).map(([miniature, cell]) => ({ miniature, cell }));
+  return seeds.map(({ miniature, cell: index, rotation = 0, size = 0.78 }, i) => {
     const c = cells[index];
     return {
       miniature,
       id: String(i + 127),
       x: (cols / 2 + c.x) * unit,
       y: (rows / 2 - c.y) * unit,
-      width: unit * 0.78,
-      height: unit * 0.78,
+      width: unit * size,
+      height: unit * size,
       surface: c.on,
-      rotation: 0,
+      rotation,
       style: { opacity: 1 }
     };
   });
@@ -110,21 +111,24 @@ export function createBoard(el, payload, events, layout) {
   const demo = events.demo && layout ? previewTokens(layout) : null;
   const navigation = createNavigation(layout);
   const { cells, ground, cellOf, hits, reachable, linePath, describe, isRope } = navigation;
+  const lift = layout?.placement === "lift";
   const factor = layout ? Math.max(layout.grid.cols / 24, layout.grid.rows / 18) : 1;
   const height3D = layout?.cells.reduce((max, cell) => Math.max(max, cell.z), 0) ?? 0;
   const natural = layout?.relief,
     waterfall = layout?.landscape === "cliff";
   const vertical = height3D > 5 || layout?.boss;
   const cineDistance = layout ? (natural ? 40 : vertical ? 36 : 30) * factor : 24.9;
-  const focusHeight = natural
-    ? waterfall
-      ? 2.15
-      : 0.4
-    : vertical
-      ? height3D * 0.39 + 0.36
-      : layout?.labels.deck2
-        ? 2.3
-        : 1.38;
+  const focusHeight = lift
+    ? 1.3
+    : natural
+      ? waterfall
+        ? 2.15
+        : 0.4
+      : vertical
+        ? height3D * 0.39 + 0.36
+        : layout?.labels.deck2
+          ? 2.3
+          : 1.38;
   // Frame the high ornament and the front corners in the initial shot.
   // Keep the lens fixed while orbiting, including the 180 degree turn.
   let portrait = 0,
@@ -232,12 +236,20 @@ export function createBoard(el, payload, events, layout) {
               Math.max(landscape, portrait / camera.aspect) * (drift ? 0.91 : 1.025)
             )
           : Math.max(11.84 / camera.aspect, drift ? 6.78 : 8.24);
-      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(half / dist));
+      camera.fov = T.MathUtils.radToDeg(
+        2 * Math.atan((lift ? Math.max(19.2 / camera.aspect, 7.65) : half) / dist)
+      );
       camera.zoom = zoom;
     } else {
       camera = flat;
       const top = view === "plan";
-      const span = top ? 19.5 * factor : Math.max(21.3 * factor, vertical ? height3D + factor * 11 + 4 : 0);
+      const span = lift
+        ? top
+          ? 20
+          : 19
+        : top
+          ? 19.5 * factor
+          : Math.max(21.3 * factor, vertical ? height3D + factor * 11 + 4 : 0);
       const px = Math.min(w / ((top ? 25.4 : 30.8) * factor), h / span) * zoom;
       camera.left = -w / 2 / px;
       camera.right = -camera.left;
@@ -264,8 +276,21 @@ export function createBoard(el, payload, events, layout) {
           : layered
             ? 0.435
             : 0.25;
-    phi =
-      view === "cine" ? (natural ? (waterfall ? 0.58 : 0.93) : layout ? 0.5 : 0.222) : layered ? 0.475 : 0.93;
+    phi = lift
+      ? view === "cine"
+        ? 0.7
+        : 0.88
+      : view === "cine"
+        ? natural
+          ? waterfall
+            ? 0.58
+            : 0.93
+          : layout
+            ? 0.5
+            : 0.222
+        : layered
+          ? 0.475
+          : 0.93;
     zoom = 1;
     panX = panY = driftA = driftH = 0;
     turn = null;
@@ -279,7 +304,28 @@ export function createBoard(el, payload, events, layout) {
   function command(action) {
     if (drag || spin) return;
     steady();
+    if (lift && ["D4", "D5", "D6"].includes(action)) {
+      drift = false;
+      view = "cine";
+      home();
+      const direction = action === "D4" ? -1 : action === "D6" ? 1 : 0;
+      panX = 10 * direction;
+      panY = -direction - 0.5;
+      theta = direction ? 0.09 * direction : 0.196;
+      phi = direction ? 0.87 : 0.5;
+      zoom = Math.min(
+        4.5,
+        Math.max(19.2 / film.aspect, 7.65) /
+          (direction ? Math.max(6.6 / film.aspect, 5.85) : Math.max(5.67 / film.aspect, 2.58))
+      );
+      frame();
+      return;
+    }
     switch (action) {
+      case "roofs":
+        world?.toggleRoofs?.();
+        renderer.shadowMap.needsUpdate = dirty = true;
+        break;
       case "cine":
       case "plan":
       case "scene":
@@ -476,11 +522,13 @@ export function createBoard(el, payload, events, layout) {
     if (via) guide.show(via);
     dirty = true;
     events.hint(
-      layered
-        ? natural
-          ? "Пусни върху камък или дънер, за да се качиш."
-          : "Влачи до светла точка. При застъпване смени нивото с Tab, колелото или задържане."
-        : "Пусни фигурата върху картата."
+      lift
+        ? "Постави фигурката на свободна точка. Можеш да я оставиш и във водата."
+        : layered
+          ? natural
+            ? "Пусни върху камък или дънер, за да се качиш."
+            : "Влачи до светла точка. При застъпване смени нивото с Tab, колелото или задържане."
+          : "Пусни фигурата върху картата."
     );
   }
   function aim(x, y, delta = 0) {
@@ -638,11 +686,15 @@ export function createBoard(el, payload, events, layout) {
   const invalidate = () => {
     dirty = true;
   };
-  const loaded = layout
-    ? atlasWorld(scene, payload, layout, clock, signal, invalidate)
-    : layered
-      ? courtyard(scene, clock, signal, invalidate)
-      : tabletop(scene, payload, unit, invalidate, signal);
+  const loaded = lift
+    ? import("./downfall/world.js").then(({ downfallWorld }) =>
+        downfallWorld(scene, layout, signal, invalidate)
+      )
+    : layout
+      ? atlasWorld(scene, payload, layout, clock, signal, invalidate)
+      : layered
+        ? courtyard(scene, clock, signal, invalidate)
+        : tabletop(scene, payload, unit, invalidate, signal);
   loaded
     .then((result) => {
       world = result;

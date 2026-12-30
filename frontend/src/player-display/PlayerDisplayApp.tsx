@@ -1,4 +1,4 @@
-import { isAtlas } from "../map/living/catalog";
+import { isAtlas, isDownfallPiece } from "../map/living/catalog";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -59,7 +59,7 @@ function tokenPayloadFromUnknown(value: unknown): PublicMapToken | null {
   return {
     id,
     surface: payloadString(raw, "surface"),
-    miniature: model === "azure" || model === "red" || model === "wolf" || model === "chest" ? model : null,
+    miniature: model === "azure" || model === "red" || model === "wolf" || model === "chest" || isDownfallPiece(model) ? model : null,
     entity_id: payloadString(raw, "entity_id"),
     asset_id: payloadString(raw, "asset_id"),
     asset_url: payloadString(raw, "asset_url"),

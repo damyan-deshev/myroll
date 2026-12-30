@@ -522,3 +522,50 @@
     margin-left: auto;
   }
 }
+
+.map-picker .downfall-feature {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  border-radius: 10px;
+  padding: 0;
+  overflow: hidden;
+  background: #123336;
+  color: #ffe4b2;
+}
+.downfall-feature img {
+  width: 27%;
+  max-width: 205px;
+  aspect-ratio: 2.4;
+  object-fit: cover;
+}
+.downfall-feature small {
+  display: block;
+  font-size: 12px;
+  color: #c8e3d8;
+  margin-top: 5px;
+}
+.living-roster select {
+  position: sticky;
+  left: 0;
+  flex: 0 0 auto;
+  min-width: 118px;
+  width: auto;
+  color: #eff6ea;
+  background: #182f33;
+  border: 1px solid #516367;
+  border-radius: 6px;
+  padding: 4px;
+  z-index: 1;
+}
+.living-roster:has(select) button[data-piece] {
+  flex-shrink: 0;
+}
+.living-roster:has(select) button[aria-label="Върни последния ход"] {
+  position: sticky;
+  right: 0;
+  flex: 0 0 auto;
+  background: #294247;
+}

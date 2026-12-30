@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "collections": {
+    "Witchlight": {
+      "groups": {
+        "Hither": {
+          "categories": [
+            {
+              "categoryKey": "hither.downfall",
+              "path": "hither/downfall"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

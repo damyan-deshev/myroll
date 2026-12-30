@@ -11,12 +11,16 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app import downfall
 from backend.app.api.errors import api_error
 from backend.app.atlas import compile_board
 from backend.app.db.models import CampaignMap, SceneMapToken
 from backend.app.relief import compile_relief
 
-Miniature = Literal["azure", "red", "wolf", "chest"]
+Miniature = Literal[
+    "azure", "red", "wolf", "chest", "ickrind", "ember", "clapperclaw", "old-king",
+    "gullop", "knight", "harpist", "courtier", "snoodle",
+]
 COURT = "obsidian-v1"
 TABLE = "table-v1"
 ROOT = Path(__file__).resolve().parents[2] / "bundled" / "terrain"
@@ -38,7 +42,8 @@ if len(BY_IMAGE) != len(BOARDS):
 RELIEF_PLANS = json.loads((ROOT / "atlas-v1" / "relief.json").read_text())
 RELIEF_IDS = {key: key.replace("rise-", "relief-", 1) for key in RELIEF_PLANS}
 RELIEFS = {RELIEF_IDS[k]: compile_relief(p, PLANS[k]) for k, p in RELIEF_PLANS.items()}
-LAYOUTS = {**BOARDS, **RELIEFS}
+BY_IMAGE[downfall.BOARD["source"], downfall.ART["image"]["width"], downfall.ART["image"]["height"]] = downfall.KIND
+LAYOUTS = {**BOARDS, **RELIEFS, downfall.KIND: downfall.BOARD}
 SUPPORTS = {
     key: {(c["on"], c["x"], c["y"]): i for i, c in enumerate(b["cells"])}
     for key, b in LAYOUTS.items()
@@ -47,6 +52,7 @@ OUTDOOR_CELLS = {
     key: {(c["x"], c["y"]): i for i, c in enumerate(b["cells"])}
     for key, b in RELIEFS.items()
 }
+OUTDOOR_CELLS[downfall.KIND] = downfall.CELL
 CELLS = BOARD["cells"]
 GRID = BOARD["grid"]
 CELL_BY_SUPPORT = SUPPORTS[COURT]
@@ -116,6 +122,9 @@ def route(token: SceneMapToken, target: int, tokens: list[SceneMapToken], kind: 
     if start is None:
         # An off-board marker from a flat map can be placed explicitly from the GM's roster.
         return [target]
+    if kind == downfall.KIND:
+        # The GM picks up a physical piece. No path or swimming simulation.
+        return [start, target]
     queue = [(0, start)]
     distance, parent = {start: 0}, {}
     while queue:

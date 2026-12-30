@@ -137,7 +137,7 @@ export type TokenStyle = {
 };
 
 export type Terrain = "obsidian-v1" | "table-v1" | import("./map/living/catalog").AtlasId;
-export type Miniature = "azure" | "red" | "wolf" | "chest";
+export type Miniature = keyof typeof import("./map/living/catalog").downfallPieces | "azure" | "red" | "wolf" | "chest";
 export type Landing = { cell: number } | { x: number; y: number };
 export type TerrainResult = {
   board: TokensResponse;

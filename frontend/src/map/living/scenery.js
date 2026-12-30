@@ -47,8 +47,8 @@ export function lights(scene, renderer, court) {
   if (!court) key.shadow.mapSize.set(1024, 1024);
 }
 const base = "/terrain/obsidian-v1/";
-async function loadGeometry(name, signal) {
-  const response = await fetch(base + name + ".glb.gz", { signal });
+export async function loadGeometry(name, signal, folder = base) {
+  const response = await fetch(folder + name + ".glb.gz", { signal });
   if (!response.ok) throw Error("Missing " + name + " geometry");
   const data = await response.arrayBuffer();
   const packed = new Uint8Array(data)[0] === 0x1f;
