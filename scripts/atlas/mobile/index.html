@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="bg">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d131b" />
+    <title>MyRoll · Атлас на картите</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/atlas.css" />
+    <script type="module" src="/atlas.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="./"><img src="/mark.svg" width="36" height="36" alt="" />MyRoll</a>
+        <button id="saved" aria-pressed="false"><i data-icon="save"></i>Запазени <span>0</span></button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="intro">
+        <h1>Атлас на картите</h1>
+        <div class="tools">
+          <label class="search"
+            ><i data-icon="search"></i
+            ><input
+              id="query"
+              type="search"
+              aria-label="Търси карти"
+              placeholder="Име, терен или тема"
+              autocomplete="off"
+          /></label>
+          <button id="filter" aria-label="Филтри"><i data-icon="tune"></i>Филтри</button>
+        </div>
+      </section>
+      <nav id="categories" aria-label="Категории"></nav>
+      <div class="status">
+        <span id="summary" role="status">Зареждане на атласа…</span>
+        <button id="reset" hidden>Изчисти</button>
+      </div>
+      <section id="cards" aria-label="Карти"></section>
+      <div id="more"></div>
+      <button id="top" hidden aria-label="Към началото"><i data-icon="top"></i></button>
+    </main>
+    <dialog id="filters" aria-label="Филтри">
+      <form method="dialog">
+        <div class="row">
+          <h2>Филтри</h2>
+          <button value="cancel" aria-label="Затвори"><i data-icon="close"></i></button>
+        </div>
+        <label
+          >Тема<select id="theme">
+            <option value="">Всички теми</option>
+          </select></label
+        >
+        <label
+          >Брой нива<select id="levels">
+            <option value="">Всички нива</option>
+          </select></label
+        >
+        <label
+          >Релеф<select id="outdoor">
+            <option value="">Всички терени</option>
+          </select></label
+        >
+        <label class="check"><input id="recent" type="checkbox" /> Само новите карти</label>
+        <div class="row">
+          <button id="clear" type="button">Изчисти</button><button class="gold" value="apply">Приложи</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="viewer" aria-label="Преглед на карта">
+      <div class="viewer">
+        <div class="row viewer-title">
+          <div>
+            <small id="position"></small>
+            <h2 id="name"></h2>
+          </div>
+          <button id="like" aria-label="Запази картата"><i data-icon="save"></i></button>
+          <button id="close" aria-label="Затвори прегледа"><i data-icon="close"></i></button>
+        </div>
+        <nav id="modes" aria-label="Изглед"></nav>
+        <div class="stage">
+          <div id="surface"></div>
+          <div id="loading" role="status"></div>
+          <button id="expand" aria-label="Разгъни картата"><i data-icon="expand"></i></button>
+        </div>
+        <div class="camera" role="toolbar" aria-label="Камера">
+          <button data-cmd="home" aria-label="Начален изглед"><i data-icon="home"></i></button>
+          <button data-cmd="out" aria-label="Отдалечи"><i data-icon="minus"></i></button>
+          <button data-cmd="in" aria-label="Приближи"><i data-icon="plus"></i></button>
+          <button data-cmd="flip" aria-label="Завърти на 180°">180°</button>
+          <button data-cmd="plan" aria-label="Отгоре"><i data-icon="layers"></i></button>
+          <button data-cmd="play" aria-label="Пауза"><i data-icon="pause"></i></button>
+        </div>
+        <section class="description">
+          <small id="metadata"></small>
+          <p id="about"></p>
+        </section>
+        <div class="row actions">
+          <button id="prev" aria-label="Предишна карта"><i data-icon="prev"></i></button>
+          <button id="find"><i data-icon="similar"></i>Подобни</button>
+          <button id="next" aria-label="Следваща карта"><i data-icon="next"></i></button>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>

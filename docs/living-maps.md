@@ -56,6 +56,20 @@ python -m scripts.index_maps --pack myroll_battle_maps_production_v1 --html MyRo
 
 The optional HTML file contains thumbnails, keyword search and 24 precomputed neighbours per map. Open a scene directly from a card. Use `--url` for a different MyRoll frontend. Set `MYROLL_MAP_SEARCH_DIR` to relocate the entire model, cache and index directory, `MYROLL_AUTO_INDEX=0` for CLI-only updates, or `MYROLL_EMBED_DEVICE=cpu` to override Apple GPU selection. Queries stay local. The catalog excludes campaign uploads and private player state.
 
+### Mobile atlas
+
+Build a read-only site from the production HTML export above. Use the project virtual environment, the frontend dependencies and the `cwebp` command. Start with a fresh output directory for each release.
+
+```sh
+source .venv/bin/activate
+python -m scripts.atlas.mobile MyRoll-Atlas.html artifacts/mobile-atlas/dist
+python -m http.server 18861 --bind 127.0.0.1 --directory artifacts/mobile-atlas/dist
+```
+
+Preview at [localhost](http://127.0.0.1:18861/). Deploy the contents of `dist` at the root of a private static site. The export includes the bundled artwork, WebGL viewer, terrain and search catalog. It runs independently of the GM server. Repeat the export and deploy after changing the maps or engine. For changes confined to the page in `scripts/atlas/mobile/`, add `--page-only` to the build command to reuse the generated assets.
+
+Open `/?show=relief` or `/?show=falls` to start with a collection. Tap a card to compare its views, drag to rotate, or copy the browser address to return to the same map and view. Search matches words in the catalog. **Подобни** uses the precomputed neighbours. **Запазени** stores bookmarks in the current browser.
+
 ## State and visibility
 
 The scene map stores the view choice. A token retains its source-image pixel coordinates, miniature and supporting surface. Moving on the original 2D image places the token back on the ground. Renaming it or resizing it preserves its level. On multi-level maps each figure occupies one playable cell. A figure underneath a bridge can share the same source coordinates with a figure on it. The flat table accepts positions in the original image's coordinate system.
