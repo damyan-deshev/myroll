@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "categoryKey": "hither.lake",
+  "grid": {
+    "cols": 85,
+    "rows": 75,
+    "type": "square",
+    "feetPerCell": 5,
+    "pxPerCell": 40,
+    "offsetX": 0,
+    "offsetY": 0
+  },
+  "assets": [
+    {
+      "id": "witchlight.downfall.lake",
+      "file": "lake.webp"
+    }
+  ]
+}

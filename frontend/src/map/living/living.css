@@ -569,3 +569,16 @@
   flex: 0 0 auto;
   background: #294247;
 }
+.projection-host:empty { display: none; }
+.projection-actions select, .living-bar select {
+  max-width: 10.1rem;
+  color: #efe7d5;
+  background: #192e32;
+  border: 1px solid #53696b;
+  border-radius: 6px;
+  padding: 4px;
+  width: auto;
+  font-size: 13px;
+}
+.projection-actions { flex-wrap: wrap; }
+.projection-actions select { min-width: 0; flex: 1; }

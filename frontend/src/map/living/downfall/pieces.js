@@ -1,5 +1,6 @@
 import * as T from "three";
 import { Batch, bucket, random, tau } from "./craft.js";
+import { tree } from "./lake.js";
 import { release } from "../scenery.js";
 
 const twig = 0x5d3828,
@@ -152,11 +153,42 @@ function snoodle(b) {
   for (let i = 0; i < 6; i++) b.chip(0x405e36, 0, 0.444, -0.349 + i * 0.088, 0.047, 0.061, 0.064);
 }
 
+const lakeRoles = ["mender", "toad", "boulder", "merrow", "merchant", "sentry", "barkless", "sprite", "elf"];
+function lakePiece(b, r, role) {
+  if (role === "boulder") b.chip(0x75796a, 0, 0.204, 0, 0.64, 0.34, 0.64);
+  else if (role === "barkless") {
+    tree(b, r, 0, 0, 7.56, true);
+    b.beam(0x8a7863, [0, 3.8, 0], [-1.5, 5.8, -1.5], 0.32, 0.081);
+    for (let i = 0; i < 4; i++)
+      b.seed(0x38281c, 0.2 + Math.sin(i) * 0.56, 1.96 + i * 0.49, 0.57, 0.147, 0.206, 0.091);
+  } else if (role === "toad") {
+    frog(b, r, 0.39, 0x597545, false);
+    for (const s of [-1, 1]) b.seed(0x719348, 0.29 * s, 0.26, -0.088, 0.154, 0.133, 0.226);
+  } else if (role === "sentry" || role === "mender") {
+    court(b, r, "courtier");
+    b.beam(twig, [0.41, 0.148, 0], [0.41, 1.26, 0], 0.024);
+    if (role === "sentry") b.chip(0xb4bdaf, 0.41, 1.32, 0, 0.095, 0.21, 0.076);
+    else b.ring(flax, 0.41, 1.19, 0, 0.066, 0.015, [0, 0, 0]);
+  } else {
+    const tone =
+      role === "merchant" ? 0x413041 : role === "elf" ? 0x82b4ba : role === "sprite" ? 0xbac876 : 0x3e7367;
+    b.drum(tone, 0, 0.43, 0, 0.32, 0.56, 0.14);
+    b.seed(tone, 0, 0.78, 0, 0.206, 0.237, 0.18);
+    if (role === "sprite")
+      for (const s of [-1, 1]) b.seed(flax, 0.32 * s, 0.64, -0.1, 0.143, 0.4, 0.059, [0, 0, -s * 0.59]);
+    if (role === "merchant") b.drum(0x382638, 0, 0.99, -0.045, 0.324, 0.36, 0.034);
+    if (role === "elf")
+      for (const s of [0, 0.068]) b.beam(flax, [s, 0.76, 0.16], [s + 0.28, 0.5, 0.46], 0.028);
+    if (role === "merrow")
+      for (const s of [-1, 0, 1]) b.beam(hemp, [0.29, 0.21, 0], [0.29 + s * 0.115, 1.35, 0], 0.019);
+  }
+}
 export function figurine(kit, scarecrow, unit) {
   return (token) => {
     const role = token.miniature;
     if (
       ![
+        ...lakeRoles,
         "clapperclaw",
         "snoodle",
         "ember",
@@ -185,7 +217,8 @@ export function figurine(kit, scarecrow, unit) {
     } else {
       const b = new Batch();
       cork(b, r);
-      if (role === "snoodle") snoodle(b);
+      if (lakeRoles.includes(role)) lakePiece(b, r, role);
+      else if (role === "snoodle") snoodle(b);
       else if (role === "ember") {
         const glow = new Batch();
         for (let i = 0; i < 8; i++) {

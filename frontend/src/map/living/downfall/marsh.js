@@ -1,16 +1,18 @@
 import * as T from "three";
 import { Batch, random, tau } from "./craft.js";
 
-function lake(scene, time) {
+function lake(scene, time, panoramic) {
   const mat = new T.ShaderMaterial({
-    uniforms: { time },
+    uniforms: { time, panoramic, lakeOffset: { value: scene.position } },
     vertexShader: `
     varying vec3 p;
-    void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}
+    void main(){p=vec3(position.x,-.018,-position.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
   `,
     fragmentShader: `
     uniform float time;
     varying vec3 p;
+    uniform vec3 lakeOffset;
+    uniform bool panoramic;
     float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
     float noise(vec2 p){
       vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
@@ -27,7 +29,7 @@ function lake(scene, time) {
       float d=min(bank,max(abs(uv.y)-.51,abs(uv.x)-5.));
       float sky=smoothstep(.04,3.,d+.52*(wave-.45));
       float eddy=sin(bank*21.+h*5.-3.*t);
-      vec3 v=normalize(cameraPosition-p);
+      vec3 v=normalize(cameraPosition-lakeOffset-p);
       float f=pow(1.-abs(v.y),3.);
       vec3 col=mix(vec3(.008,.025,.018),vec3(.013,.067,.078)+drift*vec3(.022,.075,.062)+f*.34,sky);
       col+=vec3(.05,.085,.075)*smoothstep(.59,.87,wave);
@@ -37,14 +39,15 @@ function lake(scene, time) {
       float lamp=abs(abs(uv.x+.31*drift)-4.96);
       col+=vec3(1.,.352,.058)*smoothstep(.26,.86,wave)*exp(-lamp*2.35-abs(uv.y-.18)*.632);
       col+=vec3(.54,.235,.05)*smoothstep(.52,.92,wave)*exp(-abs(uv.x+10.+drift)*.6-abs(uv.y-5.7)*.4);
-      col=mix(col,vec3(.072,.169,.171),smoothstep(9.,19.,length(uv*vec2(.4,1.))));
+      float fade=panoramic?smoothstep(46.,68.,length(uv-vec2(14.,28.))):smoothstep(9.,19.,length(uv*vec2(.4,1.)));
+      col=mix(col,vec3(.072,.169,.171),fade);
       gl_FragColor=vec4(col,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
   `
   });
-  const water = new T.Mesh(new T.PlaneGeometry(220, 220), mat);
+  const water = new T.Mesh(new T.PlaneGeometry(540, 540), mat);
   water.rotation.x = -Math.PI * 0.5;
   water.position.y = -0.018;
   scene.add(water);
@@ -110,7 +113,7 @@ function reedBed() {
   }
   return b.mesh();
 }
-function cloud(scene, smoke) {
+export function cloud(scene, smoke) {
   const array = new Uint8Array(64 * 64 * 4);
   for (let i = 0; i < 4096; i++) {
     const a = Math.max(0, 1 - Math.hypot((i % 64) - 31.5, Math.floor(i / 64) - 31.5) / 32);
@@ -139,7 +142,8 @@ export function marsh(scene) {
     glow = cloud(scene, false),
     haze = cloud(scene, true),
     update = [];
-  lake(scene, time);
+  const panoramic = { value: false };
+  lake(scene, time, panoramic);
   const greenery = reedBed();
   scene.add(greenery);
   const fixtures = new Batch();
@@ -252,6 +256,7 @@ export function marsh(scene) {
   }
   return {
     greenery,
+    panoramic,
     advance(t, closed) {
       time.value = t;
       for (const fn of update) fn(t, closed);

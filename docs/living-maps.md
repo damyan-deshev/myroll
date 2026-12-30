@@ -1,6 +1,6 @@
 # Playing a 3D map
 
-For a prepared adventure, see [Downfall D4–D6 and the operating guide for building the next table](adventure-tables.md). The Witchlight pack has a dedicated card in the map picker. Adding it to a new scene places its movable cast once. Each screen has its own camera presets and removable roofs.
+For a prepared adventure, see [Downfall and the operating guide for building the next table](adventure-tables.md). In the map picker choose D4–D6 for the bridge or D1–D19 for the lake. Each board has its own positions and fog. On the lake choose **По простора** to follow the washing from the factory to the cottage, or **D4–D6** to isolate the bridge without changing boards. The controls under **Играчите виждат** steer the public camera independently of the main GM view.
 
 Open **Игра → Карта** at [the GM table](http://127.0.0.1:5173/gm/map). The [player display](http://127.0.0.1:5173/player) has an independent camera.
 

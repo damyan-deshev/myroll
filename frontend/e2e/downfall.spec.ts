@@ -50,7 +50,7 @@ test("Downfall keeps one table across all three views and moves independent pawn
   await page.goto("/gm/map");
   await page.getByLabel("Сцена", { exact: true }).filter({ visible: true }).waitFor();
   await page.getByRole("button", { name: "Добави карта", exact: true }).click();
-  await page.locator(".downfall-feature").click({ timeout: 45000 });
+  await page.locator(".downfall-feature:not(.lake-feature)").click({ timeout: 45000 });
   const gm = page.locator(".living-gm");
   await expect(gm).toHaveAttribute("data-ready", "true", { timeout: 30000 });
   const doll = gm.locator('[data-piece="clapperclaw"]');
@@ -271,5 +271,81 @@ test("Downfall keeps one table across all three views and moves independent pawn
   await expect(flat).toHaveAttribute("data-fog", "3");
   await expect(player.locator(".map-token")).toHaveCount(0);
   expect(await imageStats()).toEqual([0, 0]);
+  expect(errors).toEqual([]);
+});
+test("Murky Lake zooms to every site, follows the washing and isolates the bridge", async ({
+  page,
+  context,
+  request
+}, info) => {
+  test.setTimeout(110_000);
+  const errors: string[] = [];
+  const watch = (p: Page) => {
+    p.on("pageerror", (error) => errors.push(error.message));
+    p.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.location().url + " " + m.text());
+    });
+  };
+  watch(page);
+  const campaign = await (
+    await request.post(api + "/api/campaigns", { data: { name: "Downfall " + Date.now() } })
+  ).json();
+  const link = api + "/api/campaigns/" + campaign.id;
+  const session = await (await request.post(link + "/sessions", { data: { title: "Crossing" } })).json();
+  const scene = await (
+    await request.post(link + "/scenes", { data: { title: "Bridge", session_id: session.id } })
+  ).json();
+  await page.addInitScript(({ key, selection }) => sessionStorage.setItem(key, JSON.stringify(selection)), {
+    key: WORKSPACE_SELECTION_KEY,
+    selection: { campaignId: campaign.id, sessionId: session.id, sceneId: scene.id }
+  });
+  await page.goto("/gm/map");
+  await page.getByLabel("Сцена", { exact: true }).filter({ visible: true }).waitFor();
+  await page.getByRole("button", { name: "Добави карта", exact: true }).click();
+  await page.locator(".lake-feature").click({ timeout: 45000 });
+  const gm = page.locator(".living-gm");
+  await expect(gm).toHaveAttribute("data-ready", "true", { timeout: 30000 });
+  const doll = gm.locator('[data-piece="clapperclaw"]');
+  await expect(gm.locator("[data-piece]")).toHaveCount(89);
+  await expect(doll).toContainText("Мост");
+  const visit = gm.getByLabel("Локация в Downfall");
+  for (let i = 1; i <= 19; i++) {
+    await visit.selectOption("D" + i);
+    await expect(gm.locator("canvas")).toHaveAttribute("data-section", "D" + i);
+    await nextFrames(page);
+    if ([2, 4, 10, 12, 13, 16, 19].includes(i))
+      await gm.screenshot({ path: info.outputPath("gm-D" + i + ".jpg") });
+  }
+  await gm.getByRole("button", { name: "D4–D6", exact: true }).click();
+  await expect(gm.locator("canvas")).toHaveAttribute("data-section", "close");
+  await nextFrames(page);
+  await gm.screenshot({ path: info.outputPath("isolated.jpg") });
+  await page.getByRole("button", { name: "Покажи на играчите", exact: true }).click();
+  const rail = page.locator(".flow-play-rail");
+  const player = await context.newPage();
+  watch(player);
+  await player.goto("/player");
+  const board = player.locator(".living-player");
+  await expect(board).toHaveAttribute("data-ready", "true", { timeout: 30000 });
+  const go = rail.getByLabel("Локация в Downfall");
+  const take = async (name: string) => {
+    await expect(board.locator("canvas")).toHaveAttribute("data-section", name);
+    await nextFrames(player, 6);
+    await player.screenshot({ path: info.outputPath(name + ".jpg"), quality: 96 });
+  };
+  await take("lake");
+  for (const name of ["route", "D12", "D2", "D13", "close"]) {
+    await go.selectOption(name);
+    await take(name);
+  }
+  await expect(gm.locator("canvas")).toHaveAttribute("data-section", "close");
+  await page.getByText("Мъгла и разкриване", { exact: true }).click();
+  await page.getByRole("button", { name: "Започни със скрита карта" }).click();
+  await expect(board.locator("canvas")).toHaveAttribute("data-fog", "1", { timeout: 15000 });
+  await go.selectOption("route");
+  await take("route");
+  await page.getByRole("button", { name: "Разкрий всичко", exact: true }).click();
+  await expect(board.locator("canvas")).toHaveAttribute("data-fog", "2", { timeout: 15000 });
+  await take("route");
   expect(errors).toEqual([]);
 });

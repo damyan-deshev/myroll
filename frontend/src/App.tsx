@@ -44,7 +44,7 @@ import {
   PLAYER_DISPLAY_CHANNEL
 } from "./playerDisplayTransport";
 import { AtlasPicker, initialLevels } from "./map/living/AtlasPicker";
-import { atlasEntry, DOWNFALL, downfallPieces } from "./map/living/catalog";
+import { atlasEntry, DOWNFALL, LAKE, downfallPieces } from "./map/living/catalog";
 import { LivingMap } from "./map/living/LivingMap";
 import { renderTokensFromSceneTokens } from "./map/tokenProjection";
 import { MapRenderer } from "./map/MapRenderer";
@@ -6821,7 +6821,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   );
   const selectedAtlas = atlasEntry(selectedSceneMap?.map.terrain);
   const relief = !!selectedSceneMap?.view_relief && !!selectedAtlas?.reliefId;
-  const atlasLevels = selectedAtlas?.id === DOWNFALL ? "Hither" : selectedAtlas ? `${selectedAtlas.levels} нива` : "";
+  const atlasLevels = selectedAtlas?.id === DOWNFALL || selectedAtlas?.id === LAKE ? "Hither" : selectedAtlas ? `${selectedAtlas.levels} нива` : "";
   const { data: display } = useQuery({
     queryKey: ["player-display"],
     queryFn: api.playerDisplay,
@@ -7737,6 +7737,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
             <span><strong>Witchlight · Downfall · D4–D6</strong><small>Фабриката, мостът и беседката · 33 подвижни фигурки</small></span>
           </button>
         )}
+        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
+          <button type="button" className="downfall-feature lake-feature" disabled={chooseMap.isPending}
+            onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-v1", assetId: "witchlight.downfall.lake", living: true })}>
+            <img src="/terrain/downfall-v1/lake.jpg" alt="" />
+            <span><strong>Witchlight · Downfall · D1–D19</strong><small>Цялото езеро · 89 фигурки · четирите простора</small></span>
+          </button>
+        )}
         {featuredCourt && <button type="button" className="living-feature" disabled={chooseMap.isPending}
           onClick={() => startMapChoice({ kind: "bundled", packId: featuredCourt.pack_id, assetId: featuredCourt.id, living: true })}>
           <img src="/terrain/obsidian-v1/preview.jpg" alt="" />
@@ -8001,7 +8008,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
               <option value="red">Страж</option>
               <option value="wolf">Вълк</option>
               <option value="chest">Сандък</option>
-              {selectedAtlas?.id === DOWNFALL && Object.entries(downfallPieces).map(([id, name]) =>
+              {(selectedAtlas?.id === DOWNFALL || selectedAtlas?.id === LAKE) && Object.entries(downfallPieces).map(([id, name]) =>
                 <option key={id} value={id}>{name}</option>
               )}
             </select>
@@ -8301,6 +8308,7 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
   const [openError, setOpenError] = useState("");
   const previewRef = useRef<HTMLDivElement>(null);
   const [previewWidth, setPreviewWidth] = useState(280);
+  const [remote, setRemote] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (advancedInterface || !previewRef.current || typeof ResizeObserver === "undefined") return;
@@ -8382,8 +8390,9 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
     return <div className="stack">
       <div className="flow-display-state"><strong>{modeLabels[display?.mode ?? ""] ?? "Свързване…"}</strong><small>{status === "connected" ? "Свързан екран" : status === "stale" ? "Връзката се бави" : "Няма свързан екран"}</small></div>
       <div ref={previewRef} className="flow-player-preview" aria-label="Преглед на публичния екран">
-        {display ? <div className="flow-player-preview-stage" style={{ transform: `scale(${previewWidth / 1280})` }}><PlayerDisplaySurface state={display} now={now} reconnecting={displayQuery.isError} /></div> : <p>Зареждане…</p>}
+        {display ? <div className="flow-player-preview-stage" style={{ transform: `scale(${previewWidth / 1280})` }}><PlayerDisplaySurface remote={remote} state={display} now={now} reconnecting={displayQuery.isError} /></div> : <p>Зареждане…</p>}
       </div>
+      <div className="projection-host" ref={setRemote} />
       {showAgain && <small>{target?.map.name}</small>}
       {display?.mode === "map" && !!display.payload.terrain
         ? <small>Влачи за завъртане · Shift за местене · Скрол за мащаб</small>

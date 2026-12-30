@@ -63,7 +63,7 @@ export function bridge(b) {
   }
   for (let i = 0; i < 10; i++) planks(b, 15.19 + i * 0.343, 0.8, -1, 0.321, 1.45, r);
 }
-export function factory(b, roof) {
+export function factory(b, roof, laundry = b) {
   const r = random("balloon");
   // Radial understructure, broken floorboards and bleached outer gallery.
   for (let i = 0; i < 20; i++) {
@@ -181,6 +181,7 @@ export function factory(b, roof) {
     }
   }
   b.beam(wood, [-6.93, 1.239, 3.66], [-6.93, 3.45, 3.66], 0.078);
+  b = laundry;
   const line = [
     [-6.93, 3.45, 3.66],
     [-4.5, 2.81, 6.03],

@@ -21,11 +21,11 @@ try {
     route.fulfill({ contentType: "text/html", body: "<link rel='icon' href='data:,'>" })
   );
   await page.goto("/__downfall");
-  const images = await page.evaluate(async () => {
+  const images = await page.evaluate(async (lake) => {
     const { lights } = await import("/src/map/living/scenery.js");
     const { downfallWorld } = await import("/src/map/living/downfall/world.js");
     const T = await import("/node_modules/.vite/deps/three.js");
-    const layout = await (await fetch("/api/terrain/downfall-v1")).json();
+    const layout = await (await fetch("/api/terrain/" + (lake ? "downfall-lake-v1" : "downfall-v1"))).json();
     const { cols, rows, pxPerCell } = layout.grid;
     const scene = new T.Scene(),
       renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -44,6 +44,7 @@ try {
     plan.position.set(0, 45, 0);
     plan.up.set(0, 0, -1);
     plan.lookAt(0, 0, 0);
+    if (lake) world.district(true, true);
     const map = take(plan, cols * pxPerCell, rows * pxPerCell, "webp");
     for (const [i, t] of layout.preview.entries()) {
       const c = layout.cells[t.cell];
@@ -59,17 +60,27 @@ try {
       actor.piece.rotation.y = (-t.rotation * Math.PI) / 180;
       actor.animate?.(2.51);
     }
-    const dist = 43.75;
-    const camera = new T.PerspectiveCamera(T.MathUtils.radToDeg(2 * Math.atan(9.43 / dist)), 2, 0.1, 155);
+    if (lake) {
+      world.district(true, false);
+      world.toggleRoofs();
+    }
+    const dist = lake ? 116 : 43.75;
+    const camera = new T.PerspectiveCamera(
+      T.MathUtils.radToDeg(2 * Math.atan((lake ? 34 : 9.43) / dist)),
+      2,
+      0.1,
+      245
+    );
     camera.position.set(
       dist * Math.sin(0.105) * Math.cos(0.7),
       1.3 + dist * Math.sin(0.7),
       0.5 + dist * Math.cos(0.105) * Math.cos(0.7)
     );
+    if (lake) camera.position.set(5, 125, 70);
     camera.lookAt(0, 1.3, 0.5);
     renderer.toneMappingExposure = 0.807;
     return { "map.webp": map, "preview.jpg": take(camera, 1440, 720, "jpeg") };
-  });
+  }, process.argv.includes("--lake"));
   if (errors.length) throw Error(errors.join("\n"));
   for (const [file, value] of Object.entries(images)) {
     const bytes = Buffer.from(value, "base64");

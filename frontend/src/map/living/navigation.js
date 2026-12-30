@@ -29,7 +29,7 @@ export function createNavigation(board = original) {
     const c = cells[i],
       h = c.z * grid.feetPerCell;
     const x = Math.floor(c.x + grid.cols / 2);
-    const column = (x >= 26 ? "A" : "") + String.fromCharCode(65 + (x % 26));
+    const column = (x >= 26 ? String.fromCharCode(64 + Math.floor(x / 26)) : "") + String.fromCharCode(65 + (x % 26));
     return (
       labels[c.on] +
       " · " +

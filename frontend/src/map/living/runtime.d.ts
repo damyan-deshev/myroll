@@ -1,6 +1,21 @@
 import type { Landing, MapRenderPayload } from "../../types";
 export type View = "cine" | "scene" | "plan";
-export type Action = View | "in" | "out" | "home" | "drift" | "play" | "flip" | "D4" | "D5" | "D6" | "roofs";
+export type Action =
+  | View
+  | `D${number}`
+  | "close"
+  | "lake"
+  | "route"
+  | "in"
+  | "out"
+  | "home"
+  | "drift"
+  | "play"
+  | "flip"
+  | "D4"
+  | "D5"
+  | "D6"
+  | "roofs";
 export type Board = {
   sync(payload: MapRenderPayload, version?: string): void;
   begin(id: string, event: PointerEvent): void;
@@ -14,6 +29,7 @@ export function createBoard(
     editable: boolean;
     demo?: boolean;
     ready(): void;
+    section?(key: string): void;
     framing?(view: View, roofs: boolean): void;
     failure(error: unknown): void;
     hint(text: string): void;

@@ -78,16 +78,17 @@ def test_downfall_cast_is_independent_and_playable(seeded_settings):
     target = next(t for t in tokens if t["miniature"] == "ickrind")
     rect = {"x": target["x"] - 4, "y": target["y"] - 4, "width": 8, "height": 8}
     for mode, expected in (("reveal", [target["id"]]), ("hide", [])):
-        result = client.post(url + "/fog/operations", json={
-            "operations": [{"type": mode + "_rect", "rect": rect}]
-        }).json()["player_display"]["payload"]
+        result = client.post(
+            url + "/fog/operations",
+            json={"operations": [{"type": mode + "_rect", "rect": rect}]},
+        ).json()["player_display"]["payload"]
         assert result["terrain"] == downfall.KIND
         assert [t["id"] for t in result["tokens"]] == expected
     assert client.patch(url, json={"view_3d": False}).is_success
     assert show(client, url)["tokens"] == []
-    revealed = client.post(url + "/fog/operations", json={
-        "operations": [{"type": "reveal_all"}]
-    }).json()["player_display"]["payload"]
+    revealed = client.post(
+        url + "/fog/operations", json={"operations": [{"type": "reveal_all"}]}
+    ).json()["player_display"]["payload"]
     assert "terrain" not in revealed and len(revealed["tokens"]) == 32
     assert doll["id"] not in str(revealed)
     fresh = client.get(assign() + "/tokens").json()["tokens"]
@@ -104,3 +105,54 @@ def test_placements_agree_with_grid():
         assert downfall.CELL[cell["x"], cell["y"]] == index
     assert not downfall.RESERVED.intersection(downfall.CELL)
     assert all(p["cell"] < len(downfall.CELL) for p in downfall.CAST)
+
+
+def test_murky_lake_cast_and_cross_district_move(seeded_settings):
+    from backend.app import downfall_lake as lake
+
+    client = _client(seeded_settings)
+    cid = _create_campaign(client)["id"]
+    sid = _create_scene(client, cid)["id"]
+    asset = client.post(
+        f"/api/campaigns/{cid}/bundled-maps",
+        json={
+            "pack_id": "witchlight-v1",
+            "asset_id": lake.ART["id"],
+        },
+    )
+    assert asset.is_success, asset.text
+    record = asset.json()["map"]
+    assert record["terrain"] == lake.KIND
+    scene_map = _assign_scene_map(client, cid, sid, record["id"], is_active=True)
+    url = f"/api/scene-maps/{scene_map['id']}"
+    data = client.get(url + "/tokens").json()
+    assert len({(t["x"], t["y"]) for t in data["tokens"]}) == len(lake.CAST) == 89
+    assert len(lake.BOARD["lake"]["sites"]) == 19
+    assert len({terrain.pixels(i, lake.KIND) for i in range(len(lake.CELL))}) == len(
+        lake.CELL
+    )
+    public = show(client, url)
+    assert public["terrain"] == lake.KIND
+    assert len(public["tokens"]) == 83
+    assert not {t["miniature"] for t in public["tokens"]} & {"merrow", "sprite"}
+    assert all(t["name"] is None for t in public["tokens"])
+    doll = next(t for t in data["tokens"] if t["miniature"] == "clapperclaw")
+    move = client.post(
+        url + "/terrain/move",
+        json={
+            "token_id": doll["id"],
+            "version": data["version"],
+            "cell": lake.CELL[16 - lake.OX, lake.OZ - 26],
+        },
+    )
+    assert move.is_success, move.text
+    assert (
+        next(
+            t
+            for t in move.json()["player_display"]["payload"]["tokens"]
+            if t["id"] == doll["id"]
+        )["surface"]
+        == "cottage"
+    )
+    assert client.post(url + "/fog/enable").is_success
+    assert show(client, url)["tokens"] == []

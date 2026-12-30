@@ -10,7 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.app import downfall
+from backend.app import downfall, downfall_lake
 from backend.app.api.errors import api_error
 from backend.app.atlas import compile_board
 from backend.app.db.models import CampaignMap, SceneMapToken
@@ -19,6 +19,7 @@ from backend.app.relief import compile_relief
 Miniature = Literal[
     "azure", "red", "wolf", "chest", "ickrind", "ember", "clapperclaw", "old-king",
     "gullop", "knight", "harpist", "courtier", "snoodle",
+    "mender", "toad", "boulder", "merrow", "merchant", "sentry", "barkless", "sprite", "elf",
 ]
 COURT = "obsidian-v1"
 TABLE = "table-v1"
@@ -41,8 +42,10 @@ if len(BY_IMAGE) != len(BOARDS):
 RELIEF_PLANS = json.loads((ROOT / "atlas-v1" / "relief.json").read_text())
 RELIEF_IDS = {key: key.replace("rise-", "relief-", 1) for key in RELIEF_PLANS}
 RELIEFS = {RELIEF_IDS[k]: compile_relief(p, PLANS[k]) for k, p in RELIEF_PLANS.items()}
-BY_IMAGE[downfall.BOARD["source"], downfall.ART["image"]["width"], downfall.ART["image"]["height"]] = downfall.KIND
-LAYOUTS = {**BOARDS, **RELIEFS, downfall.KIND: downfall.BOARD}
+DOWNFALL = {board.KIND: board for board in (downfall, downfall_lake)}
+for key, board in DOWNFALL.items():
+    BY_IMAGE[board.BOARD["source"], board.ART["image"]["width"], board.ART["image"]["height"]] = key
+LAYOUTS = {**BOARDS, **RELIEFS, **{key: board.BOARD for key, board in DOWNFALL.items()}}
 SUPPORTS = {
     key: {(c["on"], c["x"], c["y"]): i for i, c in enumerate(b["cells"])}
     for key, b in LAYOUTS.items()
@@ -51,7 +54,7 @@ OUTDOOR_CELLS = {
     key: {(c["x"], c["y"]): i for i, c in enumerate(b["cells"])}
     for key, b in RELIEFS.items()
 }
-OUTDOOR_CELLS[downfall.KIND] = downfall.CELL
+OUTDOOR_CELLS.update({key: board.CELL for key, board in DOWNFALL.items()})
 CELLS = BOARD["cells"]
 GRID = BOARD["grid"]
 CELL_BY_SUPPORT = SUPPORTS[COURT]

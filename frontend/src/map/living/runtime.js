@@ -33,11 +33,11 @@ function guides(scene, { cells, ground }) {
   return {
     landing,
     clear,
-    show(taken) {
+    show(taken, allowed) {
       const mt = new T.Object3D();
       let n = 0;
       for (let i = 0; i < cells.length; i++) {
-        if (taken.has(i)) continue;
+        if (taken.has(i) || !allowed(i)) continue;
         mt.position.copy(ground(i));
         mt.position.y += 0.04;
         mt.rotation.x = -Math.PI * 0.5;
@@ -76,12 +76,13 @@ export function createBoard(el, payload, events, layout) {
   const navigation = createNavigation(layout);
   const { cells, ground, cellOf, hits, describe } = navigation;
   const lift = layout?.placement === "lift";
-  const factor = layout ? Math.max(layout.grid.cols / 24, layout.grid.rows / 18) : 1;
+  const lake = layout?.lake;
+  const factor = lift ? 35 / 24 : layout ? Math.max(layout.grid.cols / 24, layout.grid.rows / 18) : 1;
   const height3D = layout?.cells.reduce((max, cell) => Math.max(max, cell.z), 0) ?? 0;
   const natural = layout?.relief,
     waterfall = layout?.landscape === "cliff";
-  const vertical = height3D > 5 || layout?.boss;
-  const cineDistance = layout ? (natural ? 40 : vertical ? 36 : 30) * factor : 24.9;
+  const vertical = !lift && (height3D > 5 || layout?.boss);
+  let cineDistance = layout ? (natural ? 40 : vertical ? 36 : 30) * factor : 24.9;
   const focusHeight = lift
     ? 1.3
     : natural
@@ -121,7 +122,7 @@ export function createBoard(el, payload, events, layout) {
   const preview = !!el.closest(".flow-player-preview");
   const scene = new T.Scene(),
     flat = new T.OrthographicCamera(-16, 16, 11, -11, 0.1, 135),
-    film = new T.PerspectiveCamera(36, 1, 0.1, 155);
+    film = new T.PerspectiveCamera(36, 1, 0.1, lake ? 250 : 155);
   const renderer = new T.WebGLRenderer({
     canvas: el,
     antialias: true,
@@ -160,13 +161,36 @@ export function createBoard(el, payload, events, layout) {
     driftA = 0,
     driftH = 0,
     restUntil = 0;
+  let section = lake ? "lake" : "";
+  function inView(i) {
+    if (!lake || section !== "close") return true;
+    const c = cells[i];
+    return !!c && Math.abs(c.x + lake.origin[0]) <= 17 && Math.abs(c.y - lake.origin[1]) <= 8;
+  }
+  function focus(key) {
+    if (!lake || !/^(?:lake|close|route|D(?:[1-9]|1[0-9]))$/.test(key)) return;
+    const covered = ["lake", "route", "D12"].includes(key);
+    if (roofs !== covered) {
+      world.toggleRoofs();
+      roofs = covered;
+      events.framing?.(view, roofs);
+    }
+    section = key;
+    el.dataset.section = key;
+    world.district(key !== "close", key === "D12" || key === "route");
+    cineDistance = key === "lake" ? 116 : 43.75;
+    for (const a of actors.values()) a.piece.visible = a.cell >= 0 && inView(a.cell);
+    renderer.shadowMap.needsUpdate = dirty = true;
+    events.section?.(key);
+  }
   let projection,
     roofs = false;
   function framing() {
-    return { view, theta, phi, zoom, panX, panY, panHeight, roofs };
+    return { view, theta, phi, zoom, panX, panY, panHeight, roofs, section };
   }
   function follow(pose) {
     if (spin || drag) return;
+    if (lake && section !== pose.section) focus(pose.section);
     if (roofs !== !!pose.roofs) {
       world?.toggleRoofs?.();
       roofs = !!pose.roofs;
@@ -209,6 +233,10 @@ export function createBoard(el, payload, events, layout) {
       panY - (view === "cine" ? (layout ? -0.5 : 0.83) : 0)
     );
     aim.y += panHeight;
+    if (lake && section !== "lake") {
+      aim.x -= lake.origin[0];
+      aim.z -= lake.origin[1];
+    }
     const dist = view === "cine" ? cineDistance : 45;
     if (view === "cine") {
       camera = film;
@@ -222,7 +250,14 @@ export function createBoard(el, payload, events, layout) {
             )
           : Math.max(11.84 / camera.aspect, drift ? 6.78 : 8.24);
       camera.fov = T.MathUtils.radToDeg(
-        2 * Math.atan((lift ? Math.max(19.2 / camera.aspect, 7.65) : half) / dist)
+        2 *
+          Math.atan(
+            (section === "lake"
+              ? Math.max(64 / camera.aspect, 49)
+              : lift
+                ? Math.max(19.2 / camera.aspect, 7.65)
+                : half) / dist
+          )
       );
       camera.zoom = zoom;
     } else {
@@ -235,7 +270,10 @@ export function createBoard(el, payload, events, layout) {
         : top
           ? 19.5 * factor
           : Math.max(21.3 * factor, vertical ? height3D + factor * 11 + 4 : 0);
-      const px = Math.min(w / ((top ? 25.4 : 30.8) * factor), h / span) * zoom;
+      const px =
+        (section === "lake"
+          ? Math.min(w / 94, h / 83)
+          : Math.min(w / ((top ? 25.4 : 30.8) * factor), h / span)) * zoom;
       camera.left = -w / 2 / px;
       camera.right = -camera.left;
       camera.top = h / 2 / px;
@@ -276,6 +314,7 @@ export function createBoard(el, payload, events, layout) {
         : layered
           ? 0.475
           : 0.93;
+    if (section === "lake") phi = 1.04;
     zoom = 1;
     panX = panY = panHeight = driftA = driftH = 0;
     turn = null;
@@ -283,13 +322,37 @@ export function createBoard(el, payload, events, layout) {
   }
   function scale(v) {
     steady();
-    zoom = T.MathUtils.clamp(zoom * v, 0.65, 4.6);
+    zoom = T.MathUtils.clamp(zoom * v, lake ? 0.38 : 0.65, 4.6);
     frame();
     projection?.publish();
   }
   function command(action) {
     if (drag || spin) return;
     steady();
+    if (lake && /^(?:lake|close|route|D(?:[1-9]|1[0-9]))$/.test(action)) {
+      drift = false;
+      view = "cine";
+      if (section !== "close" || !["D4", "D5", "D6"].includes(action)) focus(action);
+      home();
+      if (action === "close" || action === "lake") return;
+      if (!["D4", "D5", "D6"].includes(action)) {
+        const route = action === "route";
+        const [x, z, height, span] = route ? [3, 10, 5.2, 11.6] : lake.sites[Number(action.slice(1)) - 1];
+        panX = x;
+        panY = z - 0.5;
+        panHeight = height - focusHeight;
+        theta = route ? 2.58 : action === "D12" ? -2.47 : action === "D13" ? -1.11 : 0.147;
+        phi = route ? 0.33 : action === "D12" ? 0.37 : ["D2", "D10", "D13"].includes(action) ? 0.47 : 0.79;
+        zoom = T.MathUtils.clamp(
+          Math.max(19.2 / film.aspect, 7.65) / Math.max(span, (span * 1.35) / film.aspect),
+          0.38,
+          4.6
+        );
+        events.framing?.(view, roofs);
+        frame();
+        return;
+      }
+    }
     if (lift && ["D4", "D5", "D6"].includes(action)) {
       drift = false;
       view = "cine";
@@ -316,11 +379,13 @@ export function createBoard(el, payload, events, layout) {
       case "cine":
       case "plan":
       case "scene":
+        if (lake && section !== "close") focus("lake");
         view = action;
         drift = false;
         home();
         break;
       case "home":
+        if (lake && section !== "close") focus("lake");
         home();
         break;
       case "flip":
@@ -396,10 +461,11 @@ export function createBoard(el, payload, events, layout) {
       }
       a.token = t;
       a.cell = layered ? cellOf(t) : 0;
-      a.piece.visible = a.cell >= 0;
+      a.piece.visible = a.cell >= 0 && inView(a.cell);
       a.piece.rotation.y = -T.MathUtils.degToRad(t.rotation);
       if (a.piece.visible) a.piece.position.copy(layered ? ground(a.cell) : tablePoint(t));
     }
+    world.placement?.(actors);
     animated = layered || [...actors.values()].some((a) => a.animate);
     renderer.shadowMap.needsUpdate = true;
     dirty = true;
@@ -529,7 +595,7 @@ export function createBoard(el, payload, events, layout) {
     };
     el.setPointerCapture(e.pointerId);
     el.style.cursor = "grabbing";
-    if (layered) guide.show(taken);
+    if (layered) guide.show(taken, inView);
     dirty = true;
     events.hint(
       lift
@@ -566,7 +632,7 @@ export function createBoard(el, payload, events, layout) {
       }
       return;
     }
-    const targets = inside ? hits(ray.ray, -1) : [];
+    const targets = inside ? hits(ray.ray, -1).filter(inView) : [];
     if (d.list.join() !== targets.join()) {
       d.idx = 0;
       clearTimeout(d.hold);
@@ -732,6 +798,7 @@ export function createBoard(el, payload, events, layout) {
         unload();
         return;
       }
+      if (lake) focus(section);
       home();
       if (!events.editable && !events.demo && el.closest(".player-map"))
         projection = projectionLink(payload, framing, follow);

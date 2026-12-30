@@ -321,8 +321,10 @@ export function PlayerDisplayApp() {
 export function PlayerDisplaySurface({
   state,
   now,
-  reconnecting
+  reconnecting,
+  remote
 }: {
+  remote?: HTMLElement | null;
   state: PlayerDisplayState;
   now: number;
   reconnecting: boolean;
@@ -377,7 +379,7 @@ export function PlayerDisplaySurface({
     return (
       <PlayerDisplayFrame className="player-map">
         {mapPayload?.terrain
-          ? <LivingMap payload={mapPayload} reconnecting={showReconnectOverlay} />
+          ? <LivingMap remote={remote} payload={mapPayload} reconnecting={showReconnectOverlay} />
           : <MapRenderer payload={mapPayload} reconnecting={showReconnectOverlay} />}
         {identifyActive ? <IdentifyOverlay /> : null}
       </PlayerDisplayFrame>

@@ -8,6 +8,10 @@
             {
               "categoryKey": "hither.downfall",
               "path": "hither/downfall"
+            },
+            {
+              "categoryKey": "hither.lake",
+              "path": "hither/lake"
             }
           ]
         }

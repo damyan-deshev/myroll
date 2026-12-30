@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from backend.app import downfall, map_search, terrain
+from backend.app import map_search, terrain
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
 from backend.app.bundled_assets import BundledAssetPackError, BundledMap, find_bundled_map, load_bundled_packs
@@ -8329,8 +8329,9 @@ def assign_scene_map(campaign_id: UUID, scene_id: UUID, payload: SceneMapCreate,
         )
         db.add(scene_map)
         db.flush()
-        if _map_out(db, campaign_map).terrain == downfall.KIND:
-            _place_downfall_cast(db, scene_map, now)
+        kind = _map_out(db, campaign_map).terrain
+        if kind in terrain.DOWNFALL:
+            _place_downfall_cast(db, scene_map, now, kind)
             scene_map.view_3d = True
         if payload.is_active:
             _activate_scene_map(db, scene_map)
@@ -8531,7 +8532,8 @@ def move_miniature(scene_map_id: UUID, payload: terrain.Move, request: Request, 
         return TerrainResult(board=_tokens_response(db, scene_map.id), route=[], player_display=display)
 
 
-def _place_downfall_cast(db: Session, scene_map: SceneMap, now: str) -> None:
+def _place_downfall_cast(db: Session, scene_map: SceneMap, now: str, kind: str) -> None:
+    downfall = terrain.DOWNFALL[kind]
     for order, piece in enumerate(downfall.CAST):
         index = piece["cell"]
         x, y = terrain.pixels(index, downfall.KIND)
@@ -8541,7 +8543,8 @@ def _place_downfall_cast(db: Session, scene_map: SceneMap, now: str) -> None:
             scene_id=scene_map.scene_id, name=piece["name"], color=piece["color"],
             miniature=piece["miniature"], x=x, y=y, rotation=piece["rotation"], z_index=order,
             width=size, height=size, surface=downfall.BOARD["cells"][index]["on"],
-            visibility="player_visible", label_visibility="gm_only", created_at=now, updated_at=now,
+            visibility="gm_only" if piece.get("hidden") else "player_visible",
+            label_visibility="gm_only", created_at=now, updated_at=now,
         ))
     db.flush()
 
@@ -8555,8 +8558,8 @@ def add_miniatures(scene_map_id: UUID, payload: terrain.BoardRequest, request: R
             raise api_error(409, "empty_court_required", "За комплекта е нужна празна карта с нива.")
         before = _public_payload_before_token_mutation(db, settings, scene_map)
         now = utc_now_z()
-        if kind == downfall.KIND:
-            _place_downfall_cast(db, scene_map, now)
+        if kind in terrain.DOWNFALL:
+            _place_downfall_cast(db, scene_map, now, kind)
             display = _republish_scene_map_if_public_payload_changed(db, settings, scene_map, before)
             return TerrainResult(board=_tokens_response(db, scene_map.id), route=[], player_display=display)
         layout = terrain.LAYOUTS[kind]

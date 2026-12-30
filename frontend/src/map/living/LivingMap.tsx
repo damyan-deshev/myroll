@@ -1,4 +1,5 @@
-import { atlasEntry, DOWNFALL, downfallPieces } from "./catalog";
+import { createPortal } from "react-dom";
+import { atlasEntry, DOWNFALL, LAKE, downfallPieces } from "./catalog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Camera,
@@ -28,7 +29,34 @@ type Edit = {
   commit(result: TerrainResult): void;
   refresh(): void;
 };
-type Props = { payload: MapRenderPayload; edit?: Edit; reconnecting?: boolean; demo?: boolean };
+const sites = [
+  "Проток",
+  "Балон",
+  "Камъни",
+  "Фабрика",
+  "Мост",
+  "Двор",
+  "Езеро",
+  "Килии",
+  "Арена",
+  "Сергия",
+  "Дворец",
+  "Колиба",
+  "Дърво",
+  "Гъби",
+  "Хижа",
+  "Заговорници",
+  "Кралска жаба",
+  "Котел",
+  "Кула"
+];
+type Props = {
+  remote?: HTMLElement | null;
+  payload: MapRenderPayload;
+  edit?: Edit;
+  reconnecting?: boolean;
+  demo?: boolean;
+};
 
 export function LivingMap(props: Props) {
   const { payload } = props;
@@ -40,10 +68,12 @@ export function LivingMap(props: Props) {
   );
 }
 
-function BoardView({ payload, edit, reconnecting, demo }: Props) {
+function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
   const entry = atlasEntry(payload.terrain);
-  const downfall = entry?.id === DOWNFALL;
-  const [roofs, setRoofs] = useState(false);
+  const lake = entry?.id === LAKE;
+  const downfall = entry?.id === DOWNFALL || lake;
+  const [section, setSection] = useState("lake");
+  const [roofs, setRoofs] = useState(lake);
   const [group, setGroup] = useState("");
   const layered = !!entry || payload.terrain === "obsidian-v1";
   const stage = useRef<HTMLDivElement>(null);
@@ -126,6 +156,7 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
             editable: !!edit,
             demo,
             ready: () => setReady(true),
+            section: setSection,
             framing: (view, roofs) => {
               setView(view);
               setRoofs(roofs);
@@ -171,10 +202,45 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
     ["scene", "Маса"],
     ["plan", "Отгоре"]
   ];
+  function visit(key: Action) {
+    command(key);
+    setView("cine");
+    setDrift(false);
+  }
+  const shortcuts = lake ? (
+    <>
+      <button
+        aria-pressed={section === "close"}
+        onClick={() => visit(section === "close" ? "lake" : "close")}
+      >
+        {section === "close" ? "Виж Downfall" : "D4–D6"}
+      </button>
+      <select
+        aria-label="Локация в Downfall"
+        value={section}
+        onChange={(e) => visit(e.currentTarget.value as Action)}
+      >
+        <option value="lake">Downfall</option>
+        <option value="close">D4–D6</option>
+        <option value="route">По простора</option>
+        {sites.map((label, i) => (
+          <option key={label} value={`D${i + 1}`}>
+            D{i + 1}
+            {edit || remote ? ` · ${label}` : ""}
+          </option>
+        ))}
+      </select>
+    </>
+  ) : null;
   const playing = live ? "Пауза на атмосферата" : "Съживи сцената";
   return (
     <div ref={stage} className={`living-board ${edit ? "living-gm" : "living-player"}`} data-ready={ready}>
-      <canvas ref={canvas} aria-label="3D карта" aria-description="Shift и влачене мести кадъра. Влачене по фона завърта картата." style={{ touchAction: "none" }} />
+      <canvas
+        ref={canvas}
+        aria-label="3D карта"
+        aria-description="Shift и влачене мести кадъра. Влачене по фона завърта картата."
+        style={{ touchAction: "none" }}
+      />
       {!ready && (
         <div
           role="status"
@@ -192,6 +258,26 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
       )}
       {ready && (
         <>
+          {remote &&
+            createPortal(
+              <div className="flow-actions flow-display-actions projection-actions">
+                {shortcuts}
+                {!lake &&
+                  downfall &&
+                  (["D4", "D5", "D6"] as const).map((key) => (
+                    <button key={key} onClick={() => visit(key)}>
+                      {key}
+                    </button>
+                  ))}
+                <button aria-label="Завърти общия екран" onClick={() => command("flip")}>
+                  180°
+                </button>
+                <button aria-label="Начален кадър на общия екран" onClick={() => command("home")}>
+                  <RotateCcw size={14} />
+                </button>
+              </div>,
+              remote
+            )}
           <div className="living-bar" role="toolbar" aria-label="Камера">
             {views.map(
               ([key, title]) =>
@@ -211,18 +297,20 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
             )}
             {downfall && (
               <>
-                {(["D4", "D5", "D6"] as const).map((part) => (
-                  <button
-                    key={part}
-                    onClick={() => {
-                      command(part);
-                      setView("cine");
-                      setDrift(false);
-                    }}
-                  >
-                    {part}
-                  </button>
-                ))}
+                {!remote && shortcuts}
+                {(!lake || section === "close") &&
+                  (["D4", "D5", "D6"] as const).map((part) => (
+                    <button
+                      key={part}
+                      onClick={() => {
+                        command(part);
+                        setView("cine");
+                        setDrift(false);
+                      }}
+                    >
+                      {part}
+                    </button>
+                  ))}
                 <button
                   aria-pressed={roofs}
                   onClick={() => {
@@ -303,6 +391,15 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
                     <option value="ickrind ember">D4 · Фабрика</option>
                     <option value="clapperclaw old-king">D5 · Мост</option>
                     <option value="gullop snoodle knight courtier harpist">D6 · Двор</option>
+                    {lake &&
+                      sites.map(
+                        (title, i) =>
+                          ![4, 5, 6].includes(i + 1) && (
+                            <option key={title} value={`D${i + 1} ·`}>
+                              D{i + 1} · {title}
+                            </option>
+                          )
+                      )}
                     <option value="party">Други фигурки</option>
                   </select>
                 )}
@@ -310,9 +407,12 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
                   .filter(
                     (t) =>
                       !group ||
-                      (group === "party"
-                        ? !Object.hasOwn(downfallPieces, t.miniature ?? "")
-                        : group.split(" ").includes(t.miniature ?? ""))
+                      (group.startsWith("D")
+                        ? t.name.startsWith(group)
+                        : group === "party"
+                          ? !Object.hasOwn(downfallPieces, t.miniature ?? "")
+                          : (!lake || !/^D\d+ ·/.test(t.name)) &&
+                            group.split(" ").includes(t.miniature ?? ""))
                   )
                   .map((t) => (
                     <button
@@ -341,7 +441,11 @@ function BoardView({ payload, edit, reconnecting, demo }: Props) {
                     onClick={() => void submit(edit.version!)}
                   >
                     <Plus />
-                    {downfall ? "Подреди 33 видими фигурки" : "Добави 4 видими фигури"}
+                    {lake
+                      ? "Подреди 89 фигурки"
+                      : downfall
+                        ? "Подреди 33 видими фигурки"
+                        : "Добави 4 видими фигури"}
                   </button>
                 )}
                 {undo && undo.version === edit.version && (
