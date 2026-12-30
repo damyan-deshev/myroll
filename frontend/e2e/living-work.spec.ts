@@ -101,6 +101,26 @@ test("living boards sleep offscreen and resume safely after a fog change", async
     const pausedAfterZoom = await quiet();
     board.command("play");
     await next(2);
+
+    // A rig changes vertices even while its token stays on the same cell.
+    const cell = layout.cells[layout.preview[0].cell];
+    const moving = {
+      id: "feed",
+      miniature: "wolf",
+      style: { opacity: 1 },
+      rotation: 0,
+      x: (cols / 2 + cell.x) * pxPerCell,
+      y: (rows / 2 - cell.y) * pxPerCell,
+      width: pxPerCell,
+      height: pxPerCell,
+      surface: cell.on
+    };
+    board.sync({ ...payload, tokens: [moving] });
+    await next(2);
+    const first = depth;
+    await until(() => depth > first);
+    board.sync(payload);
+    await next(2);
     async function place(visible: boolean) {
       canvas.style.transform = visible ? "" : "translateY(200vh)";
       await new Promise<void>((ok) => {

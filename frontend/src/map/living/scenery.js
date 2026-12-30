@@ -108,7 +108,6 @@ function prepareMaterial(object, lava) {
     const m = child.material;
     if (m.name === "Magma") {
       child.material = lava;
-      child.renderOrder = 1;
       return;
     }
     child.receiveShadow = true;
