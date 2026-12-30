@@ -5,6 +5,7 @@ export type Action =
   | `F${number}`
   | `B${number}`
   | "eyes"
+  | "south"
   | "garden"
   | "mouths"
   | "bronze"

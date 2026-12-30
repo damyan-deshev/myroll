@@ -1,4 +1,5 @@
 import * as T from "three";
+import { plantGarden } from "./garden.js";
 import { Batch, bucket, random, tau } from "./craft.js";
 import { cloud } from "./marsh.js";
 import { figurine } from "./pieces.js";
@@ -106,6 +107,7 @@ function structure(b, f, tiles, r) {
         );
   }
   for (const [, x, z, n] of tiles) {
+    if (n === 6) continue;
     const pool = f === 1 && x >= -2 && x <= 4 && z >= -4 && z <= 2;
     const height = pool
       ? -0.27
@@ -452,12 +454,6 @@ function furnish(group, b, f, r, updates) {
         0.17 + 0.18 * Math.sin(0.335 * j),
         0.082
       );
-    for (let i = 0; i < 147; i++) {
-      const x = -3.43 + r() * 8.9,
-        z = 4.62 + r() * 1.76;
-      b.seed(0x535f28, x, 0.059, z, 0.068, 0.064, 0.109);
-      for (const s of [-1, 1]) b.seed(0xa6a640, x + s * 0.043, 0.111, z + 0.046, 0.022, 0.025, 0.024);
-    }
     for (const [x, z, dx, dz] of [
       [-4, -6, -2, -2],
       [8, -5, 2, -2],
@@ -615,62 +611,6 @@ function furnish(group, b, f, r, updates) {
     b.drum(0x778776, 1.12, 0.891, -3, 0.244, 0.406, 0.19);
     b.ring(0x956039, 1.361, 0.925, -3, 0.212, 0.027, [0, 0, 0]);
     b.beam(0x827455, [1, 0.825, -3], [0.58, 1.18, -3.1], 0.078, 0.049);
-    // Each knuckle follows the preceding phalanx. A pale shoot grows toward
-    // the spout, with shorter little fingers and a thumb on alternating sides.
-    box(0x5c3523, -1.47, 0.156, -3.747, 3.889, 0.313, 0.746);
-    box(0x302722, -1.47, 0.332, -3.747, 3.761, 0.058, 0.674);
-    for (let j = 0; j < 8; j++) {
-      const x = -3.22 + j * 0.501,
-        z = -3.73 + (j % 2 ? 0.127 : -0.126);
-      const h = 0.47 + r() * 0.604 + (j === 2 ? -0.18 : j === 6 ? 0.19 : 0),
-        lean = 0.14 + r() * 0.228,
-        tone = [0xd5bd8c, 0xa39e71, 0xe3c68b, 0x9ca279][j % 4];
-      const palm = [x + lean, 0.399 + h, z],
-        s = j % 2 ? 1 : -1;
-      b.cord(tone, [[x, 0.31, z], [x - 0.027, 0.545, z], palm], 0.081);
-      b.seed(tone, ...palm, 0.148, 0.197, 0.082, [0.14 * s, 0, -0.24]);
-      for (let d = 0; d < 5; d++) {
-        let p = [palm[0] + s * (d - 1.6) * 0.056, palm[1] + (d === 4 ? 0 : 0.125), z];
-        // A single finger curls at the knuckle while the rest of the bed stays still.
-        const twitches = (j === 6 && d === 2) || (j === 1 && d === 0);
-        const finger = twitches ? new Batch() : b;
-        const pivot = p;
-        const bend = r() * 0.59 + (j === 1 || j === 5 ? 0.56 : 0),
-          extent = [0.277, 0.324, 0.307, 0.245, 0.224][d];
-        for (let k = 0; k < 3; k++) {
-          const a = 0.21 + s * (d - 1.42) * 0.214 + (d === 4 ? s * 0.51 : 0) + k * 0.055,
-            len = extent * [0.45, 0.31, 0.24][k],
-            v = k * bend;
-          const q = [
-            p[0] + Math.sin(a) * len,
-            p[1] + len * Math.cos(a) * Math.cos(v),
-            p[2] + len * Math.sin(v)
-          ];
-          finger.beam(tone, p, q, 0.032 - k * 0.004, 0.028 - k * 0.004);
-          finger.seed(
-            k === 2 ? 0xa57d50 : tone,
-            ...q,
-            0.031 - k * 0.005,
-            0.035 - k * 0.004,
-            0.03 - k * 0.004
-          );
-          p = q;
-        }
-        if (twitches) {
-          const digit = finger.mesh();
-          digit.position.set(...pivot);
-          digit.geometry.translate(-pivot[0], -pivot[1], -pivot[2]);
-          group.add(digit);
-          updates.push((t) => {
-            const reach = Math.pow(Math.max(0, Math.sin(j === 6 ? t * 0.68 - 0.61 : t * 0.411 - 2.03)), 14);
-            digit.rotation.x = reach * (j === 6 ? 0.68 : 0.37);
-            digit.rotation.z = -reach * 0.18;
-          });
-        }
-      }
-      for (let k = 0; k < 4; k++)
-        b.chip(0x62733a, x + (r() - 0.5) * 0.24, 0.435, z, 0.083, 0.152, 0.036, [0.3, k, -0.58]);
-    }
     lantern(0.386, 0.046, -2.8);
     box(trim, 1, 0.241, 3, 0.82, 0.473, 0.581);
     box(0xae8041, 1, 0.459, 3, 0.862, 0.09, 0.615);
@@ -749,10 +689,11 @@ function furnish(group, b, f, r, updates) {
 }
 export async function cottageWorld(scene, layout, signal, invalidate) {
   const unit = layout.grid.pxPerCell;
-  const [kit, doll, bronze] = await Promise.all([
+  const [kit, doll, bronze, gardenModel] = await Promise.all([
     miniatures(signal, invalidate, undefined, 1 / unit),
     loadGeometry("reeds", signal, "/terrain/downfall-v1/"),
-    loadGeometry("bronze", signal, "/terrain/downfall-v1/")
+    loadGeometry("bronze", signal, "/terrain/downfall-v1/"),
+    loadGeometry("garden", signal, "/terrain/downfall-v1/")
   ]);
   const { offsets, heights, tiles } = layout.house,
     updates = [];
@@ -776,26 +717,31 @@ export async function cottageWorld(scene, layout, signal, invalidate) {
   floors[2].add(bronze.scene);
   scene.background = new T.Color(0x192a2b);
   const key = scene.children.find((o) => o.isDirectionalLight && o.castShadow);
-  const focus = (floor) => {
-    floors.forEach((g, i) => (g.visible = !floor || floor === i + 1));
+  const garden = plantGarden(scene, gardenModel, offsets[0], key);
+  const focus = (floor, exterior = false) => {
+    floors.forEach((g, i) => (g.visible = !exterior && (!floor || floor === i + 1)));
     const z = offsets[floor - 1] ?? 0;
     key.target.position.set(0, 0, z);
     key.target.updateMatrixWorld();
     key.position.set(-5.4, 14, z - 3.6);
-    key.intensity = 2.36;
-    const d = floor ? 16 : 31;
+    garden.focus(floor, exterior);
+    if (!exterior) key.intensity = 2.36;
+    const d = exterior ? 7 : floor ? 16 : 31;
     Object.assign(key.shadow.camera, { left: -d, right: d, top: d, bottom: -d });
     key.shadow.camera.updateProjectionMatrix();
   };
   focus(0);
   return {
     focus,
-    statics: floors,
+    statics: [...floors, garden.root],
     templates: [...Object.values(kit.pieces), doll.scene],
     create: figurine(kit, doll.scene, unit),
-    sync() {},
+    sync(view, bearing, camera) {
+      garden.sync(camera);
+    },
     advance(t) {
-      for (const update of updates) update(t);
+      garden.advance(t);
+      if (floors.some((f) => f.visible)) for (const update of updates) update(t);
     }
   };
 }

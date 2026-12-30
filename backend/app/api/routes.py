@@ -8623,7 +8623,8 @@ def cross_threshold(scene_map_id: UUID, payload: Crossing, request: Request, db:
         return CrossingOut(
             source=_tokens_response(db, source.id), destination=_scene_map_out(db, target),
             arrivals=_tokens_response(db, target.id), player_display=display,
-            section=bavlorna.BOARD["cells"][entry]["on"] if other == bavlorna.KIND else "D12",
+            section=("D12" if other == downfall_lake.KIND else
+                     "south" if payload.passage == "south" else bavlorna.BOARD["cells"][entry]["on"]),
         )
 
 

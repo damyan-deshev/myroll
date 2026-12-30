@@ -1,4 +1,5 @@
 import * as T from "three";
+import { gardenShots } from "./downfall/garden.js";
 import { projectionLink } from "./projection.js";
 import { createFog } from "./fog.js";
 import { createNavigation, tableLanding } from "./navigation.js";
@@ -165,6 +166,8 @@ export function createBoard(el, payload, events, layout) {
   let section = lake ? "lake" : house ? "F1" : "";
   let storey = 1;
   const maxZoom = house ? 16 : 4.6;
+  const roomDistance = cineDistance;
+  const atGate = () => house && Object.hasOwn(gardenShots, section);
   // Floor, east, south, height above boards, vertical half-span, orbit, elevation.
   const rooms = house
     ? {
@@ -191,7 +194,7 @@ export function createBoard(el, payload, events, layout) {
         B18: [3, -1.15, -0.21, 0.51, 5.5],
         B19: [3, 3, -0.48, 0.61, 4.3, 0.93, 0.95],
         eyes: [1, -8.04, -1.18, 1.12, 1.54, 1.08, 0.243],
-        garden: [3, -1.06, -3.52, 1.02, 1.72, 0.09, 0.26],
+        ...gardenShots,
         mouths: [2, -4, -1.25, 1.14, 1.27, -0.23, 0.31],
         bronze: [3, 3.96, 2, 0.57, 1.14, -0.92, 0.76]
       }
@@ -200,7 +203,8 @@ export function createBoard(el, payload, events, layout) {
     if (!rooms || !Object.hasOwn(rooms, key)) return;
     section = key;
     storey = rooms[key][0];
-    world.focus(storey);
+    cineDistance = atGate() ? rooms[key][7] : roomDistance;
+    world.focus(storey, atGate());
     el.dataset.section = key;
     el.dataset.floor = String(storey);
     for (const a of actors.values()) {
@@ -211,7 +215,7 @@ export function createBoard(el, payload, events, layout) {
     events.section?.(key);
   }
   function inView(i) {
-    if (house) return cells[i]?.level === storey;
+    if (house) return cells[i]?.level === storey && (!atGate() || cells[i].on === "B6");
     if (!lake || section !== "close") return true;
     const c = cells[i];
     return !!c && Math.abs(c.x + lake.origin[0]) <= 17 && Math.abs(c.y - lake.origin[1]) <= 8;
@@ -308,9 +312,11 @@ export function createBoard(el, payload, events, layout) {
           Math.atan(
             (section === "lake"
               ? Math.max(64 / camera.aspect, 49)
-              : lift
-                ? Math.max(19.2 / camera.aspect, 7.65)
-                : half) / dist
+              : atGate()
+                ? rooms[section][4] * Math.max(1, 1.56 / camera.aspect)
+                : lift
+                  ? Math.max(19.2 / camera.aspect, 7.65)
+                  : half) / dist
           )
       );
       camera.zoom = zoom;
@@ -381,9 +387,9 @@ export function createBoard(el, payload, events, layout) {
     view = mode;
     home();
     const [, x, z, h, half, a = 0.062, elevation = 0.912] = rooms[key];
-    panX = x;
-    panY = z;
-    panHeight = h - 0.44;
+    panX = atGate() && mode !== "cine" ? 2 : x;
+    panY = atGate() && mode !== "cine" ? 6.5 : z;
+    panHeight = atGate() && mode !== "cine" ? -0.44 : h - 0.44;
     theta = mode === "plan" ? 0 : a;
     phi = elevation;
     const aspect = el.clientWidth / Math.max(1, el.clientHeight);
@@ -393,7 +399,11 @@ export function createBoard(el, payload, events, layout) {
         : mode === "plan"
           ? Math.max((25.4 * factor) / aspect, 20) / 2
           : Math.max((30.8 * factor) / aspect, 19) / 2;
-    zoom = T.MathUtils.clamp(available / (half * Math.max(1, 1.36 / aspect)), 0.38, maxZoom);
+    zoom = atGate()
+      ? mode === "cine"
+        ? 1
+        : available / Math.max(2.74, 6.7 / aspect)
+      : T.MathUtils.clamp(available / (half * Math.max(1, 1.36 / aspect)), 0.38, maxZoom);
     events.framing?.(view, false);
     frame();
   }
@@ -934,7 +944,7 @@ export function createBoard(el, payload, events, layout) {
         return;
       }
       if (lake) focus(section);
-      if (house) visitRoom("F1");
+      if (house) visitRoom(events.demo ? "south" : "F1");
       else home();
       if (events.editable && events.initialSection) command(events.initialSection);
       if (!events.editable && !events.demo && el.closest(".player-map"))

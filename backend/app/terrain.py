@@ -49,6 +49,7 @@ for key, board in DOWNFALL.items():
     BY_IMAGE[board.BOARD["source"], board.ART["image"]["width"], board.ART["image"]["height"]] = key
 # A campaign may already own the first, pre-mist print of the lake.
 BY_IMAGE["3fdd101458238af9ad7a0eb84857487d57b13a054fc64ec37a7158703873eb3a", 3400, 3000] = downfall_lake.KIND
+BY_IMAGE["007699cfc7c828340f84fea041dca6bc4cc5ba20db93e02d8629540ace22dedc", 1728, 3264] = bavlorna.KIND
 LAYOUTS = {**BOARDS, **RELIEFS, **{key: board.BOARD for key, board in DOWNFALL.items()}}
 SUPPORTS = {
     key: {(c["on"], c["x"], c["y"]): i for i, c in enumerate(b["cells"])}

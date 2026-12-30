@@ -123,6 +123,12 @@ def layout():
                     "next": [],
                 }
             )
+    # The plank walk past B6 extends through the mud to the southern approach.
+    # Append (rather than reorder) so existing miniature indices stay valid.
+    for z in (7, 8):
+        cells.append(
+            {"x": 3, "y": -z - OFFSETS[0], "z": 0.008, "on": "B6", "level": 1, "next": []}
+        )
     return {
         **downfall.BOARD,
         "id": KIND,
@@ -168,7 +174,7 @@ def cast():
     add(2, "flies", "Мухи в сандъка", -7, -3, 0.64, True)
     add(4, "wasps", "Оси", 7, 0, 0.68, True)
     add(5, "dragon", "Sir Talavar · при пленяване", 8, 1, 0.62, True)
-    for i, x in enumerate([-3, 1, 5]):
+    for i, x in enumerate([-3, -1, 5]):
         add(6, "frogs", f"Жаби {i + 1}", x, 6, 0.83)
     add(10, "bavlorna", "Bavlorna Blightstraw", -1, -4, 0.95, turn=66)
     add(10, "charm", "Charm", 1, -4, 0.85, turn=-62)
@@ -216,6 +222,7 @@ BOARD["preview"] = [
 # Additional windows let a flying or climbing party bypass the normal approaches.
 PASSAGES = {
     "hatch": ((16, 26), (1, 0, 4)),
+    "south": ((18, 26), (1, 3, 7)),
     "D4": ((11, 15), (1, -4, -5)),
     "D11": ((21, 15), (1, 7, -4)),
     "D13": ((20, 26), (1, 5, 5)),

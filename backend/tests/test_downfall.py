@@ -187,6 +187,7 @@ def test_cottage_entrances_and_roundtrip(seeded_settings):
     )
     locations = {
         "hatch": 1,
+        "south": 6,
         "D4": 1,
         "D11": 3,
         "D13": 6,

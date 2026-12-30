@@ -24,6 +24,7 @@ import "./living.css";
 type Move = { id: string; target: Landing };
 const entries: Record<string, string> = {
   hatch: "D12 · Люк → B1",
+  south: "D12 · Градина → B6",
   D4: "D4 · Северозапад → B1",
   D11: "D11 · Платове → B3",
   D13: "D13 · Изток → B6",
@@ -66,7 +67,7 @@ const rooms = [
 ];
 const vignettes = {
   eyes: "Стена от очи",
-  garden: "Градина с ръце",
+  garden: "Градина · отблизо",
   mouths: "Зейналата уста",
   bronze: "Бронзовата жаба"
 };
@@ -291,6 +292,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
         value={section}
         onChange={(e) => visit(e.currentTarget.value as Action)}
       >
+        <option value="south">{edit || remote || demo ? "Градината пред колибата" : "Вход"}</option>
         {[1, 2, 3].map((n) => (
           <optgroup key={n} label={"Етаж " + n}>
             <option value={"F" + n}>Етаж {n}</option>
@@ -305,7 +307,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
             )}
           </optgroup>
         ))}
-        {(edit || remote) && (
+        {(edit || remote || demo) && (
           <optgroup label="Близък кадър">
             {Object.entries(vignettes).map(([k, t]) => (
               <option key={k} value={k}>

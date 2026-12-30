@@ -356,7 +356,7 @@ test("Murky Lake zooms to every site, follows the washing and isolates the bridg
   expect(errors).toEqual([]);
 });
 
-test("Cottage keeps a visitor through two entrances, a floor change and a return to the lake", async ({
+test("Cottage keeps a visitor through the balcony, upper floor, lake and garden", async ({
   page,
   context,
   request
@@ -415,6 +415,7 @@ test("Cottage keeps a visitor through two entrances, a floor change and a return
     "B1",
     "B2",
     "eyes",
+    "south",
     "garden",
     "mouths",
     "bronze",
@@ -445,24 +446,30 @@ test("Cottage keeps a visitor through two entrances, a floor change and a return
   await page.getByText("Мъгла и разкриване", { exact: true }).click();
   await page.getByRole("button", { name: "Започни със скрита карта" }).click();
   await expect(screen).toHaveAttribute("data-fog", "1", { timeout: 10000 });
+  for (const key of ["south", "garden"]) {
+    await choose.selectOption(key);
+    await expect(screen).toHaveAttribute("data-section", key);
+    await nextFrames(player, 4);
+    expect(await warmPixels(player)).toEqual([0, 0]);
+  }
   const plan = page.locator(".fog-editor .fog-interaction");
   await plan.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const bounds = (await plan.boundingBox())!;
   const paint = page.waitForResponse((r) => r.url().endsWith("/fog/operations"));
   await page.mouse.move(bounds.x + bounds.width * 0.1, bounds.y + bounds.height * 0.68);
   await page.mouse.down();
-  await page.mouse.move(bounds.x + bounds.width * 0.9, bounds.y + bounds.height * 0.96, { steps: 6 });
+  await page.mouse.move(bounds.x + bounds.width * 0.9, bounds.y + bounds.height * 0.997, { steps: 6 });
   await page.mouse.up();
   const masked = (await (await paint).json()).player_display.payload;
   expect(masked.tokens.length).toBeGreaterThan(0);
   expect(masked.tokens.some((t: { id: string }) => t.id === original.id)).toBe(false);
   await expect(screen).toHaveAttribute("data-fog", "2");
-  for (const key of ["eyes", "B10", "garden", "B6"]) {
+  for (const key of ["eyes", "B10", "south", "garden", "bronze", "B6"]) {
     await choose.selectOption(key);
     await expect(screen).toHaveAttribute("data-section", key);
     await nextFrames(player, 4);
     const [left, right] = await warmPixels(player);
-    if (key === "eyes" || key === "B6") expect(left + right).toBeGreaterThan(500);
+    if (["eyes", "south", "garden", "B6"].includes(key)) expect(left + right).toBeGreaterThan(500);
     else expect(left + right).toBe(0);
   }
   await page.reload();
@@ -475,5 +482,30 @@ test("Cottage keeps a visitor through two entrances, a floor change and a return
   await expect(canvas).toHaveAttribute("data-section", "D12", { timeout: 15000 });
   await expect(gm.locator("[data-piece]")).toHaveCount(89);
   await expect(screen).toHaveAttribute("data-section", "B6");
+
+  // Visit via the garden without pulling the projector off the balcony.
+  await gate.selectOption("south");
+  const revisit = await drag(".threshold-cross", "cross");
+  expect(revisit.arrivals.tokens.find((t: { id: string }) => t.id === original.id).surface).toBe("B6");
+  expect(revisit.section).toBe("south");
+  await visit.click();
+  await expect(canvas).toHaveAttribute("data-section", "south", { timeout: 15000 });
+  await expect(screen).toHaveAttribute("data-section", "B6");
+  await gm.getByRole("button", { name: "Завърти на 180°" }).click();
+  await expect(canvas).toHaveAttribute("data-bearing", "171");
+  await gm.getByRole("button", { name: "Отгоре" }).click();
+  await doll.evaluate((el) => el.scrollIntoView({ block: "nearest", inline: "center" }));
+  await gm.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await doll.hover();
+  await page.mouse.down();
+  const box = (await canvas.boundingBox())!;
+  const square = Math.min(box.height / 5.48, box.width / 13.4);
+  await page.mouse.move(box.x + box.width / 2 + square, box.y + box.height / 2 + 1.5 * square, { steps: 6 });
+  await expect(gm.locator(".living-hint")).toContainText("Q51");
+  const moved = page.waitForResponse((r) => r.url().endsWith("/terrain/move"));
+  await page.mouse.up();
+  expect((await moved).ok()).toBe(true);
+  await page.reload();
+  await expect(doll).toContainText("Q51", { timeout: 18000 });
   expect(errors).toEqual([]);
 });
