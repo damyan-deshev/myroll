@@ -44,7 +44,7 @@ import {
   PLAYER_DISPLAY_CHANNEL
 } from "./playerDisplayTransport";
 import { AtlasPicker, initialLevels } from "./map/living/AtlasPicker";
-import { atlasEntry, DOWNFALL, LAKE, downfallPieces } from "./map/living/catalog";
+import { atlasEntry, DOWNFALL, LAKE, HOUSE, downfallPieces } from "./map/living/catalog";
 import { LivingMap } from "./map/living/LivingMap";
 import { renderTokensFromSceneTokens } from "./map/tokenProjection";
 import { MapRenderer } from "./map/MapRenderer";
@@ -6675,6 +6675,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
   }, []);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [selectedMapId, setSelectedMapId] = useState<string | null>(null);
+  const [arrival, setArrival] = useState<{id:string;section:string}>();
+  const [threshold, setThreshold] = useState("hatch");
   const [selectedSceneMapId, setSelectedSceneMapId] = useState<string | null>(null);
   const [selectedBundledPackId, setSelectedBundledPackId] = useState<string | null>(null);
   const [bundledCollection, setBundledCollection] = useState("");
@@ -7744,6 +7746,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
             <span><strong>Witchlight · Downfall · D1–D19</strong><small>Цялото езеро · 89 фигурки · четирите простора</small></span>
           </button>
         )}
+        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
+          <button type="button" className="downfall-feature house-feature" disabled={chooseMap.isPending}
+            onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-v1", assetId: "witchlight.downfall.cottage", living: true })}>
+            <img src="/terrain/downfall-v1/cottage.jpg" alt="" />
+            <span><strong>Колибата на Бавлорна · B1–B19</strong><small>Три етажа · 41 фигурки и предмети</small></span>
+          </button>
+        )}
         {featuredCourt && <button type="button" className="living-feature" disabled={chooseMap.isPending}
           onClick={() => startMapChoice({ kind: "bundled", packId: featuredCourt.pack_id, assetId: featuredCourt.id, living: true })}>
           <img src="/terrain/obsidian-v1/preview.jpg" alt="" />
@@ -7864,6 +7873,33 @@ function MapScopeWidget(props: SharedWidgetProps) {
           payload={{ ...previewPayload, terrain: relief ? selectedAtlas?.reliefId : selectedSceneMap.map.terrain,
             tokens: renderTokensFromSceneTokens(tokensQuery.data?.tokens) }}
           edit={{
+            initialSection: arrival?.id===selectedSceneMap.id ? arrival.section : undefined,
+            threshold, setThreshold,
+            cross: async (version,passage,tokenId) => {
+              const editor=latestDraftRef.current;
+              const {campaign_id,id}=selectedSceneMap;
+              const destination=selectedAtlas?.id===HOUSE?LAKE:HOUSE;
+              let map=sceneMapsQuery.data?.find(m=>m.map.terrain===destination)?.map;
+              if(!map){
+                const asset_id=destination===HOUSE?"witchlight.downfall.cottage":"witchlight.downfall.lake";
+                map=(await api.addBundledMapToCampaign(campaign_id,{pack_id:"witchlight-v1",asset_id})).map;
+                cacheMap(map);
+                void queryClient.invalidateQueries({queryKey:["assets",campaign_id]});
+              }
+              if(!sameMapEditor(editor)) return;
+              const result=await api.crossThreshold(id,version,map.id,passage,tokenId);
+              const target=result.destination;
+              queryClient.setQueryData(["scene-map-tokens",id],result.source);
+              queryClient.setQueryData(["scene-map-tokens",target.id],result.arrivals);
+              cacheSceneMap(target);
+              applyPlayerDisplayResult(result.player_display);
+              if(tokenId||!sameMapEditor(editor))return;
+              setArrival({id:target.id,section:result.section});
+              setSelectedMapId(target.map_id);
+              setSelectedSceneMapId(target.id);
+              loadGridDraft(target.map);
+              loadPlayerSettingsDraft(target);
+            },
             version: tokensQuery.data?.version,
             tokens: tokensQuery.data?.tokens ?? [],
             submit: (version, move) => move
@@ -8008,7 +8044,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
               <option value="red">Страж</option>
               <option value="wolf">Вълк</option>
               <option value="chest">Сандък</option>
-              {(selectedAtlas?.id === DOWNFALL || selectedAtlas?.id === LAKE) && Object.entries(downfallPieces).map(([id, name]) =>
+              {(selectedAtlas?.id === DOWNFALL || selectedAtlas?.id === LAKE || selectedAtlas?.id === HOUSE) && Object.entries(downfallPieces).map(([id, name]) =>
                 <option key={id} value={id}>{name}</option>
               )}
             </select>

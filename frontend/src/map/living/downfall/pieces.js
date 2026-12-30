@@ -183,12 +183,273 @@ function lakePiece(b, r, role) {
       for (const s of [-1, 0, 1]) b.beam(hemp, [0.29, 0.21, 0], [0.29 + s * 0.115, 1.35, 0], 0.019);
   }
 }
+const houseRoles = [
+  "hat",
+  "ooze",
+  "pad",
+  "flies",
+  "wasps",
+  "dragon",
+  "frogs",
+  "bavlorna",
+  "charm",
+  "lornling",
+  "fallen",
+  "gloam",
+  "bird",
+  "chef",
+  "vulture",
+  "satyr",
+  "campestri",
+  "wisp",
+  "twig",
+  "shadow",
+  "mannequin",
+  "skull"
+];
+function housePiece(b, r, role) {
+  const trim = 0x39251f,
+    oak = 0x996140,
+    dark = 0x2d2330,
+    green = 0x778944,
+    chalk = 0xd4c59b,
+    red = 0xac3825;
+  if (role === "fallen") {
+    // At the statue's feet. A single loose string on a crumpled coat.
+    b.seed(0x71404e, -0.126, 0.224, 0.031, 0.297, 0.132, 0.197, [0.21, 0.09, -0.08]);
+    b.seed(green, 0.158, 0.295, -0.045, 0.211, 0.161, 0.241, [0, -0.4, -0.4]);
+    b.seed(0xbdaa69, 0.202, 0.273, 0.087, 0.155, 0.09, 0.134);
+    for (const s of [-1, 1]) {
+      b.seed(green, 0.175 + s * 0.111, 0.387 - s * 0.046, 0.068, 0.064, 0.042, 0.071);
+      b.beam(
+        trim,
+        [0.14 + s * 0.111, 0.39 - s * 0.046, 0.13],
+        [0.21 + s * 0.111, 0.372 - s * 0.046, 0.129],
+        0.009
+      );
+      b.cord(
+        0x9a975a,
+        [
+          [0, 0.227, s * 0.123],
+          [-0.133, 0.19, s * 0.26],
+          [-0.025, 0.165, s * 0.361]
+        ],
+        0.041
+      );
+    }
+    b.cord(
+      hemp,
+      [
+        [-0.063, 0.338, 0.113],
+        [-0.236, 0.259, 0.198],
+        [-0.298, 0.168, 0.286]
+      ],
+      0.014
+    );
+  } else if (role === "bavlorna" || role === "lornling") {
+    b.drum(0x71404e, 0, 0.343, 0, 0.442, 0.409, 0.272);
+    b.seed(0x664854, 0, 0.575, 0, 0.387, 0.324, 0.27);
+    frog(b, r, 0.846, green, false);
+    for (const s of [-1, 1]) {
+      b.seed(0x9a975a, s * 0.271, 0.377, 0.216, 0.121, 0.137, 0.177);
+      b.beam(hemp, [s * 0.233, 0.579, 0.241], [s * 0.153, 0.284, 0.319], 0.018);
+    }
+    for (let j = 0; j < 4; j++)
+      b.chip(hemp, -0.134 + j * 0.048, 0.845 - j * 0.011, 0.262, 0.015, 0.037, 0.023);
+    if (role === "bavlorna") {
+      b.ring(brass, -0.282, 0.599, 0.313, 0.057, 0.018, [0, 0, 0]);
+      b.beam(brass, [-0.28, 0.564, 0.319], [-0.268, 0.376, 0.348], 0.019);
+      b.box(brass, -0.233, 0.392, 0.348, 0.09, 0.04, 0.027);
+    }
+  } else if (role === "hat") {
+    b.drum(dark, 0, 0.246, 0, 0.417, 0.093);
+    b.drum(dark, 0, 0.565, 0, 0.283, 0.616, 0.055);
+    b.chip(dark, 0.082, 0.909, 0, 0.065, 0.185, 0.06, [0, 0, -0.83]);
+    knot(b, 0, 0.372, 0, 0.262);
+  } else if (role === "ooze") {
+    b.drum(0x709a83, 0, 0.576, 0, 0.481, 0.836, 0.471, 14);
+    for (let i = 0; i < 17; i++)
+      b.seed(0xaccaaa, Math.sin(i) * 0.461, 0.21 + r() * 0.73, Math.cos(i) * 0.46, 0.036, 0.048, 0.036);
+  } else if (role === "flies" || role === "wasps") {
+    for (let i = 0; i < 11; i++) {
+      const x = 0.3 * Math.sin(i),
+        z = 0.276 * Math.cos(i),
+        h = 0.322 + r() * 0.671;
+      b.beam(twig, [0, 0.15, 0], [x, h, z], 0.007);
+      b.seed(dark, x, h, z, 0.078, 0.073, 0.131);
+      if (role === "wasps") b.ring(brass, x, h, z, 0.078, 0.027, [0, 0, 0]);
+      for (const s of [-1, 1])
+        b.seed(flax, x + 0.08 * s, h + 0.075, z, 0.089, 0.036, 0.096, [0, 0.58, s * 0.54]);
+    }
+  } else if (role === "pad" || role === "frogs") {
+    for (let j = 0; j < 10; j++)
+      b.chip(green, 0.256 * Math.sin(j * 0.558), 0.183, 0.256 * Math.cos(j * 0.558), 0.148, 0.039, 0.249, [
+        0,
+        j * 0.558,
+        0
+      ]);
+    if (role === "frogs")
+      for (let j = 0; j < 4; j++) {
+        const x = 0.19 * Math.sin(j * 1.65),
+          z = 0.19 * Math.cos(j * 1.65);
+        b.seed(0x5c732e, x, 0.329, z, 0.144, 0.123, 0.149);
+        for (const s of [-1, 1]) b.seed(brass, x + s * 0.07, 0.431, z + 0.064, 0.044, 0.052, 0.045);
+      }
+  } else if (role === "twig") {
+    b.drum(0xa34b2c, 0, 0.332, 0, 0.211, 0.37, 0.31);
+    b.ring(0xe19354, 0, 0.514, 0, 0.308, 0.038);
+    for (let i = 0; i < 5; i++) {
+      const x = 0.31 * Math.sin(i),
+        z = 0.276 * Math.cos(i);
+      b.cord(
+        twig,
+        [
+          [0, 0.451, 0],
+          [x * 0.69, 0.755, z * 0.61],
+          [x, 0.917 + r() * 0.293, z]
+        ],
+        0.031
+      );
+      b.beam(twig, [x * 0.69, 0.755, z * 0.61], [x + 0.132, 0.922, z + 0.066], 0.021, 0.009);
+    }
+  } else if (role === "wisp") {
+    b.cord(
+      0x699693,
+      [
+        [0, 0.151, 0],
+        [0.112, 0.483, -0.156],
+        [0, 0.91, 0]
+      ],
+      0.042
+    );
+    b.seed(0x92efe1, 0, 1.003, 0, 0.266, 0.272, 0.256);
+    b.chip(0xe0ffcd, 0.071, 1.263, 0, 0.123, 0.261, 0.143, [0, 0, -0.35]);
+  } else if (role === "campestri") {
+    b.drum(chalk, 0, 0.394, 0, 0.18, 0.548, 0.132);
+    b.seed(red, 0, 0.684, 0, 0.411, 0.235, 0.42);
+    for (let j = 0; j < 7; j++)
+      b.seed(flax, 0.27 * Math.sin(j), 0.863, 0.268 * Math.cos(j), 0.042, 0.042, 0.042);
+  } else if (role === "gloam") {
+    b.seed(0x757260, 0, 0.395, 0, 0.207, 0.273, 0.273);
+    b.seed(0xcab980, 0, 0.675, 0.132, 0.247, 0.194, 0.211);
+    for (const s of [-1, 1]) b.chip(twig, s * 0.163, 0.866, 0.119, 0.101, 0.163, 0.093, [0, 0, -s * 0.286]);
+    b.cord(
+      0x71694b,
+      [
+        [0, 0.28, -0.163],
+        [0.303, 0.288, -0.263],
+        [0.363, 0.566, -0.186],
+        [0.279, 0.742, -0.219]
+      ],
+      0.046
+    );
+    for (let i = 0; i < 5; i++) b.box(flax, 0, 0.316 + i * 0.07, 0.273, 0.104, 0.023, 0.025, [0, 0, 0.28]);
+  } else if (["bird", "vulture", "dragon"].includes(role)) {
+    const v = role === "vulture",
+      d = role === "dragon",
+      color = v ? 0x513932 : d ? 0x699aa3 : pick(r, [0x64828d, 0x964727, 0x699358]);
+    b.seed(color, 0, 0.471, 0, 0.228, 0.329, 0.297);
+    b.cord(
+      v ? 0xb68568 : color,
+      [
+        [0, 0.591, 0.055],
+        [0, 0.965, 0.134],
+        [0, 0.984, 0.266]
+      ],
+      0.081
+    );
+    b.seed(v ? flax : color, 0, 0.978, 0.198, 0.179, 0.171, 0.165);
+    b.chip(brass, 0, 0.931, 0.389, 0.072, 0.077, 0.155, [-0.257, 0, 0]);
+    for (const s of [-1, 1])
+      b.chip(
+        d ? 0x9bc7ba : v ? dark : brass,
+        s * 0.243,
+        d ? 0.73 : 0.525,
+        -0.095,
+        0.138,
+        d ? 0.48 : 0.189,
+        0.365,
+        [d ? 0.37 : 0.55, 0, -s * 0.39]
+      );
+    if (d)
+      b.cord(
+        color,
+        [
+          [0, 0.281, 0],
+          [0, 0.195, -0.342],
+          [0.286, 0.19, -0.268],
+          [0.397, 0.326, 0.047]
+        ],
+        0.037
+      );
+  } else if (role === "skull") {
+    b.seed(chalk, 0, 0.434, 0, 0.195, 0.311, 0.148, [0.2, 0, 0]);
+    for (const s of [-1, 1]) {
+      b.seed(trim, s * 0.11, 0.511, 0.12, 0.064, 0.073, 0.043);
+      b.cord(
+        hemp,
+        [
+          [s * 0.113, 0.61, 0],
+          [s * 0.334, 0.798, 0],
+          [s * 0.437, 1.071, 0],
+          [s * 0.37, 1.215, 0]
+        ],
+        0.035
+      );
+      for (let j = 0; j < 2; j++)
+        b.beam(
+          hemp,
+          [s * (0.312 + j * 0.08), 0.77 + j * 0.132, 0],
+          [s * (0.145 + j * 0.096), 1.004 + j * 0.128, 0],
+          0.033,
+          0.009
+        );
+    }
+  } else {
+    const shadow = role === "shadow",
+      hat = shadow || role === "charm",
+      skin = shadow ? 0x282133 : hat ? 0xa9a399 : hemp;
+    const fabric = hat ? dark : role === "chef" ? flax : role === "satyr" ? 0x886141 : oak;
+    b.drum(fabric, 0, 0.474, 0, 0.272, 0.649, 0.164);
+    b.seed(skin, 0, 0.935, 0.025, 0.201, 0.226, 0.189);
+    for (const s of [-1, 1]) b.beam(fabric, [s * 0.139, 0.71, 0], [s * 0.309, 0.438, 0.181], 0.079);
+    if (hat) {
+      b.drum(dark, 0, 1.062, 0, 0.448, 0.065);
+      b.drum(dark, 0, 1.2, 0, 0.216, 0.246, 0.153);
+      b.ring(shadow ? 0x352742 : brass, 0, 1.099, 0, 0.207, 0.027);
+      if (shadow) b.drum(0xb46770, 0.24, 0.566, 0.24, 0.13, 0.224);
+      else b.drum(flax, 0.276, 0.563, 0.241, 0.069, 0.112, 0.103);
+    } else if (role === "satyr") {
+      for (const s of [-1, 1])
+        b.cord(
+          0x4a2f28,
+          [
+            [s * 0.143, 1, 0],
+            [s * 0.24, 1.19, 0],
+            [s * 0.186, 1.312, -0.096],
+            [s * 0.086, 1.247, -0.14]
+          ],
+          0.054
+        );
+      b.chip(twig, 0, 0.763, 0.156, 0.118, 0.15, 0.076);
+    } else if (role === "chef") {
+      b.drum(red, 0, 1.221, 0, 0.257, 0.41, 0.035);
+      b.box(0x73706b, 0.414, 0.741, 0.192, 0.204, 0.295, 0.052);
+      b.beam(twig, [0.281, 0.343, 0.18], [0.319, 0.848, 0.18], 0.035);
+    } else {
+      b.drum(0x747673, 0, 1.076, 0, 0.236, 0.253, 0.152);
+      b.ring(brass, 0, 0.957, 0, 0.228, 0.028);
+    }
+  }
+}
+
 export function figurine(kit, scarecrow, unit) {
   return (token) => {
     const role = token.miniature;
     if (
       ![
         ...lakeRoles,
+        ...houseRoles,
         "clapperclaw",
         "snoodle",
         "ember",
@@ -217,7 +478,8 @@ export function figurine(kit, scarecrow, unit) {
     } else {
       const b = new Batch();
       cork(b, r);
-      if (lakeRoles.includes(role)) lakePiece(b, r, role);
+      if (houseRoles.includes(role)) housePiece(b, r, role);
+      else if (lakeRoles.includes(role)) lakePiece(b, r, role);
       else if (role === "snoodle") snoodle(b);
       else if (role === "ember") {
         const glow = new Batch();

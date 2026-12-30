@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "packId": "witchlight-v1",
   "title": "Witchlight · Prismeer",
-  "assetCount": 2,
+  "assetCount": 3,
   "categories": [
     {
       "categoryKey": "hither.downfall",
@@ -12,6 +12,11 @@
     {
       "categoryPath": "hither/lake",
       "categoryKey": "hither.lake",
+      "acceptedCount": 1
+    },
+    {
+      "categoryPath": "hither/cottage",
+      "categoryKey": "hither.cottage",
       "acceptedCount": 1
     }
   ],
@@ -87,7 +92,44 @@
         "Murky Lake"
       ],
       "checksum": {
-        "sha256": "3fdd101458238af9ad7a0eb84857487d57b13a054fc64ec37a7158703873eb3a"
+        "sha256": "deac22b31079fcb35d7d55efb14d0a45b4d9ca776efd9575434f932efd405eae"
+      }
+    },
+    {
+      "id": "witchlight.downfall.cottage",
+      "title": "Колибата на Бавлорна · B1–B19",
+      "collection": "Witchlight",
+      "categoryKey": "hither.cottage",
+      "categoryLabel": "Downfall",
+      "categoryPath": "hither/cottage",
+      "file": "hither/cottage/cottage.webp",
+      "grid": {
+        "cols": 27,
+        "rows": 51,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 64,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1728,
+        "height": 3264
+      },
+      "tags": [
+        "Witchlight",
+        "Hither",
+        "Downfall",
+        "Bavlorna",
+        "Колиба",
+        "Бавлорна",
+        "таван",
+        "котел",
+        "стълби"
+      ],
+      "checksum": {
+        "sha256": "007699cfc7c828340f84fea041dca6bc4cc5ba20db93e02d8629540ace22dedc"
       }
     }
   ]

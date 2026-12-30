@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { atlasEntry, DOWNFALL, LAKE, downfallPieces } from "./catalog";
+import { atlasEntry, DOWNFALL, LAKE, HOUSE, downfallPieces } from "./catalog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Camera,
@@ -22,7 +22,59 @@ import type { Action, Board, View } from "./runtime.js";
 import "./living.css";
 
 type Move = { id: string; target: Landing };
+const entries: Record<string, string> = {
+  hatch: "D12 · Люк → B1",
+  D4: "D4 · Северозапад → B1",
+  D11: "D11 · Платове → B3",
+  D13: "D13 · Изток → B6",
+  D19: "D19 · Запад → B6",
+  stairs: "Външни стълби · B4",
+  west: "Работилница · B2",
+  north: "Басейн · B1",
+  guest: "Гостна · B8",
+  study: "Кабинет · B10",
+  yon: "Балкон Yon · B11",
+  thither: "Балкон Thither · B11",
+  cages: "Клетки · B14",
+  dining: "Трапезария · B16",
+  still: "Казан · B17",
+  kitchen: "Кухня · B13",
+  attic: "Балкон · B18",
+  bedroom: "Спалня · B18",
+  hoard: "Прозорец · B19"
+};
+const rooms = [
+  "Басейн",
+  "Работилница",
+  "Платове",
+  "Външни стълби",
+  "Шкаф",
+  "Балкон",
+  "Коридор",
+  "Гостна",
+  "Таен проход",
+  "Кабинет",
+  "Волиера",
+  "Ледник",
+  "Кухня",
+  "Клетки",
+  "Килер",
+  "Трапезария",
+  "Дестилерия",
+  "Спалня",
+  "Съкровищница"
+];
+const vignettes = {
+  eyes: "Стена от очи",
+  garden: "Градина с ръце",
+  mouths: "Зейналата уста",
+  bronze: "Бронзовата жаба"
+};
 type Edit = {
+  initialSection?: string;
+  threshold?: string;
+  setThreshold?(key: string): void;
+  cross?(version: string, passage: string, tokenId?: string): Promise<void>;
   version?: string;
   tokens: SceneMapToken[];
   submit(version: string, move?: Move): Promise<TerrainResult>;
@@ -71,8 +123,9 @@ export function LivingMap(props: Props) {
 function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
   const entry = atlasEntry(payload.terrain);
   const lake = entry?.id === LAKE;
+  const house = entry?.id === HOUSE;
   const downfall = entry?.id === DOWNFALL || lake;
-  const [section, setSection] = useState("lake");
+  const [section, setSection] = useState(house ? "F1" : "lake");
   const [roofs, setRoofs] = useState(lake);
   const [group, setGroup] = useState("");
   const layered = !!entry || payload.terrain === "obsidian-v1";
@@ -114,8 +167,29 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
       setPending(false);
     }
   }
-  const latest = useRef({ payload, edit, submit });
-  latest.current = { payload, edit, submit };
+  async function cross(key: string, version?: string, id?: string) {
+    if (!edit?.cross || busy.current || !version || version !== edit.version) return;
+    busy.current = true;
+    setPending(true);
+    setError("");
+    setHint("");
+    try {
+      const piece = edit.tokens.find((t) => t.id === id);
+      await edit.cross(version, key, id);
+      if (piece) {
+        setUndo(null);
+        setHint(piece.name + " → " + (house ? "Downfall · D12" : entries[key]));
+      }
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Преминаването не беше записано.");
+      edit.refresh();
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+  const latest = useRef({ payload, edit, submit, cross });
+  latest.current = { payload, edit, submit, cross };
   useEffect(() => {
     if (failed) return;
     let closed = false;
@@ -154,6 +228,8 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
           payload,
           {
             editable: !!edit,
+            initialSection: edit?.initialSection as Action | undefined,
+            passage: (id, key, version) => void latest.current.cross(key, version, id),
             demo,
             ready: () => setReady(true),
             section: setSection,
@@ -203,11 +279,44 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
     ["plan", "Отгоре"]
   ];
   function visit(key: Action) {
+    if (lake && edit && ["D4", "D11", "D13", "D19"].includes(key)) edit.setThreshold?.(key);
     command(key);
     setView("cine");
     setDrift(false);
   }
-  const shortcuts = lake ? (
+  const shortcuts = house ? (
+    <>
+      <select
+        aria-label="Колибата на Бавлорна"
+        value={section}
+        onChange={(e) => visit(e.currentTarget.value as Action)}
+      >
+        {[1, 2, 3].map((n) => (
+          <optgroup key={n} label={"Етаж " + n}>
+            <option value={"F" + n}>Етаж {n}</option>
+            {rooms.map(
+              (name, i) =>
+                (i < 6 ? 1 : i < 17 ? 2 : 3) === n && (
+                  <option key={i} value={"B" + (i + 1)}>
+                    B{i + 1}
+                    {edit || remote ? " · " + name : ""}
+                  </option>
+                )
+            )}
+          </optgroup>
+        ))}
+        {(edit || remote) && (
+          <optgroup label="Близък кадър">
+            {Object.entries(vignettes).map(([k, t]) => (
+              <option key={k} value={k}>
+                {t}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </select>
+    </>
+  ) : lake ? (
     <>
       <button
         aria-pressed={section === "close"}
@@ -246,7 +355,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
           role="status"
           className="living-cover"
           style={
-            layered && !payload.fog?.enabled && !(downfall && !edit && !demo)
+            layered && !payload.fog?.enabled && !((downfall || house) && !edit && !demo)
               ? {
                   backgroundImage: `linear-gradient(#080b12aa,#080b12bb), url(${entry?.image ?? "/terrain/obsidian-v1/preview.jpg"})`
                 }
@@ -295,6 +404,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                   </button>
                 )
             )}
+            {house && !remote && shortcuts}
             {downfall && (
               <>
                 {!remote && shortcuts}
@@ -377,7 +487,65 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                   {error || hint}
                 </div>
               )}
+              {(lake || house) && edit.cross && (
+                <div className="house-access">
+                  {house &&
+                    [1, 2, 3].map((n) => (
+                      <button
+                        key={n}
+                        title={"Етаж " + n}
+                        aria-label={"Етаж " + n}
+                        aria-pressed={section === "F" + n}
+                        data-threshold={"F" + n}
+                        onClick={() => visit(`F${n}`)}
+                      >
+                        {["I", "II", "III"][n - 1]}
+                      </button>
+                    ))}
+
+                  <select
+                    aria-label="Вход на колибата"
+                    value={edit.threshold}
+                    onChange={(e) => edit.setThreshold?.(e.currentTarget.value)}
+                  >
+                    {Object.entries(entries).map(([key, title]) => (
+                      <option key={key} value={key}>
+                        {house ? title.replace(" → ", " · ") : title}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={pending || !edit.version}
+                    className="threshold-cross"
+                    data-threshold={edit.threshold}
+                    title={house ? "Излез в Downfall" : "Влез в колибата"}
+                    onClick={() => void cross(edit.threshold!, edit.version)}
+                  >
+                    {house ? "Към Downfall" : "Влез в колибата"} ↗
+                  </button>
+                  <small>Пусни фигурка тук</small>
+                </div>
+              )}
               <div className="living-roster">
+                {house && (
+                  <select
+                    aria-label="Група фигурки"
+                    value={group}
+                    onChange={(e) => {
+                      setGroup(e.currentTarget.value);
+                      e.currentTarget.parentElement?.scrollTo({ left: 0 });
+                    }}
+                  >
+                    <option value="">Всички · {edit.tokens.length}</option>
+                    <option value="visitors">Гости от Downfall</option>
+                    {rooms.map((title, i) => (
+                      <option key={i} value={"B" + (i + 1) + " ·"}>
+                        B{i + 1} · {title}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {downfall && (
                   <select
                     aria-label="Група фигурки"
@@ -407,12 +575,14 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                   .filter(
                     (t) =>
                       !group ||
-                      (group.startsWith("D")
-                        ? t.name.startsWith(group)
-                        : group === "party"
-                          ? !Object.hasOwn(downfallPieces, t.miniature ?? "")
-                          : (!lake || !/^D\d+ ·/.test(t.name)) &&
-                            group.split(" ").includes(t.miniature ?? ""))
+                      (group === "visitors"
+                        ? !/^B\d+ ·/.test(t.name)
+                        : group.startsWith("D") || group.startsWith("B")
+                          ? t.name.startsWith(group)
+                          : group === "party"
+                            ? !Object.hasOwn(downfallPieces, t.miniature ?? "")
+                            : (!lake || !/^D\d+ ·/.test(t.name)) &&
+                              group.split(" ").includes(t.miniature ?? ""))
                   )
                   .map((t) => (
                     <button
@@ -441,11 +611,13 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                     onClick={() => void submit(edit.version!)}
                   >
                     <Plus />
-                    {lake
-                      ? "Подреди 89 фигурки"
-                      : downfall
-                        ? "Подреди 33 видими фигурки"
-                        : "Добави 4 видими фигури"}
+                    {house
+                      ? "Подреди 41 фигурки"
+                      : lake
+                        ? "Подреди 89 фигурки"
+                        : downfall
+                          ? "Подреди 33 видими фигурки"
+                          : "Добави 4 видими фигури"}
                   </button>
                 )}
                 {undo && undo.version === edit.version && (

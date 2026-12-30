@@ -1,6 +1,57 @@
 import * as T from "three";
 import { Batch, random, tau } from "./craft.js";
-import { cloud } from "./marsh.js";
+// Air moves through the entire basin. The field is independent of the hidden
+// house and of the GM's painted mask, even when viewed straight down.
+function lakeMist(area) {
+  const time = { value: 0 },
+    clear = { value: false };
+  for (const [layer, height] of [1.12, 3.26, 6.72, 10.1].entries()) {
+    const m = new T.ShaderMaterial({
+      uniforms: { time, clear, layer: { value: layer } },
+      depthWrite: false,
+      transparent: true,
+      vertexShader: `
+        varying vec2 basin;
+        void main(){
+          basin=vec2(position.x,-position.y);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader: `
+        varying vec2 basin;
+        uniform float time, layer;
+        uniform bool clear;
+        float hash(vec2 p){
+          vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+          q+=dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }
+        float noise(vec2 p){
+          vec2 i=floor(p), u=fract(p);
+          u=u*u*(3.-2.*u);
+          return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),
+                     mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);
+        }
+        void main(){
+          vec2 p=basin*vec2(.073,.135)+layer*17.27-vec2(.024+layer*.006,.008)*time;
+          float wind=noise(p*.54+time*.009);
+          float billow=noise(p+wind*1.7);
+          float streak=noise(p*2.9+vec2(wind,billow)*2.+time*.014);
+          float field=.55*billow+.3*streak+.15*noise(p*6.4+streak);
+          float d=length(basin+vec2(4.,(wind-.5)*8.));
+          float density=.092+.085*(1.-smoothstep(1.,38.,d));
+          float alpha=density*(.14+1.6*smoothstep(.22,.82,field))*(1.-smoothstep(41.,70.,d));
+          if(clear) alpha*=mix(.24,1.,smoothstep(8.,30.,d));
+          gl_FragColor=vec4(mix(vec3(.43,.62,.62),vec3(.82,.88,.79),field),alpha);
+        }`
+    });
+    const sheet = new T.Mesh(new T.PlaneGeometry(150, 150), m);
+    sheet.position.set(14, height, 24);
+    sheet.rotation.x = -Math.PI * 0.5;
+    sheet.renderOrder = layer + 2;
+    area.add(sheet);
+  }
+  return { time, clear };
+}
 const wood = 0x613420,
   tan = 0xa46336,
   gold = 0xe7a34e,
@@ -473,32 +524,40 @@ export function district(root, data, cells) {
     [1, 60]
   ])
     tree(b, r, x, z, 3 + r() * 4);
-  line(b, r, [-6.93, 3.45, 3.66], [10.61, 7.88, 14.61]);
-  line(b, r, [28.65, 4.4, 12.35], [21.4, 7.88, 14.61]);
-  line(b, r, [2.32, 4.39, 41.68], [10.61, 7.88, 25.39]);
+  const washing = new Batch();
+  line(washing, r, [-6.93, 3.45, 3.66], [10.61, 7.88, 14.61]);
+  line(washing, r, [28.65, 4.4, 12.35], [21.4, 7.88, 14.61]);
+  line(washing, r, [2.32, 4.39, 41.68], [10.61, 7.88, 25.39]);
   const branch = new Batch();
   line(branch, r, [30.5, 6.45, 31.5], [21.4, 7.88, 25.39]);
-  const treeLine = branch.mesh();
-  area.add(treeLine);
+  const treeLine = branch.mesh(),
+    lines = washing.mesh();
+  const mist = lakeMist(area);
+  for (const rope of [treeLine, lines]) {
+    rope.castShadow = false;
+    rope.material.transparent = true;
+    const finish = rope.material.onBeforeCompile;
+    rope.material.onBeforeCompile = (shader, gl) => {
+      finish(shader, gl);
+      shader.uniforms.nearHouse = mist.clear;
+      shader.fragmentShader =
+        "uniform bool nearHouse;\n" +
+        shader.fragmentShader.replace(
+          "#include <opaque_fragment>",
+          `
+        if(!nearHouse) diffuseColor.a*=smoothstep(9.,16.,distance(localPoint.xz,vec2(16.,20.)));
+        if(diffuseColor.a<.01) discard;
+        #include <opaque_fragment>`
+        );
+    };
+    area.add(rope);
+  }
   cottage(home, top, r);
   const structures = b.mesh(),
     roofs = roof.mesh(),
     hutBase = home.mesh(),
     peak = top.mesh();
   area.add(structures, roofs, hutBase, peak);
-  const veil = new T.Group();
-  area.add(veil);
-  const sprite = cloud(veil, true);
-  const clouds = Array.from({ length: 34 }, (_, i) => {
-    const a = i * 2.399,
-      x = 16 + Math.cos(a) * r() * 6,
-      z = 20 + Math.sin(a) * r() * 6;
-    const m = sprite(i % 3 ? 0x84a8a2 : 0xb8c8b0, false);
-    m.scale.set(12 + r() * 13, 8 + r() * 9, 1);
-    m.position.set(x, r() * 5 + 0.92, z);
-    m.material.opacity = 0.45 + r() * 0.32;
-    return { m, x, f: 0.046 + r() * 0.1, a };
-  });
   return {
     anchor(tree) {
       // The tree is a movable piece. Its clothesline belongs at the original anchor.
@@ -508,12 +567,12 @@ export function district(root, data, cells) {
     sync(wide, near, closed) {
       area.visible = wide;
       roofs.visible = closed;
-      veil.visible = !near;
+      mist.clear.value = near;
       hutBase.visible = near;
       peak.visible = near && closed;
     },
     advance(t) {
-      for (const { m, x, f, a } of clouds) m.position.x = x + Math.sin(t * f + a) * 1.46;
+      mist.time.value = t;
     }
   };
 }

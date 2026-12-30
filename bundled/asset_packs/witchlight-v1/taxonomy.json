@@ -12,6 +12,10 @@
             {
               "categoryKey": "hither.lake",
               "path": "hither/lake"
+            },
+            {
+              "path": "hither/cottage",
+              "categoryKey": "hither.cottage"
             }
           ]
         }

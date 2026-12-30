@@ -16,7 +16,12 @@ export function projectionLink(payload, read, apply) {
       if (data === "hello") return send();
       if (!data || !["plan", "scene", "cine"].includes(data.view)) return;
       const numbers = [data.theta, data.phi, data.zoom, data.panX, data.panY, data.panHeight];
-      if (!numbers.every(Number.isFinite) || data.zoom < 0.38 || data.zoom > 4.6) return;
+      if (
+        !numbers.every(Number.isFinite) ||
+        data.zoom < 0.38 ||
+        data.zoom > (payload.terrain === "bavlorna-v1" ? 16 : 4.6)
+      )
+        return;
       if (frame === undefined) apply(data);
     };
     channel.postMessage("hello");

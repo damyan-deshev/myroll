@@ -2,6 +2,12 @@ import type { Landing, MapRenderPayload } from "../../types";
 export type View = "cine" | "scene" | "plan";
 export type Action =
   | View
+  | `F${number}`
+  | `B${number}`
+  | "eyes"
+  | "garden"
+  | "mouths"
+  | "bronze"
   | `D${number}`
   | "close"
   | "lake"
@@ -29,6 +35,8 @@ export function createBoard(
     editable: boolean;
     demo?: boolean;
     ready(): void;
+    initialSection?: Action;
+    passage?(id: string, key: string, version: string): void;
     section?(key: string): void;
     framing?(view: View, roofs: boolean): void;
     failure(error: unknown): void;

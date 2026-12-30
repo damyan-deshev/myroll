@@ -156,3 +156,140 @@ def test_murky_lake_cast_and_cross_district_move(seeded_settings):
     )
     assert client.post(url + "/fog/enable").is_success
     assert show(client, url)["tokens"] == []
+
+
+def test_cottage_entrances_and_roundtrip(seeded_settings):
+    from backend.app import bavlorna as house
+    from backend.app import downfall_lake as lake
+
+    client = _client(seeded_settings)
+    cid = _create_campaign(client)["id"]
+    sid = _create_scene(client, cid)["id"]
+
+    def load(module):
+        response = client.post(
+            f"/api/campaigns/{cid}/bundled-maps",
+            json={"pack_id": "witchlight-v1", "asset_id": module.ART["id"]},
+        )
+        assert response.is_success, response.text
+        record = response.json()["map"]
+        assert record["terrain"] == module.KIND
+        return record["id"]
+
+    lake_id, house_id = load(lake), load(house)
+    table = _assign_scene_map(client, cid, sid, lake_id, is_active=True)
+    lake_url = "/api/scene-maps/" + table["id"]
+    assert len({c["on"] for c in house.BOARD["cells"]}) == 19
+    assert {c["level"] for c in house.BOARD["cells"]} == {1, 2, 3}
+    assert all(
+        p["name"].split(" · ")[0] == house.BOARD["cells"][p["cell"]]["on"]
+        for p in house.CAST
+    )
+    locations = {
+        "hatch": 1,
+        "D4": 1,
+        "D11": 3,
+        "D13": 6,
+        "D19": 6,
+        "stairs": 4,
+        "west": 2,
+        "north": 1,
+        "study": 10,
+        "guest": 8,
+        "yon": 11,
+        "thither": 11,
+        "cages": 14,
+        "dining": 16,
+        "still": 17,
+        "kitchen": 13,
+        "attic": 18,
+        "bedroom": 18,
+        "hoard": 19,
+    }
+    assert locations.keys() == house.PASSAGES.keys()
+    for key, room in locations.items():
+        first = house.landing(house.KIND, key, {p["cell"] for p in house.CAST})
+        assert house.BOARD["cells"][first]["on"] == f"B{room}"
+        group = set()
+        for _ in range(6):
+            spot = house.landing(lake.KIND, key, group)
+            assert spot is not None and spot not in group
+            assert lake.BOARD["cells"][spot]["on"] == "cottage"
+            group.add(spot)
+        for module in (house, lake):
+            i = house.landing(module.KIND, key, set())
+            assert i is not None
+            x, y = terrain.pixels(i, module.KIND)
+            assert (
+                0 < x < module.ART["image"]["width"]
+                and 0 < y < module.ART["image"]["height"]
+            )
+    source = client.get(lake_url + "/tokens").json()
+    doll = next(t for t in source["tokens"] if t["miniature"] == "clapperclaw")
+    assert len(show(client, lake_url)["tokens"]) == 83
+
+    def move(url, version, target, entry="D13", token=doll["id"]):
+        return client.post(
+            url + "/terrain/cross",
+            json={
+                "version": version,
+                "map_id": target,
+                "token_id": token,
+                "passage": entry,
+            },
+        )
+
+    assert move(lake_url, source["version"], lake_id).status_code == 422
+    assert move(lake_url, source["version"], house_id, "wrong").status_code == 422
+    result = move(lake_url, source["version"], house_id)
+    assert result.is_success, result.text
+    data = result.json()
+    assert data["section"] == "B6" and not data["destination"]["is_active"]
+    assert data["player_display"]["payload"]["scene_map_id"] == table["id"]
+    assert len(data["player_display"]["payload"]["tokens"]) == 82
+    assert move(lake_url, source["version"], house_id).status_code == 409
+    interior = "/api/scene-maps/" + data["destination"]["id"]
+
+    def find(board):
+        return next(t for t in board["tokens"] if t["id"] == doll["id"])
+
+    inside = find(data["arrivals"])
+    assert inside["surface"] == "B6" and inside["name"] == doll["name"]
+    assert len(data["arrivals"]["tokens"]) == len(house.CAST) + 1 == 42
+    assert len({(t["x"], t["y"]) for t in data["arrivals"]["tokens"]}) == 42
+    visited = move(lake_url, data["source"]["version"], house_id, "hatch", None).json()
+    assert visited["destination"]["is_active"] and visited["player_display"] is None
+    assert visited["arrivals"] == data["arrivals"]
+    visible = show(client, interior)
+    assert len(visible["tokens"]) == len(house.BOARD["preview"]) + 1
+    assert not {t["miniature"] for t in visible["tokens"]} & {
+        "shadow",
+        "dragon",
+        "ooze",
+        "gloam",
+        "bird",
+    }
+    assert client.post(interior + "/fog/enable").is_success
+    assert show(client, interior)["tokens"] == []
+    out = move(interior, data["arrivals"]["version"], lake_id, "D19").json()
+    assert out["destination"]["id"] == table["id"]
+    assert len(out["arrivals"]["tokens"]) == 89
+    back = find(out["arrivals"])
+    assert back["surface"] == "cottage"
+    for field in (
+        "id",
+        "name",
+        "miniature",
+        "visibility",
+        "entity_id",
+        "rotation",
+        "width",
+        "height",
+        "label_visibility",
+    ):
+        assert back[field] == doll[field]
+    assert not out["player_display"]
+    assert not move(lake_url, out["arrivals"]["version"], house_id, "north").json()[
+        "player_display"
+    ]
+    assert client.get(interior + "/fog").json()["revision"] == 1

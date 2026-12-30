@@ -920,6 +920,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ operations })
     }),
+  crossThreshold: (sceneMapId:string,version:string,mapId:string,passage:string,tokenId?:string) =>
+    request<{source: TokensResponse; arrivals: TokensResponse; destination:SceneMap; section:string; player_display:PlayerDisplayState|null}>(`/api/scene-maps/${sceneMapId}/terrain/cross`,{
+      method:"POST",body:JSON.stringify({version,map_id:mapId,passage,token_id:tokenId})
+    }),
   moveMiniature: (sceneMapId: string, version: string, tokenId: string, landing: Landing, relief = false) =>
     request<TerrainResult>(`/api/scene-maps/${sceneMapId}/terrain/move`, {
       method: "POST",

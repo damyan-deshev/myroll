@@ -8,6 +8,31 @@ const themeByKey = new Map(Object.entries(themes));
 type BaseId = keyof typeof plans;
 export const DOWNFALL = "downfall-v1";
 export const LAKE = "downfall-lake-v1";
+export const HOUSE = "bavlorna-v1";
+export const housePieces = {
+  hat: "Darkmantle",
+  ooze: "Желатинов цилиндър",
+  pad: "Лилия",
+  flies: "Мухи",
+  wasps: "Оси",
+  dragon: "Sir Talavar",
+  frogs: "Жаби",
+  bavlorna: "Бавлорна",
+  charm: "Charm",
+  lornling: "Lornling",
+  fallen: "Издъхващ lornling",
+  gloam: "Gloam",
+  bird: "Пратеник",
+  chef: "Bloody Toes",
+  vulture: "Лешояд",
+  satyr: "Vansel",
+  campestri: "Campestri",
+  wisp: "Блуждаещ огън",
+  twig: "Изсъхнало растение",
+  shadow: "Сянката на Charm",
+  mannequin: "Манекен",
+  skull: "Еленов череп"
+};
 export const lakePieces = {
   mender: "Шивач",
   toad: "Гигантска жаба",
@@ -21,6 +46,7 @@ export const lakePieces = {
 };
 export const downfallPieces = {
   ...lakePieces,
+  ...housePieces,
   clapperclaw: "Clapperclaw",
   ickrind: "Duke Ickrind",
   ember: "Въглен",
@@ -34,14 +60,14 @@ export const downfallPieces = {
 export function isDownfallPiece(key: unknown): key is keyof typeof downfallPieces {
   return typeof key === "string" && Object.hasOwn(downfallPieces, key);
 }
-export type AtlasId = BaseId | typeof DOWNFALL | typeof LAKE | `relief-${string}-v1`;
+export type AtlasId = BaseId | typeof DOWNFALL | typeof LAKE | typeof HOUSE | `relief-${string}-v1`;
 
 function baseId(id: string) {
   return id.replace(/^relief-/, "rise-") as BaseId;
 }
 
 export function isAtlas(id: unknown): id is AtlasId {
-  if (id === DOWNFALL || id === LAKE) return true;
+  if (id === DOWNFALL || id === LAKE || id === HOUSE) return true;
   if (typeof id !== "string") return false;
   const base = baseId(id);
   return Object.hasOwn(plans, base) && (base === id || !!plans[base].landscape);
@@ -49,6 +75,19 @@ export function isAtlas(id: unknown): id is AtlasId {
 
 export function atlasEntry(id: unknown) {
   if (!isAtlas(id)) return;
+  if (id === HOUSE)
+    return {
+      id,
+      title: "Колибата на Бавлорна · B1–B19",
+      about: "Три етажа над езерото · Downfall",
+      image: "/terrain/downfall-v1/cottage.jpg",
+      levels: 3,
+      isNew: true,
+      natural: undefined,
+      reliefId: undefined,
+      boss: false,
+      crawl: false
+    };
   if (id === DOWNFALL || id === LAKE)
     return {
       id,
@@ -96,11 +135,13 @@ export function catalogEntry(map: BundledMap) {
   const levels = entry?.levels ?? (court ? 3 : undefined);
   const encounter = entry?.boss ? "Бос" : entry?.crawl ? "Подземие" : "";
   const label =
-    map.terrain === LAKE
-      ? "3D · D1–D19"
-      : map.terrain === DOWNFALL
-        ? "3D · D4–D6"
-        : (encounter ? encounter + " · " : "") + (levels ? levels + " нива" : "2D");
+    map.terrain === HOUSE
+      ? "3D · B1–B19"
+      : map.terrain === LAKE
+        ? "3D · D1–D19"
+        : map.terrain === DOWNFALL
+          ? "3D · D4–D6"
+          : (encounter ? encounter + " · " : "") + (levels ? levels + " нива" : "2D");
   const words = [
     entry?.natural?.group,
     entry?.natural?.about,

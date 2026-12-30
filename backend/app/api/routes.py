@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from backend.app import map_search, terrain
+from backend.app import bavlorna, downfall_lake, map_search, terrain
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
 from backend.app.bundled_assets import BundledAssetPackError, BundledMap, find_bundled_map, load_bundled_packs
@@ -730,6 +730,20 @@ class TerrainResult(BaseModel):
     board: TokensOut
     route: list[int]  # Kept empty for clients that expect the original response shape.
     player_display: PlayerDisplayOut | None
+
+
+class Crossing(terrain.BoardRequest):
+    map_id: UUID
+    passage: str
+    token_id: UUID | None = None
+
+
+class CrossingOut(BaseModel):
+    source: TokensOut
+    destination: SceneMapOut
+    arrivals: TokensOut
+    player_display: PlayerDisplayOut | None
+    section: str
 
 
 class TokenMutationOut(BaseModel):
@@ -8547,6 +8561,70 @@ def _place_downfall_cast(db: Session, scene_map: SceneMap, now: str, kind: str) 
             label_visibility="gm_only", created_at=now, updated_at=now,
         ))
     db.flush()
+
+
+@router.post("/api/scene-maps/{scene_map_id}/terrain/cross", response_model=CrossingOut)
+def cross_threshold(scene_map_id: UUID, payload: Crossing, request: Request, db: DbSession) -> CrossingOut:
+    """A drop moves one existing piece. A visit changes only the GM's working map."""
+    settings = request.app.state.settings
+    with db.begin():
+        source, _, kind, pieces = _terrain_turn(db, scene_map_id, payload)
+        other = {downfall_lake.KIND: bavlorna.KIND, bavlorna.KIND: downfall_lake.KIND}.get(kind)
+        board = _require_map(db, payload.map_id)
+        if (not other or board.campaign_id != source.campaign_id or _map_out(db, board).terrain != other
+                or payload.passage not in bavlorna.PASSAGES):
+            raise api_error(422, "invalid_passage", "Няма такъв вход между тези карти.")
+        links = db.scalars(select(SceneMap).where(
+            SceneMap.scene_id == source.scene_id, SceneMap.campaign_id == source.campaign_id,
+            SceneMap.map_id == board.id,
+        )).all()
+        if len(links) > 1:
+            raise api_error(409, "ambiguous_passage", "В сцената има повече от една такава карта.")
+        now = utc_now_z()
+        if links:
+            target = links[0]
+        else:
+            target = SceneMap(id=_new_id(), scene_id=source.scene_id, campaign_id=source.campaign_id,
+                              map_id=board.id, view_3d=True, created_at=now, updated_at=now)
+            db.add(target)
+            db.flush()
+            _place_downfall_cast(db, target, now, other)
+        display = None
+        entry = bavlorna.landing(other, payload.passage, set())
+        if entry is None:
+            raise api_error(422, "missing_threshold", "Входът няма опора.")
+        if payload.token_id is None:
+            target.view_3d = True
+            target.view_relief = False
+            _activate_scene_map(db, target)
+        else:
+            piece = next((p for p in pieces if p.id == str(payload.token_id)), None)
+            if piece is None:
+                raise api_error(404, "token_not_found", "Фигурата липсва от картата.")
+            arrivals = _tokens_for_scene_map(db, target.id)
+            taken = {terrain.cell_of(t, other) for t in arrivals}
+            cell = bavlorna.landing(other, payload.passage, taken)
+            if cell is None:
+                raise api_error(409, "crowded_threshold", "Няма свободно поле край входа.")
+            before = [(m, _public_payload_before_token_mutation(db, settings, m)) for m in (source, target)]
+            terrain.move(piece, terrain.Move(version=payload.version, token_id=payload.token_id, cell=cell),
+                         arrivals, other, board)
+            scale = terrain.LAYOUTS[other]["grid"]["pxPerCell"] / terrain.LAYOUTS[kind]["grid"]["pxPerCell"]
+            if max(piece.width, piece.height) * scale > 1000:
+                raise api_error(422, "oversize_token", "Намали размера на фигурката преди преместване.")
+            piece.width *= scale
+            piece.height *= scale
+            piece.scene_map_id = target.id
+            piece.updated_at = now
+            db.flush()
+            for m, old in before:
+                if old is not None:
+                    display = _republish_scene_map_if_public_payload_changed(db, settings, m, old)
+        return CrossingOut(
+            source=_tokens_response(db, source.id), destination=_scene_map_out(db, target),
+            arrivals=_tokens_response(db, target.id), player_display=display,
+            section=bavlorna.BOARD["cells"][entry]["on"] if other == bavlorna.KIND else "D12",
+        )
 
 
 @router.post("/api/scene-maps/{scene_map_id}/terrain/company", response_model=TerrainResult)

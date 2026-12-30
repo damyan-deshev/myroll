@@ -582,3 +582,24 @@
 }
 .projection-actions { flex-wrap: wrap; }
 .projection-actions select { min-width: 0; flex: 1; }
+
+.house-access {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  max-width:calc(100cqw - 16px);
+  pointer-events:auto;
+  padding:4px;
+  background:#101e24ed;
+  border:1px solid #e4d8b63b;
+  border-radius:10px;
+}
+.house-access small{color:#c6d6d3;font-size:12px;padding:0 6px;white-space:nowrap;pointer-events:none}
+.house-access select{
+  background:#1b3337;color:#f8efd9;
+  width:auto;min-width:0;font-size:13px;
+  padding:5px;border:1px solid #516567;border-radius:6px;
+}
+.house-access button{background:#355d58;color:#fff4d9}
+.living-board button[data-threshold][data-hover]{background:#ffdf92;color:#251811;box-shadow:0 0 0 3px #fff3bb85}
+@container(max-width:540px){.house-access small{display:none}.house-access button{font-size:12px}}

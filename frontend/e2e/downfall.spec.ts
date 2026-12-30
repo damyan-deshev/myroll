@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 import { WORKSPACE_SELECTION_KEY } from "../src/workspaceSelection";
 
 const api = process.env.MYROLL_E2E_API_BASE ?? "http://127.0.0.1:8000";
@@ -19,6 +19,25 @@ async function nextFrames(p: Page, n = 3) {
       }),
     n
   );
+}
+
+async function warmPixels(player: Page) {
+  const png = await player.screenshot();
+  return player.evaluate(async (data) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + data;
+    await img.decode();
+    const w = img.width,
+      h = img.height;
+    const ctx = new OffscreenCanvas(w, h).getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    // Count warm pixels on the two halves, excluding camera controls.
+    const pixels = ctx.getImageData(0, Math.floor(h * 0.22), w, Math.floor(h * 0.56)).data;
+    const counts = [0, 0];
+    for (let i = 0; i < pixels.length; i += 4)
+      if (pixels[i] > 80 && pixels[i] > pixels[i + 2] * 1.3) counts[(i / 4) % w < w / 2 ? 0 : 1]++;
+    return counts;
+  }, png.toString("base64"));
 }
 
 test("Downfall keeps one table across all three views and moves independent pawns", async ({
@@ -50,7 +69,7 @@ test("Downfall keeps one table across all three views and moves independent pawn
   await page.goto("/gm/map");
   await page.getByLabel("Сцена", { exact: true }).filter({ visible: true }).waitFor();
   await page.getByRole("button", { name: "Добави карта", exact: true }).click();
-  await page.locator(".downfall-feature:not(.lake-feature)").click({ timeout: 45000 });
+  await page.getByRole("button", { name: /^Witchlight · Downfall · D4–D6/ }).click({ timeout: 45000 });
   const gm = page.locator(".living-gm");
   await expect(gm).toHaveAttribute("data-ready", "true", { timeout: 30000 });
   const doll = gm.locator('[data-piece="clapperclaw"]');
@@ -225,24 +244,7 @@ test("Downfall keeps one table across all three views and moves independent pawn
   expect(edited.tokens.every((t: { x: number }) => t.x < 850)).toBe(true);
   await expect(projection).toHaveAttribute("data-fog", "2");
   await expect(gm).toBeVisible();
-  const imageStats = async () => {
-    const png = await player.screenshot();
-    return player.evaluate(async (data) => {
-      const img = new Image();
-      img.src = "data:image/png;base64," + data;
-      await img.decode();
-      const w = img.width,
-        h = img.height;
-      const ctx = new OffscreenCanvas(w, h).getContext("2d")!;
-      ctx.drawImage(img, 0, 0);
-      // Count warm pixels on the two halves, excluding camera controls.
-      const pixels = ctx.getImageData(0, Math.floor(h * 0.22), w, Math.floor(h * 0.56)).data;
-      const counts = [0, 0];
-      for (let i = 0; i < pixels.length; i += 4)
-        if (pixels[i] > 80 && pixels[i] > pixels[i + 2] * 1.3) counts[(i / 4) % w < w / 2 ? 0 : 1]++;
-      return counts;
-    }, png.toString("base64"));
-  };
+  const imageStats = () => warmPixels(player);
   const [left, right] = await imageStats();
   expect(left).toBeGreaterThan(500);
   expect(right).toBe(0);
@@ -273,11 +275,7 @@ test("Downfall keeps one table across all three views and moves independent pawn
   expect(await imageStats()).toEqual([0, 0]);
   expect(errors).toEqual([]);
 });
-test("Murky Lake zooms to every site, follows the washing and isolates the bridge", async ({
-  page,
-  context,
-  request
-}, info) => {
+async function openLake(page: Page, request: APIRequestContext) {
   test.setTimeout(110_000);
   const errors: string[] = [];
   const watch = (p: Page) => {
@@ -308,6 +306,14 @@ test("Murky Lake zooms to every site, follows the washing and isolates the bridg
   const doll = gm.locator('[data-piece="clapperclaw"]');
   await expect(gm.locator("[data-piece]")).toHaveCount(89);
   await expect(doll).toContainText("Мост");
+  return { gm, doll, watch, errors };
+}
+test("Murky Lake zooms to every site, follows the washing and isolates the bridge", async ({
+  page,
+  context,
+  request
+}, info) => {
+  const { gm, watch, errors } = await openLake(page, request);
   const visit = gm.getByLabel("Локация в Downfall");
   for (let i = 1; i <= 19; i++) {
     await visit.selectOption("D" + i);
@@ -347,5 +353,127 @@ test("Murky Lake zooms to every site, follows the washing and isolates the bridg
   await page.getByRole("button", { name: "Разкрий всичко", exact: true }).click();
   await expect(board.locator("canvas")).toHaveAttribute("data-fog", "2", { timeout: 15000 });
   await take("route");
+  expect(errors).toEqual([]);
+});
+
+test("Cottage keeps a visitor through two entrances, a floor change and a return to the lake", async ({
+  page,
+  context,
+  request
+}, info) => {
+  const { gm, doll, watch, errors } = await openLake(page, request);
+  const rail = page.locator(".flow-play-rail");
+  const gate = gm.getByLabel("Вход на колибата");
+  const visit = gm.locator(".threshold-cross");
+  const publish = page.getByRole("button", { name: "Покажи на играчите", exact: true });
+  await publish.click();
+  const player = await context.newPage();
+  watch(player);
+  await player.goto("/player");
+  const screen = player.locator(".living-player canvas");
+  await expect(screen).toHaveAttribute("data-section", "lake", { timeout: 20000 });
+  await gate.selectOption("D13");
+  const drag = async (selector: string, endpoint: string) => {
+    const target = gm.locator(selector);
+    await doll.evaluate((el) => el.scrollIntoView({ block: "nearest", inline: "center" }));
+    await gm.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await doll.hover();
+    await page.mouse.down();
+    const rect = (await target.boundingBox())!;
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2, { steps: 7 });
+    await expect(target).toHaveAttribute("data-hover", "true");
+    const save = page.waitForResponse((r) => r.url().endsWith("/terrain/" + endpoint));
+    await page.mouse.up();
+    const r = await save;
+    expect(r.ok()).toBe(true);
+    return r.json();
+  };
+  const entry = await drag(".threshold-cross", "cross");
+  const original = entry.arrivals.tokens.find((t: { miniature: string }) => t.miniature === "clapperclaw");
+  expect(original.surface).toBe("B6");
+  await expect(doll).toHaveCount(0);
+  await visit.click();
+  const canvas = gm.locator("canvas");
+  await expect(canvas).toHaveAttribute("data-section", "B6", { timeout: 15000 });
+  await expect(screen).toHaveAttribute("data-section", "lake");
+  await expect(doll).toContainText("B6");
+  await expect(gm.locator("[data-piece]")).toHaveCount(42);
+  await publish.click();
+  await expect(screen).toHaveAttribute("data-floor", "1", { timeout: 15000 });
+  const room = gm.getByLabel("Колибата на Бавлорна");
+  for (let i = 1; i <= 19; i++) {
+    await room.selectOption("B" + i);
+    await expect(canvas).toHaveAttribute("data-section", "B" + i);
+    await nextFrames(page);
+  }
+  await expect(screen).toHaveAttribute("data-floor", "1");
+  const choose = rail.getByLabel("Колибата на Бавлорна");
+  for (const key of [
+    "F1",
+    "F2",
+    "F3",
+    "B1",
+    "B2",
+    "eyes",
+    "garden",
+    "mouths",
+    "bronze",
+    "B10",
+    "B11",
+    "B13",
+    "B14",
+    "B16",
+    "B17",
+    "B18",
+    "B19",
+    "B6"
+  ]) {
+    await choose.selectOption(key);
+    await expect(screen).toHaveAttribute("data-section", key);
+    await nextFrames(player, 5);
+    await player.screenshot({ path: info.outputPath(key + ".jpg"), quality: 96 });
+  }
+  await room.selectOption("B10");
+  await gm.screenshot({ path: info.outputPath("play.jpg") });
+  await gm.getByLabel("Група фигурки").selectOption("visitors");
+  await expect(gm.locator("[data-piece]")).toHaveCount(1);
+  await drag('[data-threshold="F2"]', "move");
+  await expect(doll).toContainText("B7");
+
+  // Uncover only the first storey, including the workshop. The identical
+  // patch of floor in the attic must still be hidden on the actual projector.
+  await page.getByText("Мъгла и разкриване", { exact: true }).click();
+  await page.getByRole("button", { name: "Започни със скрита карта" }).click();
+  await expect(screen).toHaveAttribute("data-fog", "1", { timeout: 10000 });
+  const plan = page.locator(".fog-editor .fog-interaction");
+  await plan.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const bounds = (await plan.boundingBox())!;
+  const paint = page.waitForResponse((r) => r.url().endsWith("/fog/operations"));
+  await page.mouse.move(bounds.x + bounds.width * 0.1, bounds.y + bounds.height * 0.68);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.9, bounds.y + bounds.height * 0.96, { steps: 6 });
+  await page.mouse.up();
+  const masked = (await (await paint).json()).player_display.payload;
+  expect(masked.tokens.length).toBeGreaterThan(0);
+  expect(masked.tokens.some((t: { id: string }) => t.id === original.id)).toBe(false);
+  await expect(screen).toHaveAttribute("data-fog", "2");
+  for (const key of ["eyes", "B10", "garden", "B6"]) {
+    await choose.selectOption(key);
+    await expect(screen).toHaveAttribute("data-section", key);
+    await nextFrames(player, 4);
+    const [left, right] = await warmPixels(player);
+    if (key === "eyes" || key === "B6") expect(left + right).toBeGreaterThan(500);
+    else expect(left + right).toBe(0);
+  }
+  await page.reload();
+  await expect(doll).toContainText("B7", { timeout: 18000 });
+  await gate.selectOption("D19");
+  const out = await drag(".threshold-cross", "cross");
+  const returned = out.arrivals.tokens.find((t: { id: string }) => t.id === original.id);
+  expect(returned.surface).toBe("cottage");
+  await visit.click();
+  await expect(canvas).toHaveAttribute("data-section", "D12", { timeout: 15000 });
+  await expect(gm.locator("[data-piece]")).toHaveCount(89);
+  await expect(screen).toHaveAttribute("data-section", "B6");
   expect(errors).toEqual([]);
 });

@@ -76,7 +76,8 @@ export function createBoard(el, payload, events, layout) {
   const navigation = createNavigation(layout);
   const { cells, ground, cellOf, hits, describe } = navigation;
   const lift = layout?.placement === "lift";
-  const lake = layout?.lake;
+  const lake = layout?.lake,
+    house = layout?.house;
   const factor = lift ? 35 / 24 : layout ? Math.max(layout.grid.cols / 24, layout.grid.rows / 18) : 1;
   const height3D = layout?.cells.reduce((max, cell) => Math.max(max, cell.z), 0) ?? 0;
   const natural = layout?.relief,
@@ -161,8 +162,56 @@ export function createBoard(el, payload, events, layout) {
     driftA = 0,
     driftH = 0,
     restUntil = 0;
-  let section = lake ? "lake" : "";
+  let section = lake ? "lake" : house ? "F1" : "";
+  let storey = 1;
+  const maxZoom = house ? 16 : 4.6;
+  // Floor, east, south, height above boards, vertical half-span, orbit, elevation.
+  const rooms = house
+    ? {
+        F1: [1, 0, 0, 0.4, 9.3],
+        F2: [2, 1, 0, 0.55, 10.4],
+        F3: [3, 0, 0, 0.55, 6.12],
+        B1: [1, 1, -1, 0.3, 7.44],
+        B2: [1, -6.47, -1, 0.68, 4.52, 1.34, 0.83],
+        B3: [1, 7.48, -4.52, 0.52, 2.52],
+        B4: [1, 7, -1, 0.69, 3.04, 1.1, 0.69],
+        B5: [1, 7.54, 2, 0.52, 2.46, -0.82, 0.79],
+        B6: [1, 1, 5.51, 0.3, 3.5],
+        B7: [2, -4.74, -3.3, 0.54, 4, 2.92, 0.76],
+        B8: [2, -7, -5, 0.55, 3.21, 0.68, 0.72],
+        B9: [2, -4.6, -4.57, 0.36, 3.07, 0, 1.27],
+        B10: [2, 0, -4, 0.56, 4.02, 0.16, 0.68],
+        B11: [2, 6, -4.5, 0.51, 3.42],
+        B12: [2, 4.55, -0.52, 0.5, 2.85],
+        B13: [2, 6, 4, 0.58, 4.12],
+        B14: [2, 10.35, 4.5, 0.4, 3.06, 1.87, 0.45],
+        B15: [2, -0.44, 2.5, 0.5, 3.86],
+        B16: [2, -5.75, 1, 0.65, 3.73],
+        B17: [2, -5.54, 5.5, 0.7, 3.56],
+        B18: [3, -1.15, -0.21, 0.51, 5.5],
+        B19: [3, 3, -0.48, 0.61, 4.3, 0.93, 0.95],
+        eyes: [1, -8.04, -1.18, 1.12, 1.54, 1.08, 0.243],
+        garden: [3, -1.06, -3.52, 1.02, 1.72, 0.09, 0.26],
+        mouths: [2, -4, -1.25, 1.14, 1.27, -0.23, 0.31],
+        bronze: [3, 3.96, 2, 0.57, 1.14, -0.92, 0.76]
+      }
+    : null;
+  function showFloor(key) {
+    if (!rooms || !Object.hasOwn(rooms, key)) return;
+    section = key;
+    storey = rooms[key][0];
+    world.focus(storey);
+    el.dataset.section = key;
+    el.dataset.floor = String(storey);
+    for (const a of actors.values()) {
+      a.piece.visible = inView(a.cell);
+      if (a.piece.visible) a.piece.position.copy(ground(a.cell));
+    }
+    renderer.shadowMap.needsUpdate = dirty = true;
+    events.section?.(key);
+  }
   function inView(i) {
+    if (house) return cells[i]?.level === storey;
     if (!lake || section !== "close") return true;
     const c = cells[i];
     return !!c && Math.abs(c.x + lake.origin[0]) <= 17 && Math.abs(c.y - lake.origin[1]) <= 8;
@@ -190,6 +239,7 @@ export function createBoard(el, payload, events, layout) {
   }
   function follow(pose) {
     if (spin || drag) return;
+    if (house && section !== pose.section) showFloor(pose.section);
     if (lake && section !== pose.section) focus(pose.section);
     if (roofs !== !!pose.roofs) {
       world?.toggleRoofs?.();
@@ -236,6 +286,10 @@ export function createBoard(el, payload, events, layout) {
     if (lake && section !== "lake") {
       aim.x -= lake.origin[0];
       aim.z -= lake.origin[1];
+    }
+    if (house) {
+      aim.z += house.offsets[storey - 1] - (view === "cine" ? 0.5 : 0);
+      aim.y = house.heights[storey - 1] + panHeight + 0.44;
     }
     const dist = view === "cine" ? cineDistance : 45;
     if (view === "cine") {
@@ -320,15 +374,43 @@ export function createBoard(el, payload, events, layout) {
     turn = null;
     frame();
   }
+  function visitRoom(key, mode = "cine") {
+    if (!rooms || !Object.hasOwn(rooms, key)) return;
+    showFloor(key);
+    drift = false;
+    view = mode;
+    home();
+    const [, x, z, h, half, a = 0.062, elevation = 0.912] = rooms[key];
+    panX = x;
+    panY = z;
+    panHeight = h - 0.44;
+    theta = mode === "plan" ? 0 : a;
+    phi = elevation;
+    const aspect = el.clientWidth / Math.max(1, el.clientHeight);
+    const available =
+      mode === "cine"
+        ? Math.max(19.2 / aspect, 7.65)
+        : mode === "plan"
+          ? Math.max((25.4 * factor) / aspect, 20) / 2
+          : Math.max((30.8 * factor) / aspect, 19) / 2;
+    zoom = T.MathUtils.clamp(available / (half * Math.max(1, 1.36 / aspect)), 0.38, maxZoom);
+    events.framing?.(view, false);
+    frame();
+  }
   function scale(v) {
     steady();
-    zoom = T.MathUtils.clamp(zoom * v, lake ? 0.38 : 0.65, 4.6);
+    zoom = T.MathUtils.clamp(zoom * v, lake || house ? 0.38 : 0.65, maxZoom);
     frame();
     projection?.publish();
   }
   function command(action) {
     if (drag || spin) return;
     steady();
+    if (house) {
+      if (Object.hasOwn(rooms, action)) return visitRoom(action);
+      if (["plan", "cine", "scene"].includes(action)) return visitRoom(section, action);
+      if (action === "home") return visitRoom("F" + storey, view);
+    }
     if (lake && /^(?:lake|close|route|D(?:[1-9]|1[0-9]))$/.test(action)) {
       drift = false;
       view = "cine";
@@ -599,7 +681,9 @@ export function createBoard(el, payload, events, layout) {
     dirty = true;
     events.hint(
       lift
-        ? "Постави фигурката на свободна точка. Можеш да я оставиш и във водата."
+        ? house
+          ? "Пусни върху поле или върху етаж."
+          : "Постави фигурката на свободна точка. Можеш да я оставиш и във водата."
         : layered
           ? natural
             ? "Пусни върху камък или дънер, за да се качиш."
@@ -615,6 +699,20 @@ export function createBoard(el, payload, events, layout) {
     if (!d.moved) renderer.shadowMap.needsUpdate = true;
     d.moved = dirty = true;
     d.landing = null;
+    if (house || lake) {
+      const over = document.elementFromPoint(x, y)?.closest("[data-threshold]");
+      const target = over && el.parentElement.contains(over) ? over : null;
+      if (d.over !== target) {
+        if (d.over) delete d.over.dataset.hover;
+        d.over = target;
+        if (target) target.dataset.hover = "true";
+      }
+      if (target) {
+        guide.landing.visible = false;
+        events.hint("Пусни · " + (target.title || target.textContent));
+        return;
+      }
+    }
     const inside = pointer(x, y);
     if (!layered) {
       const p = inside && ray.ray.intersectPlane(floor, new T.Vector3());
@@ -665,6 +763,7 @@ export function createBoard(el, payload, events, layout) {
   function cancel() {
     if (!drag && !spin) return;
     clearTimeout(drag?.hold);
+    if (drag?.over) delete drag.over.dataset.hover;
     if (drag?.moved) renderer.shadowMap.needsUpdate = true;
     drag = spin = null;
     guide.clear();
@@ -683,7 +782,39 @@ export function createBoard(el, payload, events, layout) {
     const d = drag,
       a = actors.get(d.id);
     cancel();
-    if (!d.landing || version !== d.version) return;
+    if (version !== d.version) return;
+    const gate = d.over?.dataset.threshold;
+    if (gate && d.moved) {
+      if (house && Object.hasOwn(rooms, gate)) {
+        const [floor] = rooms[gate];
+        const from = cells[a.cell];
+        if (from?.level === floor) return;
+        // Emerge beside the stairs, leaving the steps and the cellar clear.
+        const [x, z] =
+          floor === 3
+            ? [-1, 0]
+            : floor === 1
+              ? from?.on === "B4" || from?.on === "B13"
+                ? [6, -2]
+                : [-3, -4]
+              : from?.level === 3
+                ? [0, -2]
+                : from?.on === "B4"
+                  ? [7, 2]
+                  : [-3, -3];
+        const src = a.cell < 0 ? null : { cell: a.cell };
+        const choices = cells
+          .map((c, i) => [i, Math.hypot(c.x - x, -c.y - house.offsets[floor - 1] - z)])
+          .filter(([i]) => cells[i].level === floor && !d.taken.has(i))
+          .sort((a, b) => a[1] - b[1]);
+        if (choices.length) {
+          const i = choices[0][0];
+          events.drop(d.id, { cell: i }, src, d.version);
+        } else events.hint("Няма свободно поле на този етаж.");
+      } else events.passage?.(d.id, gate, d.version);
+      return;
+    }
+    if (!d.landing) return;
     const previous = layered ? (a.cell < 0 ? null : { cell: a.cell }) : { x: a.token.x, y: a.token.y };
     // Hold the final placement during the save. An invalid/stale drop restores
     // the original position, unless a newer board already replaced it.
@@ -782,15 +913,19 @@ export function createBoard(el, payload, events, layout) {
   const invalidate = () => {
     dirty = true;
   };
-  const loaded = lift
-    ? import("./downfall/world.js").then(({ downfallWorld }) =>
-        downfallWorld(scene, layout, signal, invalidate)
+  const loaded = house
+    ? import("./downfall/cottage.js").then(({ cottageWorld }) =>
+        cottageWorld(scene, layout, signal, invalidate)
       )
-    : layout
-      ? atlasWorld(scene, payload, layout, clock, signal, invalidate)
-      : layered
-        ? courtyard(scene, clock, signal, invalidate)
-        : tabletop(scene, payload, unit, invalidate, signal);
+    : lift
+      ? import("./downfall/world.js").then(({ downfallWorld }) =>
+          downfallWorld(scene, layout, signal, invalidate)
+        )
+      : layout
+        ? atlasWorld(scene, payload, layout, clock, signal, invalidate)
+        : layered
+          ? courtyard(scene, clock, signal, invalidate)
+          : tabletop(scene, payload, unit, invalidate, signal);
   loaded
     .then((result) => {
       world = result;
@@ -799,7 +934,9 @@ export function createBoard(el, payload, events, layout) {
         return;
       }
       if (lake) focus(section);
-      home();
+      if (house) visitRoom("F1");
+      else home();
+      if (events.editable && events.initialSection) command(events.initialSection);
       if (!events.editable && !events.demo && el.closest(".player-map"))
         projection = projectionLink(payload, framing, follow);
       sync(snapshot, version);
