@@ -53,6 +53,9 @@ BY_IMAGE["007699cfc7c828340f84fea041dca6bc4cc5ba20db93e02d8629540ace22dedc", 172
 BY_IMAGE["8a5f3b6dab01ef8888a097d485931345f40123aa853de2818db9c037455e243d", 2240, 1088] = downfall.KIND
 BY_IMAGE["deac22b31079fcb35d7d55efb14d0a45b4d9ca776efd9575434f932efd405eae", 3400, 3000] = downfall_lake.KIND
 BY_IMAGE["f9b91c11f1b340b3b715f3b3a0a58d18694cff1c2695a3d5bab6036845d36dce", 1728, 3264] = bavlorna.KIND
+BY_IMAGE["e71c2e104e6d0876721d70bc378f9ac190cf27b6a5d15e8c7af1b5322cd21aec", 2240, 1088] = downfall.KIND
+BY_IMAGE["3334c633f25dc1083c6a0a531529cab5bcca790a82d5f02f72e611f2bc374054", 3400, 3000] = downfall_lake.KIND
+BY_IMAGE["2c9bcdf4138ad98a59fff2c05862bf3bca87c859d426f31768021311ec2f0284", 1728, 3264] = bavlorna.KIND
 LAYOUTS = {**BOARDS, **RELIEFS, **{key: board.BOARD for key, board in DOWNFALL.items()}}
 SUPPORTS = {
     key: {(c["on"], c["x"], c["y"]): i for i, c in enumerate(b["cells"])}

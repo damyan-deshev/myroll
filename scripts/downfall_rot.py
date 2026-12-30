@@ -211,52 +211,125 @@ for kind in range(2):
     save(["Beard", "Tangle"][kind])
 
 
-# Picked-clean fish. Crooked articulated spines, opercula and paired ribs.
-def fish():
-    def p(i):
-        return V((i - 0.5, 0.033 + 0.038 * sin(i * pi), 0.11 * sin(i * 5)))
+# A damp hollow pressed into the straw. Everything lies flatter at its centre.
+def hollow(x, z):
+    return min(1.0, (x / 0.48) ** 2 + ((z + 0.07) / 0.83) ** 2)
 
+
+for i in range(524):
+    x, z = u(-0.58, 0.58), u(-0.91, 0.91)
+    vx, vz = u(-0.173, 0.173), u(-0.32, 0.32)
+    col = pick([0x643E24, 0x99713D, 0x897247, 0x957649, 0xC19A53, 0x71613B])
+    if hollow(x, z) < 0.69:
+        col = pick(peat)
+    samples = []
+    layer = u(0.108, 0.174)
+    for t in [-0.5, 0, 0.5]:
+        X, Z = x + vx * t, z + vz * t
+        edge = min(0.66 - abs(X), 1.01 - abs(Z))
+        y = (
+            layer
+            + 0.105 * hollow(X, Z)
+            + 0.029 * sin(12 * Z + 7 * X)
+            + min(0, edge) * 1.58
+        )
+        samples.append((X, y + u(-0.02, 0.02), Z))
+    pipe(col, samples, [0.004, 0.011, 0.005], 4, 0.38, twist=0.26)
+save("Straw")
+
+# A faded coverlet kicked down the bed, pooling over one edge.
+# Grid normals face up on the mattress and out at the hem.
+base = len(verts)
+for j in range(19):
+    t = j / 18
+    for i in range(39):
+        x = i / 38 * 1.35 - 0.675
+        fold = sin(17 * x + t * 5 + 0.93 * cos(8 * x + t * 3)) + 0.42 * cos(
+            51 * x - t * 8 + sin(x * 15)
+        )
+        d = t * 1.04 + 0.21 * x - 0.08 * cos(x * 6) + 0.015 * fold
+        y = 0.29 + 0.033 * fold + 0.055 * sin(t * 9 + x * 3) - max(0, d - 0.61) * 1.1
+        z = 0.385 + min(0.61, d) + 0.019 * fold + 0.072 * max(0, d - 0.61)
+        c = (
+            0x9E8156
+            if j in (2, 14, 16) or i in (1, 37)
+            else 0x4C5746
+            if j < 17
+            else 0x34433D
+        )
+        vertex((x, y, z), c, 0.72 + 0.18 * fold)
+        a = base + j * 39 + i
+        if i and j:
+            faces.append((a - 40, a - 1, a, a - 39))
+for i in range(37):
+    x, y, z = verts[base + 18 * 39 + i]
     pipe(
-        bone,
-        [p(i / 16) for i in range(17)],
-        [0.032 - 0.019 * i / 16 for i in range(17)],
+        pick([0x594B32, 0x86724D, 0x39463C]),
+        [(x, z, -y), (x + 0.014, z - u(0.024, 0.102), -y + 0.03)],
+        [0.01, 0.003],
+        4,
     )
-    for s in [-1, 1]:
-        for i in range(11):
-            a = 0.21 + i * 0.054
-            r = (1 - 0.056 * i) * 0.145
-            b = p(a)
-            pipe(
-                bone,
-                [
-                    b,
-                    b + V((0.013, 0.09 * r, s * r * 0.55)),
-                    b + V((0.067, -0.043, s * r)),
-                ],
-                [0.012, 0.009, 0.002],
-                5,
+save("Coverlet")
+
+# A line of wet hemp, left in uneven coils at a mooring.
+for k in range(3):
+    path = []
+    for i in range(98):
+        a = i * 0.221
+        r = 0.27 + i * 0.0022 + 0.014 * cos(3 * a) + 0.013 * sin(i * 0.88 + k * tau / 3)
+        path.append(
+            (
+                r * cos(a) + 0.082 * sin(2 * a),
+                0.035 + 0.014 * cos(i * 0.88 + k * tau / 3),
+                r * 0.78 * sin(a),
             )
-        pipe(
-            ochre,
-            [p(0.89), p(0.99) + V((0, 0, s * 0.044)), p(1.09) + V((0, 0, s * 0.149))],
-            [0.017, 0.043, 0.008],
-            5,
-            0.26,
-            (0, 0, 1),
         )
-        lump(
-            bone,
-            p(0.11) + V((0, 0.01, s * 0.073)),
-            (0.112, 0.044, 0.055),
-            (0, s * 0.48, 0),
-        )
-        lump(tar, p(0.089) + V((0, 0.056, s * 0.065)), (0.035, 0.013, 0.028))
-    lump(bone, p(0.09), (0.114, 0.077, 0.089))
-    pipe(bone, [p(-0.05), p(0.018), p(0.14)], [0.017, 0.065, 0.08], 7, 0.26, (0, 0, 1))
+    pipe([0x85714C, 0x7B603E, 0x574329][k], path, 0.014, 5)
+pipe(
+    0x705B39,
+    [
+        path[-1],
+        (-0.51, 0.045, -0.22),
+        (-0.28, 0.074, -0.271),
+        (-0.04, 0.015, -0.17),
+        (0.11, 0.015, -0.12),
+    ],
+    [0.027, 0.023, 0.02, 0.025, 0.007],
+)
+save("Hawser")
 
-
-fish()
-save("Fish")
+# Mismatched ceramic plates. Rings of dried tea under the glaze, a missing chip.
+for j, (x, z, r, c) in enumerate(
+    [
+        (0, 0, 0.27, 0xAEAE82),
+        (-0.049, 0.011, 0.217, 0x506D64),
+        (0.017, -0.022, 0.24, 0xC1B58A),
+        (0.069, 0.013, 0.207, 0x98936F),
+    ]
+):
+    h = 0.016 + j * 0.055
+    k = len(verts)
+    for rad, v, tint in [
+        (0.03, -0.014, c),
+        (0.63, -0.014, c),
+        (1, 0.067, c),
+        (1, 0.082, 0x7E6439),
+        (0.96, 0.082, c),
+        (0.87, 0.066, 0x586357),
+        (0.82, 0.058, c),
+        (0.59, 0.013, c),
+        (0.49, 0.013, 0x765633),
+        (0.41, 0.013, c),
+        (0.01, 0.013, 0x958054),
+    ]:
+        for i in range(32):
+            a = tau * i / 32
+            s = r * rad
+            if j == 3 and i in (6, 7):
+                s = min(s, 0.68 * r)
+            vertex((x + s * sin(a), h + v + 0.017 * cos(a) * rad, z + s * cos(a)), tint)
+    join(k, 32, 11)
+save("Dishes")
 
 # Three bottles and a cork in a puddle of coagulated preservative.
 for j, (x, z, h) in enumerate(
@@ -312,39 +385,6 @@ for i in range(13):
         )
 save("Spoil")
 
-
-# A limewashed skull with fractured vault and separated jaw.
-lump(bone, (0, 0.24, 0), (0.23, 0.222, 0.229), n=14, m=9, h=0.021)
-lump(0xBEAB75, (0, 0.144, 0.146), (0.155, 0.082, 0.122))
-for s in (-1, 1):
-    lump(bone, (s * 0.143, 0.194, 0.151), (0.082, 0.043, 0.082))
-    lump(
-        tar, (s * 0.093, 0.248, 0.199), (0.074, 0.073, 0.04), (0.11, s * 0.34, 0), n=13
-    )
-    for i in range(3):
-        lump(
-            milk,
-            (s * (0.024 + i * 0.036), 0.074, 0.243 - i * i * 0.008),
-            (0.017, 0.039, 0.023),
-            n=6,
-        )
-    pipe(
-        tar,
-        [(0, 0.13, 0.271), (s * 0.024, 0.157, 0.266), (0, 0.199, 0.241)],
-        [0.01, 0.026, 0.004],
-    )
-pipe(
-    peat[1],
-    [
-        (0.02, 0.46, 0.022),
-        (-0.029, 0.422, 0.128),
-        (0.011, 0.38, 0.177),
-        (-0.016, 0.346, 0.199),
-    ],
-    [0.004, 0.008, 0.005, 0.001],
-    4,
-)
-save("Relic")
 
 # Tallow collapses in folds round the stubs.
 for x, z, h, r in [
@@ -515,33 +555,50 @@ for s in (-1, 1):
         )
 save("Vigil")
 
-# Hanging, split iron meat hooks and a sawn rib cage.
+# A single cut hung up to cure. A linen wrapping puckers under its ties.
 pipe(
-    0x4F4840,
-    [(0, 1.42, 0), (0, 1.11, 0), (0.078, 1, 0), (0.186, 1.015, 0), (0.223, 1.178, 0)],
-    [0.021, 0.028, 0.021, 0.018, 0.002],
+    0x49382E,
+    [
+        (0, 1.42, 0),
+        (0, 1.128, 0),
+        (0.068, 1.056, 0),
+        (0.145, 1.067, 0),
+        (0.168, 1.157, 0),
+    ],
+    [0.016, 0.021, 0.022, 0.018, 0.002],
 )
 pipe(
-    0x6C2C28,
-    [(0.11, 1.1, 0), (0, 0.81, 0.02), (0.02, 0.53, 0), (-0.09, 0.21, 0.03)],
-    [0.053, 0.206, 0.166, 0.033],
-    10,
-    0.54,
-    twist=0.48,
+    0x4C2924,
+    [
+        (0.077, 1.123, 0),
+        (0.047, 0.945, 0.012),
+        (-0.023, 0.641, 0.033),
+        (0.015, 0.39, 0.02),
+        (0.008, 0.296, 0.019),
+    ],
+    [0.052, 0.119, 0.152, 0.093, 0.017],
+    12,
+    0.76,
+    twist=0.316,
 )
-for j in range(6):
-    y = 0.92 - j * 0.1
-    pipe(
-        bone,
-        [
-            (0.03, y, 0.09),
-            (-0.116, y + 0.01, 0.136),
-            (-0.244, y - 0.039, 0.041),
-            (-0.26, y - 0.071, -0.056),
-        ],
-        [0.025, 0.024, 0.017, 0.007],
-    )
-    lump(pick(rust), (0.089, y, 0.066), (0.068, 0.065, 0.083))
+pipe(
+    0x918062,
+    [
+        (0.062, 1.029, 0),
+        (0.048, 0.952, 0.007),
+        (0.034, 0.911, 0.018),
+        (0, 0.737, 0.027),
+        (-0.031, 0.654, 0.024),
+        (-0.024, 0.52, 0.021),
+        (0.013, 0.404, 0.022),
+    ],
+    [0.097, 0.142, 0.125, 0.186, 0.166, 0.162, 0.126],
+    14,
+    0.79,
+    twist=0.18,
+)
+for x, y, r in [(0.042, 0.91, 0.124), (-0.022, 0.65, 0.164), (0.014, 0.417, 0.128)]:
+    band(0x443020, (x, y, 0.021), r, 0.009, 0.014)
 save("Hook")
 
 # Thorny dead reeds, cottony breeding sacs and fly caps.

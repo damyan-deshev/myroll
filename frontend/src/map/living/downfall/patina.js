@@ -183,12 +183,13 @@ export function setDress(root, model, seed) {
     for (const [name, matrices] of parts) {
       const shape = model.scene.getObjectByName(name);
       const material = shape.material.clone();
-      material.roughness = 0.66;
+      const textile = ["Coverlet", "Straw", "Hawser", "Hook"].includes(name);
+      material.roughness = textile ? 0.945 : 0.66;
       const mesh = new T.InstancedMesh(shape.geometry, material, matrices.length);
       matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.name = name;
-      weather(mesh, 0.54);
+      weather(mesh, textile ? 0.25 : 0.54);
       root.add(mesh);
     }
     if (b.pos.length) root.add(weather(b.mesh({ roughness: 0.48 }), 0.72));

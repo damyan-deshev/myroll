@@ -24,11 +24,9 @@ export function drownedCourt(root, kit) {
     fumes(x, 1.24, z, 2.1, 0x645b48);
     light(x, 1.524, z, 1.04, 0xff6822);
   }
-  put("Spoil", -8.66, 1.213, 4.14, 1.63);
-  put("Brine", -12.184, 1.232, -1.62, 1.68);
-  put("Fish", -9.547, 1.23, 1.545, 1.29, -0.46);
-  put("Relic", -11, 0.061, 7.77, 0.985, 0.61);
-  flies(-8.64, 1.67, 4.12, 0.66);
+  // The factory crew left the last length of cable beside its tarred end.
+  put("Hawser", -8.66, 1.214, 4.14, 1.26, 0.34);
+  put("Brine", -12.184, 1.232, -1.62, 1.17);
   for (const side of [-1, 1]) {
     for (let i = 0; i < 34; i++) {
       const x = -4.85 + r() * 9.7;
@@ -52,7 +50,6 @@ export function drownedCourt(root, kit) {
         );
     }
   }
-  put("Fish", 2.678, 0.816, 0.311, 0.791, 0.24);
   for (const x of [-3.61, 0.39, 3.519]) {
     puddle(x, 0.812, -0.06, 0.541, 0.287);
     flies(x, 0.99, -0.911, 0.493, 17);
@@ -105,10 +102,7 @@ export function drownedCourt(root, kit) {
   for (const x of [8.74, 11.27]) {
     put("Tallow", x, 1.624, -3.068, 1.31, r());
     light(x, 2.213, -3.068, 1.044);
-    put("Spoil", x, 1.228, -1.82, 0.813, r());
   }
-  put("Fish", 10.374, 1.214, 0.534, 1.12, -0.22);
-  flies(9.92, 1.61, 0.61, 0.785, 25);
   for (const [x, z] of [
     [-6.1, 4.71],
     [-3.8, 2.63],
@@ -117,7 +111,6 @@ export function drownedCourt(root, kit) {
     [6.373, 4.678]
   ]) {
     put("Sedge", x, -0.09, z, 0.71 + r(), r() * tau);
-    put("Fish", x - 0.56, -0.012, z + 0.12, 1.1, r() * tau);
   }
   return finish();
 }
@@ -171,11 +164,11 @@ export function saggingHouse(root, kit) {
   for (let j = 0; j < 4; j++) b.box(0x4e301e, 16, 7.36 + 0.495 * j, 23.434, 1.762, 0.48, 0.116);
   lamp(16.158, 7.011, 23.942, 1.69, 9.73);
   for (const s of [-1, 1]) {
-    lamp(16 + s * 1.193, 7.061, 25.126, 1.58, 6.213);
-    put(s === 1 ? "Spawn" : "Gill", 16 + s * 1.884, 7.13, 26.142, 1.93);
+    if (s === -1) lamp(16 + s * 1.193, 7.061, 25.126, 1.58, 6.213);
+    if (s === 1) put("Gill", 17.97, 7.13, 25.872, 1.13);
     cord([16 + s * 0.056, 9.6, 25.23], [16 + s * 0.62, 9.053, 25.35], [16 + s * 1.62, 8.217, 25.093], 0.143);
   }
-  put("Hook", 15.066, 7.041, 25.63, 1.413, 0.333);
+  put("Tangle", 15.066, 9.366, 25.214, 0.87, 0.333);
   flies(16, 7.148, 26, 1.214);
   fumes(15.684, 0.62, 24.33, 4.448);
   return finish();
@@ -238,23 +231,21 @@ export function outerMarsh(root, kit, data) {
   const { b, r, put, lamp, light, flies, fumes, puddle, cord, finish } = setDress(root, kit, "brackish");
   // D1–3. What is left in the boats, rigging shed and stepping stones.
   for (const [x, z] of data.boats) {
-    put("Fish", x, 0.351, z, 1.18, r() - 0.48);
+    if (x === -10) put("Hawser", x, 0.371, z, 0.851, -0.68);
     put("Tangle", x - 0.634, 0.453, z, 0.62, 1.37);
     lamp(x + 0.137, 0.389, z + 1.24, 1.17, 4.14);
-    flies(x, 0.549, z, 0.8);
     put("Sedge", x - 1.11, -0.129, z + 2, 1.51);
   }
   for (const x of [-10.844, -3.17]) {
     lamp(x, 0.917, 17.92, 1.461, 6.11);
     put("Tangle", x, 0.919, 19.291, 1.043);
     put("Brine", x, 0.891, 14.618, 1.31);
-    put("Fish", x, 0.897, 17.065, 1.33, 0.342);
+    if (x < -6) put("Hawser", x, 0.897, 17.065, 1.084, 0.342);
   }
   for (const [x, z] of data.stones) {
     if (x === -17) continue;
     put("Sedge", x + 0.863, -0.19, z - 0.48, 0.864 + r(), r() * tau);
     put("Gill", x - 0.546, 0.126, z - 0.02, 0.882, 1.44);
-    if (x === -18) put("Relic", x, 0.386, z, 1.19, 0.607);
   }
   for (const [x, z] of [
     [-7, 16],
@@ -262,15 +253,17 @@ export function outerMarsh(root, kit, data) {
   ]) {
     for (let i = 0; i < 15; i++) {
       const a = (tau * i) / 15;
+      if (x === 51 && Math.cos(a) > 0.58) continue;
       put("Tangle", x + Math.sin(a) * 2.65, 5.95, z + Math.cos(a) * 2.65, 0.716 + r() * 1.44, a);
     }
   }
   // D7. Leaf rafts caught against dead rushes.
   for (const [x, z] of data.pads) {
-    put("Fish", x + 0.264, 0.164, z - 0.552, 0.952, r() * tau);
     put("Sedge", x - 1.525, -0.132, z + 0.56, 1.028 + r(), r() * tau);
-    flies(x, 0.19, z, 1.117, 9);
-    fumes(x, 0.14, z, 2.78);
+    if (x === 5 || x === 22) {
+      flies(x, 0.19, z, 1.117, 7);
+      fumes(x, 0.14, z, 2.78);
+    }
   }
   for (const poly of data.banks)
     for (const [i, [x, z]] of poly.entries()) {
@@ -281,8 +274,7 @@ export function outerMarsh(root, kit, data) {
         const u = x + t * (X - x),
           v = z + t * (Z - z);
         if (j % 3 === 0) put("Sedge", u, 0.31, v, 0.51 + r() * 1.71, r() * tau);
-        if (r() < 0.27) put("Spawn", u, 0.576, v, 0.83 + r(), r() * tau);
-        if (r() < 0.17) put("Fish", u, 0.688, v, 0.77 + r(), r() * tau);
+        if (r() < 0.093) put("Spawn", u, 0.561, v, 0.36 + r() * 0.421, r() * tau);
       }
     }
   // D8 prison, D15 empty quarters, D16 conspiracy, D17 mount.
@@ -291,8 +283,15 @@ export function outerMarsh(root, kit, data) {
       const a = (j * tau) / 21;
       if (Math.cos(a) > 0.91) continue;
       put(j % 3 ? "Beard" : "Tangle", x + w * Math.sin(a), 3.22, z + w * Math.cos(a), 0.647 + r() * 1.42, a);
-      if (j % 4 === 0)
-        put("Gill", x + (w - 0.12) * Math.sin(a), 1.109, z + (w - 0.12) * Math.cos(a), 1 + r(), a + Math.PI);
+      if (j === 3 + i || j === 4 + i || j === 16 - i)
+        put(
+          "Gill",
+          x + (w - 0.12) * Math.sin(a),
+          1.109,
+          z + (w - 0.12) * Math.cos(a),
+          0.53 + 0.67 * r(),
+          a + Math.PI
+        );
     }
     if (i !== 1) lamp(x + w * 0.548, 1.013, z + w * 0.461, 1.223, 8.24);
     else {
@@ -311,40 +310,34 @@ export function outerMarsh(root, kit, data) {
           0.085
         );
       light(x, 2.341, z - 1, 2.132, 0xff8a31, 11.42);
-      put("Fish", x - 0.911, 1.064, z + 0.556, 1.192, 1.3);
       fumes(x, 2.254, z - 1.039, 1.371);
     }
     puddle(x, 1.021, z, w * 0.67, w * 0.49);
     if (i === 0) {
-      put("Relic", x - 0.77, 1.037, z + 1.03, 1.09);
-      put("Hook", x - 1.24, 1.644, z - 1.787, 1.085);
+      // Polished wood where the same bar has been gripped over and over.
+      for (let j = 0; j < 3; j++)
+        b.drum(0x876140, x - 0.76 + j * 0.24, 1.698 + j * 0.047, z + 1.52, 0.059, 0.213, 0.061, 8);
     } else if (i === 1) {
       put("Brine", x - 0.118, 1.539, z, 0.912);
-      put("Spoil", x + 0.567, 1.024, z + 0.81, 1.278);
     } else if (i === 2) {
       put("Livery", x, 1.226, z - 2.377, 1.311, 0.123);
       put("Tallow", x, 1.61, z, 0.821);
       light(x, 2.093, z, 1.047);
     } else {
-      put("Fish", x, 1.05, z + 1.668, 1.694, 0.472);
-      put("Spoil", x - 1.628, 1.036, z, 1.271);
+      put("Hawser", x + 0.076, 1.039, z + 1.339, 0.941, 0.463);
+      cord([x, 1.56, z], [x + 0.145, 1.09, z + 0.672], [x + 0.118, 1.081, z + 1.35], 0.031);
     }
-    flies(x, 1.15, z, 0.695);
+    if (i === 0) flies(x - 0.94, 1.15, z, 0.449, 7);
   }
   // D9. The tide has turned the arena into a midden.
   for (let i = 0; i < 24; i++) {
-    const a = i * 2.4;
-    put(
-      i % 6 ? "Sedge" : "Relic",
-      36 + 2.661 * Math.sin(a),
-      0.62,
-      2 + 2.639 * Math.cos(a),
-      0.48 + r() * 0.991,
-      a
-    );
+    const a = i * 2.4,
+      radius = 2.19 + r() * 0.69;
+    if (r() > 0.3)
+      put("Sedge", 36 + radius * Math.sin(a), 0.62, 2 + radius * Math.cos(a), 0.48 + r() * 0.991, a);
     if (i % 5 === 0) put("Conks", 36 + 0.456 * Math.sin(a), 1.247 + r(), 2 + 0.663 * Math.cos(a), 1.34, a);
   }
-  puddle(35.578, 0.721, 2.71, 1.24, 1.01, 0x672e1d);
+  puddle(35.578, 0.721, 2.71, 1.24, 1.01, 0x423923);
   for (const s of [-1, 1]) {
     const x = 36 + s * 1.993;
     b.ring(0x9a6849, x, 0.757, 2, 0.19, 0.035);
@@ -354,13 +347,40 @@ export function outerMarsh(root, kit, data) {
     b.ring(0x875b2a, x - s * 0.543, 0.837, 1.119, 0.249, 0.029);
   }
   lamp(36.276, 0.754, 2.971, 1.05, 3.966);
-  // D10. Garlands and pickles on the sales counter.
-  lamp(51, 1.991, -1.83, 0.861, 3.89);
+  // D10. A pewter mug, a pie missing a bite and a little sheaf of kindling.
+  lamp(49, 1.976, -1.84, 1.058, 5.854);
   for (const s of [-1, 1]) {
-    put("Brine", 51 + s * 1.431, 1.991, -1.848, 1.49);
-    lamp(51 + s * 2.268, 1.984, -1.84, 1.14, 5.95);
+    const x = 51 + s * 2.158;
+    b.beam(0x302223, [x, 1.82, -1.942], [x, 3.737, -1.942], 0.04);
     put("Beard", 51 + s * 1.91, 3.131, -4.238, 1.129);
   }
+  b.beam(0x302223, [48.803, 3.725, -1.942], [53.196, 3.725, -1.942], 0.061);
+  b.beam(0x392622, [51.28, 3.73, -1.942], [51.28, 3.439, -1.942], 0.015);
+  lamp(51.28, 2.835, -1.942, 0.873, 6.24);
+  b.drum(0x867969, 49.683, 2.156, -1.82, 0.149, 0.36, 0.15, 15);
+  b.drum(0x352017, 49.683, 2.338, -1.82, 0.132, 0.007);
+  b.ring(0xad945e, 49.683, 2.337, -1.82, 0.148, 0.019);
+  b.ring(0x9e8755, 49.84, 2.172, -1.82, 0.106, 0.022, [0, 0, 0]);
+  b.drum(0x778163, 50.836, 1.994, -1.798, 0.313, 0.039, 0.384, 22);
+  for (let i = 0; i < 24; i++) {
+    const a = (tau * i) / 27,
+      dx = Math.sin(a),
+      dz = Math.cos(a);
+    b.box(0x815122, 50.836 + 0.153 * dx, 2.094, -1.798 + 0.153 * dz, 0.078, 0.152, 0.298, [0, a, 0]);
+    b.seed(0xd09955, 50.836 + 0.275 * dx, 2.145, -1.798 + 0.275 * dz, 0.044, 0.042, 0.044);
+  }
+  for (let i = 0; i < 12; i++) {
+    const y = 2.024 + 0.038 * Math.cos(i * 1.624) + 0.011 * i,
+      z = -1.786 + 0.109 * Math.sin(i * 1.822);
+    b.beam(
+      i % 2 ? 0x704126 : 0x49332a,
+      [51.698 + 0.073 * Math.cos(i), y, z],
+      [52.304 + 0.054 * Math.sin(i), y + 0.082, z + 0.056],
+      0.034,
+      0.029
+    );
+  }
+  for (const x of [51.83, 52.095]) b.ring(0x94743e, x, 2.135, -1.767, 0.138, 0.016, [0, Math.PI * 0.5, 0]);
   // D11. A sinking audience hall still dressed for a coronation.
   for (const [x, z] of [
     [30, 6],
@@ -378,12 +398,11 @@ export function outerMarsh(root, kit, data) {
     }
   }
   for (const x of [29.344, 36.69]) lamp(x, 2.445, 6.96, 1.836, 9.3);
-  for (const x of [30.11, 35.86]) put("Spoil", x, 0.911, 10.869, 2.073);
   // D13. The tree itself can be lifted away. Only the detritus remains.
   for (let i = 0; i < 19; i++) {
     const a = (tau * i) / 19,
       rad = 1.727 + r() * 0.94;
-    put(i % 3 ? "Spawn" : "Fish", 32 + rad * Math.sin(a), 0.654, 33 + rad * Math.cos(a), 0.611 + r(), a);
+    if (r() > 0.56) put("Spawn", 32 + rad * Math.sin(a), 0.654, 33 + rad * Math.cos(a), 0.39 + r() * 0.36, a);
   }
   // D14. Fruiting bodies around the old stalks.
   for (let i = 0; i < 44; i++) {
@@ -396,7 +415,6 @@ export function outerMarsh(root, kit, data) {
   for (let i = 0; i < 9; i++) {
     const a = (i * tau) / 9;
     put(i % 2 ? "Sedge" : "Spawn", 17 + 2.09 * Math.sin(a), 0.647, 39 + 2.109 * Math.cos(a), 0.91 + r(), a);
-    if (i % 3 === 1) put("Fish", 17 + 1.882 * Math.cos(a), 0.687, 39 + 1.916 * Math.sin(a), 1.226, a);
   }
   light(17, 1.046, 39, 2.41, 0xff6a24, 8.53);
   fumes(17, 1.115, 39, 3.53, 0xa69574, 7);

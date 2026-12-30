@@ -220,10 +220,15 @@ function balloon(b, r, x, z, storm) {
       a,
       0
     ]);
+    // Tie the front stays to the awning corners clear of the counter.
+    const anchor =
+      storm && dz > 0.6
+        ? [x + (dx < 0 ? -2.158 : 2.158), 3.725, z + 1.058]
+        : [x + dx * 1.82, 2.52, z + dz * 1.82];
     b.cord(
       0x51332b,
       [
-        [x + dx * 1.82, 2.52, z + dz * 1.82],
+        anchor,
         [x + dx * 2.22, 4.7, z + dz * 2.22],
         [x + dx * 3.36, y, z + dz * 3.36],
         [x + dx * 2.5, y + 3, z + dz * 2.5],
@@ -241,8 +246,6 @@ function balloon(b, r, x, z, storm) {
     dock(b, r, x, z, 1.3, 5, 3);
     b.box(0x2b2235, x, 2.1, z - 1.42, 5, 2, 0.18);
     b.box(0x523843, x, 1.628, z + 1.18, 4.8, 0.694, 0.6);
-    for (let i = 0; i < 8; i++)
-      b.seed(i % 2 ? gold : 0x9a72c2, x - 1.78 + i * 0.49, 2.062, z + 1.22, 0.13, 0.19, 0.135);
   } else {
     b.drum(wood, x, 1.63, z, 1.35, 1.52, 1.88);
     for (let j = 0; j < 5; j++) b.ring(tan, x, 1.46 + 0.23 * j, z, 1.63 + 0.08 * j, 0.062);

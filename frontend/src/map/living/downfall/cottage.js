@@ -223,10 +223,13 @@ function furnish(group, b, f, r, updates) {
   }
   function bed(x, z, col) {
     box(timber, x, 0.22, z, 1.41, 0.4, 2.1);
-    box(flax, x, 0.45, z, 1.32, 0.19, 2);
-    for (let j = 0; j < 9; j++)
-      box(j % 3 ? col : 0xb99365, x, 0.57 + r() * 0.045, z - 0.38 + j * 0.149, 1.34, 0.137, 0.16);
-    b.seed(0xe4c992, x, 0.644, z - 0.68, 0.51, 0.156, 0.29);
+    if (col) {
+      box(col, x, 0.534, z, 1.31, 0.221, 1.974);
+      b.seed(0xd5be96, x, 0.644, z - 0.68, 0.51, 0.156, 0.29);
+    } else {
+      b.seed(0x4f3823, x, 0.423, z, 0.624, 0.065, 0.91);
+      for (const s of [-1, 1]) box(oak, x + s * 0.68, 0.48, z, 0.067, 0.2, 2.014);
+    }
     for (const s of [-1, 1]) box(oak, x + s * 0.68, 0.47, z - 0.993, 0.118, 0.98, 0.11);
   }
   function mirror(x, z, scale) {
@@ -398,7 +401,7 @@ function furnish(group, b, f, r, updates) {
     box(0x797b7a, -6.8, 0.602, 1, 0.57, 0.035, 0.231, [0, 0.35, 0]);
     for (let j = 0; j < 7; j++)
       b.chip(0xbcb9a6, -7.1 + j * 0.067, 0.642, 1.03 - j * 0.028, 0.035, 0.01, 0.049);
-    // Wicker specimen with eight bent wire legs, a horse skull and uneven teeth.
+    // Wicker specimen with eight bent wire legs, a horse head and uneven teeth.
     const hx = -5.843,
       hz = -0.375;
     for (let j = 0; j < 5; j++)
@@ -417,8 +420,8 @@ function furnish(group, b, f, r, updates) {
           0.039
         );
       }
-    b.seed(0xc5ac78, hx, 1.13, hz, 0.22, 0.38, 0.213);
-    b.seed(0xdac99b, hx + 0.183, 1.486, hz, 0.49, 0.224, 0.183, [0, 0, -0.48]);
+    b.seed(0x664332, hx, 1.13, hz, 0.22, 0.38, 0.213);
+    b.seed(0x754936, hx + 0.183, 1.486, hz, 0.49, 0.224, 0.183, [0, 0, -0.48]);
     b.seed(0x875235, hx + 0.531, 1.249, hz, 0.204, 0.123, 0.166);
     b.seed(0x362022, hx + 0.456, 1.174, hz, 0.23, 0.087, 0.141, [0, 0, -0.224]);
     b.seed(0xc89960, hx + 0.437, 1.021, hz, 0.235, 0.047, 0.124, [0, 0, -0.207]);
@@ -520,24 +523,22 @@ function furnish(group, b, f, r, updates) {
       cage(x, z, 0.016, 0.454);
       b.drum(0x453440, x, 0.921, z, 0.474, 0.19, 0.119);
     }
-    for (const z of [-1.33, -0.74, -0.08, 0.59, 1.16]) {
-      for (const s of [-1, 1]) {
-        const x = 4.5 + s * 1.638;
-        b.beam(iron, [x, 0.61, z], [x, 1.401, z], 0.027);
-        b.chip(0x905352, x, 0.51, z, 0.144, 0.362, 0.246);
-        b.seed(0xddd8bb, x, 0.681, z, 0.069, 0.153, 0.201);
-      }
+    for (const x of [2.98, 6.02]) {
+      b.beam(iron, [x, 1.515, -1.47], [x, 1.515, 1.26], 0.027);
+      for (const z of [-1.47, 1.26]) b.beam(iron, [x, 0.04, z], [x, 1.515, z], 0.035);
     }
     box(0x83a6ae, 5, 0.219, 0, 0.704, 0.389, 0.55);
     box(0xbcd8d7, 5, 0.43, 0, 0.74, 0.075, 0.59);
-    glint(5, 0.56, 0, 0x91e2fc, 2);
-    const cold = new T.PointLight(0x86dffd, 4.36, 3.8, 1.57);
+    for (const x of [4.78, 5.22]) box(0x536768, x, 0.468, 0, 0.048, 0.018, 0.579);
+    box(iron, 5, 0.321, 0.297, 0.098, 0.171, 0.035);
+    glint(5, 0.54, 0, 0xacc5cc, 0.642);
+    const cold = new T.PointLight(0xb2d0d6, 0.956, 2.67, 1.633);
     cold.position.set(5, 0.88, 0);
     group.add(cold);
-    updates.push((t) => (cold.intensity = 3.31 + Math.pow(Math.max(Math.sin(6 * t), 0), 8) * 1.12));
+    updates.push((t) => (cold.intensity = 0.84 + Math.pow(Math.max(Math.sin(6 * t), 0), 8) * 0.147));
     table(6, 4, 3.12, 0.84, 0.59, 0x854531);
-    for (let j = 0; j < 27; j++)
-      b.seed(0x61242a, 5 + r() * 2, 0.604, 3.78 + r() * 0.464, 0.095 * r() + 0.053, 0.008, 0.075);
+    for (let j = 0; j < 19; j++)
+      b.seed(0x49271e, 5 + r() * 2, 0.59, 3.78 + r() * 0.464, 0.095 * r() + 0.053, 0.008, 0.075);
     b.drum(iron, 9, 0.284, 2, 0.411, 0.515, 0.334);
     b.drum(0xa3672c, 9, 0.555, 2, 0.287, 0.031);
     dishes(8, 2, 0.019);
@@ -595,11 +596,7 @@ function furnish(group, b, f, r, updates) {
   if (f === 3) {
     rug(-1.33, 0.81, 3.73, 2.7, 0x49625b, -0.39);
     rug(-0.382, 1.675, 1.73, 2.53, damask, 0.2);
-    bed(-2.743, 1.95, 0xb38a46);
-    for (let i = 0; i < 42; i++) {
-      const x = -3.281 + r() * 1.25;
-      b.beam(0xbda354, [x, 0.601, 1 + r() * 1.79], [x + 0.173, 0.69, 1.13 + r() * 1.7], 0.011);
-    }
+    bed(-2.743, 1.95);
     for (let j = 0; j < 7; j++) box(timber, -2 + j * 0.24, 0.046 + j * 0.067, -0.547, 0.236, 0.123, 0.93);
     table(1.153, -3.07, 0.63, 1.711, 0.685);
     b.drum(0x778776, 1.12, 0.891, -3, 0.244, 0.406, 0.19);
@@ -654,8 +651,12 @@ function furnish(group, b, f, r, updates) {
         );
       }
     }
-    if ((n === 18 && x === -4) || (n === 10 && z === -7 && x > 0) || (n === 2 && x === -6 && z === 2))
-      dishes(x, z, 0.02);
+    if (
+      (n === 18 && x === -4 && z === -1) ||
+      (n === 10 && z === -7 && x === 1) ||
+      (n === 2 && x === -6 && z === 2)
+    )
+      dishes(x + 0.184, z - 0.17, 0.02);
   }
   if (f === 2) {
     // A needle bars the tiny door under the potion cabinet.
