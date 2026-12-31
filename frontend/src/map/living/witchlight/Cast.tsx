@@ -26,7 +26,8 @@ export function Cast({
   const [open, show] = useState(false),
     [term, search] = useState(""),
     [focus, pick] = useState(""),
-    [inPlay, filter] = useState(false);
+    [inPlay, filter] = useState(false),
+    [versioned, filterVersions] = useState(false);
   const queryClient = useQueryClient();
   const queryKey = ["party-names", campaign];
   const names = useQuery({ queryKey, queryFn: () => api.partyNames(campaign), enabled: open || !!actor });
@@ -34,10 +35,15 @@ export function Cast({
   const history = entries[focus] ?? [];
   const current = history.at(-1);
   const [draft, set] = useState("");
-  const visible = people.filter(
+  const extras = names.data?.extra_cast ?? {};
+  const versions = names.data?.version_titles ?? {};
+  const portrait = (k: string) => cast[k]?.sculpt ?? extras[k] ?? "mask";
+  const places = (k: string) => cast[k]?.places.map(where) ?? ["От предишната кампания"];
+  const visible = [...Object.keys(extras), ...people].filter(
     (k) =>
       (!inPlay || entries[k]?.at(-1)) &&
-      [...terms(k), ...(entries[k] ?? []), ...cast[k].places.map(where)]
+      (!versioned || versions[k]?.length) &&
+      [k, ...(versions[k] ?? []), ...terms(k), ...(entries[k] ?? []), ...places(k)]
         .join(" ")
         .toLowerCase()
         .includes(term.trim().toLowerCase())
@@ -73,6 +79,7 @@ export function Cast({
             search(canonical(actor));
             set(entries[actor]?.at(-1) ?? canonical(actor));
             filter(false);
+            filterVersions(false);
           }
           show(true);
           ref.current?.showModal();
@@ -99,11 +106,14 @@ export function Cast({
                 aria-label="Търси персонаж"
                 type="search"
                 value={term}
-                placeholder="Име, прякор или място…"
+                placeholder="Име, прякор, място или версия…"
                 onChange={(e) => search(e.target.value)}
               />
               <button type="button" aria-pressed={inPlay} onClick={() => filter(!inPlay)}>
                 С прякор
+              </button>
+              <button type="button" aria-pressed={versioned} onClick={() => filterVersions(!versioned)}>
+                С версии
               </button>
             </div>
             {names.isError ? (
@@ -127,10 +137,13 @@ export function Cast({
                           change.reset();
                         }}
                       >
-                        <img src={"/terrain/case/" + cast[k].sculpt + ".webp"} alt="" loading="lazy" />
+                        <img src={"/terrain/case/" + portrait(k) + ".webp"} alt="" loading="lazy" />
                         <span>
                           {nick || canonical(k)}
-                          <small>{nick ? canonical(k) : cast[k].places.map(where).join(" · ")}</small>
+                          <small>
+                            {nick ? canonical(k) : places(k).join(" · ")}
+                            {versions[k] ? " · +" + versions[k].length : ""}
+                          </small>
                         </span>
                       </button>
                     );
@@ -145,9 +158,9 @@ export function Cast({
                         change.mutate(draft.trim() === canonical(focus) ? null : draft.trim());
                     }}
                   >
-                    <img src={"/terrain/case/" + cast[focus].sculpt + ".webp"} alt="" />
+                    <img src={"/terrain/case/" + portrait(focus) + ".webp"} alt="" />
                     <strong>{canonical(focus)}</strong>
-                    <small>{cast[focus].places.map(where).join(" · ")}</small>
+                    <small>{places(focus).join(" · ")}</small>
                     <label>
                       Име в тази кампания
                       <input
@@ -191,7 +204,7 @@ export function Cast({
                   <div className="cast-empty">
                     <UsersRound size={24} />
                     <strong>{visible.length} персонажи</strong>
-                    <p>Избери кого ще прекръсти групата.</p>
+                    <p>Избери персонаж за прякор или боен лист.</p>
                   </div>
                 )}
               </div>

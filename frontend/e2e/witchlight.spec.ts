@@ -232,9 +232,18 @@ test("GM names and campaign stat blocks persist and an update leaves damage and 
     initiative: 18
   });
   await page.locator(".combat-sheet .sheet-open").click();
+  await sheet.getByText("Нова версия").click();
+  await sheet.getByLabel("Име на версията").fill("Зимата");
+  await sheet.getByText("Създай", { exact: true }).click();
+  const version = sheet.getByLabel("Бойна версия");
+  await expect(version.locator("option:checked")).toHaveText("Зимата");
   await sheet.locator("#stat-hp").fill("389");
   await sheet.getByText("Запази данните").click();
   await expect(sheet.getByRole("status")).toHaveText("Запазено за кампанията");
+  await version.selectOption("campaign");
+  await expect(sheet.locator("#stat-hp")).toHaveValue("322");
+  await version.selectOption({ label: "Зимата" });
+  await expect(sheet.locator("#stat-hp")).toHaveValue("389");
   await sheet.getByText("Приложи в боя").click();
   await expect(page.getByLabel("Combatant HP current")).toHaveValue("204");
   await expect(page.getByLabel("Combatant HP max")).toHaveValue("389");

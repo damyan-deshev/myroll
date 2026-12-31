@@ -264,3 +264,116 @@ def test_bilingual_stat_blocks_preserve_spells_and_end_before_story():
         assert parsed["cr"] == "1/2" and parsed["int"] == "15"
         assert spell in parsed["spells"]
         assert "AFTER" not in str(parsed)
+
+
+def test_version_library_migrates_flat_edits_and_never_resets_a_dm_choice(
+    seeded_settings,
+):
+    import pytest
+
+    from scripts.import_npc_profiles import Pack, install
+
+    c = _client(seeded_settings)
+    cid = _create_campaign(c)["id"]
+    other = _create_campaign(c)["id"]
+    base = f"/api/campaigns/{cid}"
+    actor = "Bavlorna Blightstraw"
+    extra = "Лунен бръмбар"
+    sheet = base + "/npc-sheets/" + actor
+    assert c.put(sheet, json={"version": 0, "overrides": {"hp": "175"}}).is_success
+    assert c.put(
+        base + "/party-names/" + actor, json={"version": 0, "name": "Леля"}
+    ).is_success
+    pack = Pack.model_validate(
+        {
+            "schema": 1,
+            "extras": {extra: "mask"},
+            "records": {
+                actor: {
+                    "variants": {
+                        "winter": {
+                            "title": "Зима",
+                            "seed": {
+                                "bg": {"ac": "20", "hp": "300", "spells": "Тайна"}
+                            },
+                        }
+                    }
+                },
+                extra: {
+                    "source": {
+                        "bg": {"hp": "17", "actions": "Тайна"},
+                        "en": {"hp": "17", "actions": "Secret"},
+                    }
+                },
+            },
+        }
+    )
+
+    def sync():
+        return install(seeded_settings.db_path, cid, pack)
+
+    assert sync() == 2
+    assert sync() == 0
+    data = c.get(sheet).json()
+    assert data["active"] == "campaign" and data["overrides"] == {"hp": "175"}
+    assert c.get(base + "/party-names").json()["names"][actor] == ["Леля"]
+
+    def op(operation, status=200, **kwargs):
+        response = c.put(
+            sheet,
+            json={
+                "version": c.get(sheet).json()["version"],
+                "operation": operation,
+                **kwargs,
+            },
+        )
+        assert response.status_code == status, response.text
+        return response.json()
+
+    op("select", 422, target="unknown")
+    assert op("select", target="winter")["defaults"]["hp"] == "300"
+    op("delete", 422)
+    op("copy", 422, title="  зима ")
+    op("save", overrides={"ac": "22"})
+    copy = op("copy", title="Буря", overrides={"ac": "23"})
+    assert copy["active"] != "winter" and copy["defaults"]["hp"] == "300"
+    assert c.put(sheet, json={"version": data["version"]}).status_code == 409
+    op("rename", title="Градушка")
+    assert sync() == 0
+    assert c.get(sheet).json()["overrides"] == {"ac": "23"}
+    assert c.get(base + "/party-names").json()["version_titles"][actor] == [
+        "Зима",
+        "Градушка",
+    ]
+    assert op("select", target="winter")["overrides"] == {"ac": "22"}
+    assert op("save", overrides={})["defaults"]["ac"] == "20"
+    op("select", target=copy["active"])
+    assert op("delete")["overrides"] == {"hp": "175"}
+    pack.records[actor].variants["winter"].seed["bg"]["hp"] = "400"
+    with pytest.raises(ValueError):
+        sync()
+    assert op("select", target="winter")["defaults"]["hp"] == "300"
+    url = base + "/npc-sheets/" + extra
+    assert c.get(url + "?lang=en").json()["base"]["actions"] == "Secret"
+    assert c.get(url.replace(cid, other)).status_code == 404
+    assert c.get(url, headers={"x-myroll-role": "player"}).status_code == 403
+    assert c.put(
+        base + "/party-names/" + extra, json={"version": 0, "name": "Бръм"}
+    ).is_success
+    enc = c.post(base + "/combat-encounters", json={"title": "Test"}).json()
+    response = c.post(
+        f"/api/combat-encounters/{enc['id']}/combatants",
+        json={
+            "cast_key": extra,
+            "name": extra,
+            "public_visible": True,
+            "initiative": 15,
+        },
+    )
+    assert response.is_success, response.text
+    display = c.post(
+        "/api/player-display/show-initiative", json={"encounter_id": enc["id"]}
+    ).json()
+    assert display["payload"]["combatants"][0]["name"] == "Бръм"
+    for secret in ["Зима", "Тайна", extra, "version_titles", "variants"]:
+        assert secret not in json.dumps(display, ensure_ascii=False)

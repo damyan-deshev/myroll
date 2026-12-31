@@ -1,8 +1,9 @@
-"""Read the GM's own paired editions. The campaign stores only field overrides."""
+"""Read the GM’s paired editions and manage private campaign profiles."""
 
 import json
 import re
 from typing import Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
@@ -40,6 +41,10 @@ SOURCES = {
     "Strongheart": 319,
     "Gullop XIX": 325,
     "Morgort": 324,
+    "Illig": 324,
+    "Zarli": 322,
+    "Oyla": 322,
+    "Elidon": 161,
     # The text directs the GM to a common profile. Overrides stay per actor.
     "Candlefoot": 30,
     "Thaco": 30,
@@ -89,7 +94,10 @@ KEYS = Literal[
 class ProfilePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: int = Field(ge=0)
-    overrides: dict[KEYS, str]
+    overrides: dict[KEYS, str] = Field(default_factory=dict)
+    operation: Literal["save", "copy", "select", "rename", "delete"] = "save"
+    target: str | None = None
+    title: str = Field(default="", max_length=80)
 
     @model_validator(mode="after")
     def check_fields(self):
@@ -127,6 +135,7 @@ def extract(body: str, key: str):
         "Agdon Longscarf": ("The arrival of the Hour", "С идването на Ковена"),
         "Star": ("The Getaway Gang", "Бандата на бегълците"),
         "Squirt": ("Development", "Развитие"),
+        "Elidon": ("Whether he stays with", "Независимо дали ще остане"),
         "Northwind": ("Dragonfly Riding", "Езда на водно конче"),
         "Amidor": ("Appendix D has additional", "В приложение D ще"),
     }.get(key, ())
@@ -197,6 +206,49 @@ def extract(body: str, key: str):
     return {k: v.strip() for k, v in stats.items() if v.strip()}
 
 
+def extras(campaign: Campaign) -> dict[str, str]:
+    return json.loads(campaign.npc_profiles_json).get("_extras", {})
+
+
+def update(saved: dict, patch: ProfilePatch):
+    # The original flat record remains the campaign slot, including existing edits.
+    active = saved.get("active", "campaign")
+    variants = saved.setdefault("variants", {})
+    slot = saved if active == "campaign" else variants[active]
+    op = patch.operation
+    if op in ("copy", "rename"):
+        title = " ".join(patch.title.split())
+        other = [
+            v["title"].casefold()
+            for k, v in variants.items()
+            if op == "copy" or k != active
+        ]
+        if not title or title.casefold() in (*other, "кампания", "по книгата"):
+            raise ValueError("Избери различно име за версията.")
+        if op == "copy":
+            uid = str(uuid4())
+            variants[uid] = {"title": title, "overrides": patch.overrides}
+            if "seed" in slot:
+                variants[uid]["seed"] = slot["seed"]
+            saved["active"] = uid
+        elif active == "campaign":
+            raise ValueError("Дай име на ново копие.")
+        else:
+            slot["title"] = title
+    elif op == "select":
+        if patch.target != "campaign" and patch.target not in variants:
+            raise ValueError("Няма такава версия.")
+        saved["active"] = patch.target
+    elif op == "delete":
+        if active == "campaign" or slot.get("imported"):
+            raise ValueError("Можеш да изтриваш свои копия.")
+        del variants[active]
+        saved["active"] = "campaign"
+    else:
+        slot["overrides"] = patch.overrides
+    saved["version"] = patch.version + 1
+
+
 def profile(db: Session, campaign: Campaign, key: str, lang: str):
     saved = json.loads(campaign.npc_profiles_json).get(key, {})
     base = {}
@@ -228,9 +280,25 @@ def profile(db: Session, campaign: Campaign, key: str, lang: str):
             if parsed:
                 section = source.id
                 base.update(parsed)
+
+    def edition(src):
+        return src.get(lang) or src.get("bg") or src.get("en") or {}
+
+    if saved.get("source"):
+        base = edition(saved["source"])
+    variants = saved.get("variants", {})
+    active = saved.get("active", "campaign")
+    slot = saved if active == "campaign" else variants[active]
     return {
         "base": base,
+        "defaults": edition(slot["seed"]) if slot.get("seed") else base,
+        "active": active,
+        "label": saved.get("reference", ""),
+        "variants": [
+            {"id": k, "title": v["title"], "imported": bool(v.get("imported"))}
+            for k, v in variants.items()
+        ],
         "section": section,
-        "overrides": saved.get("overrides", {}),
+        "overrides": slot.get("overrides", {}),
         "version": saved.get("version", 0),
     }

@@ -786,9 +786,9 @@ export const api = {
     }),
   npcSheet:(campaign:string,key:string,lang:string)=>request<import("./types").NpcProfile>(
     `/api/campaigns/${campaign}/npc-sheets/${encodeURIComponent(key)}?lang=${lang}`),
-  saveNpcSheet:(campaign:string,key:string,version:number,overrides:Record<string,string>,lang:string)=>
+  saveNpcSheet:(campaign:string,key:string,version:number,overrides:Record<string,string>,lang:string,command?:import("./types").SheetCommand)=>
     request<import("./types").NpcProfile>(`/api/campaigns/${campaign}/npc-sheets/${encodeURIComponent(key)}?lang=${lang}`,{
-      method:"PUT",body:JSON.stringify({version,overrides})
+      method:"PUT",body:JSON.stringify({version,overrides,...command})
     }),
   createCombatant: (
     encounterId: string,
@@ -942,9 +942,9 @@ export const api = {
       body: JSON.stringify({ version, relief })
     }),
   partyNames: (campaignId: string) =>
-    request<{names: Record<string,(string|null)[]>}>(`/api/campaigns/${campaignId}/party-names`),
+    request<import("./types").PartyNames>(`/api/campaigns/${campaignId}/party-names`),
   nameCharacter: (campaignId: string, key: string, name: string | null, version: number) =>
-    request<{names: Record<string,(string|null)[]>; player_display:PlayerDisplayState|null}>(
+    request<import("./types").PartyNames & {player_display:PlayerDisplayState|null}>(
       `/api/campaigns/${campaignId}/party-names/${encodeURIComponent(key)}`,
       {method:"PUT",body:JSON.stringify({name,version})}),
   figureCase: (campaignId: string) => request<SceneMapToken[]>(`/api/campaigns/${campaignId}/figure-case`),

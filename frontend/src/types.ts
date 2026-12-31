@@ -1090,7 +1090,17 @@ export type PublicPartyCard = {
 export type CombatEncounterStatus = "active" | "paused" | "ended";
 export type CombatantDisposition = "pc" | "ally" | "neutral" | "enemy" | "hazard" | "other";
 
-export type NpcProfile = {base:Record<string,string>;overrides:Record<string,string>;version:number;section:string|null};
+export type PartyNames = {
+  names: Record<string, (string | null)[]>;
+  extra_cast: Record<string, string>;
+  version_titles: Record<string, string[]>;
+};
+export type SheetCommand = {operation: "select"|"rename"|"copy"|"delete"|"save"; target?:string; title?:string};
+export type NpcProfile = {
+  base:Record<string,string>; defaults:Record<string,string>; overrides:Record<string,string>;
+  version:number; section:string|null; active:string; label:string;
+  variants:{id:string;title:string; imported:boolean}[];
+};
 export type CombatantRecord = {
   cast_key?: string|null;
   id: string;

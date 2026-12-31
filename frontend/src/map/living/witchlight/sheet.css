@@ -142,3 +142,48 @@
     padding: 9px;
   }
 }
+.sheet-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  padding: 8px 16px;
+  font-size: 14px;
+  border-bottom: 1px solid #354c4b;
+  background: #152727;
+  color: #edce9b;
+}
+.sheet-toolbar :is(select, input) {
+  flex: 1 1 190px;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 10px;
+  background: #233938;
+  color: #f8edda;
+  border: 1px solid #647c76;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.sheet-toolbar button {
+  min-height: 32px;
+  padding: 5px 9px;
+}
+@media (max-width: 560px) {
+  .sheet-toolbar {
+    padding: 7px 10px;
+  }
+  .sheet-toolbar select {
+    flex-basis: 100%;
+  }
+  .sheet-layout header img {
+    display: none;
+  }
+  .sheet-layout footer button {
+    font-size: 12px;
+    padding: 5px;
+  }
+  .sheet-layout header div {
+    max-width: 45%;
+  }
+}

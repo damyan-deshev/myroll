@@ -5464,7 +5464,7 @@ def _combat_encounters_response(db: Session, campaign_id: str) -> CombatEncounte
 
 def _apply_combatant_patch_data(db: Session, combatant: Combatant, data: dict[str, object]) -> None:
     if "cast_key" in data:
-        combatant.cast_key = _check_character(data["cast_key"])
+        combatant.cast_key = _check_character(data["cast_key"], db, combatant.campaign_id)
     if data.get("token_id") and str(data["token_id"]) == combatant.token_id:
         # A boxed combatant is still in this encounter.
         if "entity_id" in data:
@@ -7206,7 +7206,7 @@ def create_combatant(encounter_id: UUID, payload: CombatantCreate, db: DbSession
         combatants = _combatants_for_encounter(db, encounter.id)
         now = utc_now_z()
         combatant = Combatant(
-            cast_key=_check_character(payload.cast_key),
+            cast_key=_check_character(payload.cast_key, db, encounter.campaign_id),
             id=_new_id(),
             campaign_id=encounter.campaign_id,
             encounter_id=encounter.id,
@@ -8581,8 +8581,9 @@ def _place_downfall_cast(db: Session, scene_map: SceneMap, now: str, kind: str) 
     db.flush()
 
 
-def _check_character(actor):
-    if actor is not None and actor not in witchlight.CHARACTERS:
+def _check_character(actor, db, campaign_id):
+    if (actor is not None and actor not in witchlight.CHARACTERS
+            and actor not in npc_sheets.extras(_require_campaign(db, campaign_id))):
         raise api_error(404, "unknown_actor", "Непознат персонаж.")
     return actor
 
@@ -8590,21 +8591,25 @@ def _check_character(actor):
 @router.get("/api/campaigns/{campaign_id}/npc-sheets/{actor}")
 def npc_sheet(campaign_id: UUID, actor: str, request: Request, db: DbSession, lang: str = "bg"):
     _require_gm_request(request)
-    return npc_sheets.profile(db, _require_campaign(db, campaign_id), _check_character(actor), lang)
+    campaign = _require_campaign(db, campaign_id)
+    return npc_sheets.profile(db, campaign, _check_character(actor, db, campaign_id), lang)
 
 
 @router.put("/api/campaigns/{campaign_id}/npc-sheets/{actor}")
 def save_npc_sheet(campaign_id: UUID, actor: str, payload: npc_sheets.ProfilePatch,
                    request: Request, db: DbSession, lang: str = "bg"):
     _require_gm_request(request)
-    _check_character(actor)
     with db.begin():
         db.execute(text("BEGIN IMMEDIATE"))
         campaign = _require_campaign(db, campaign_id)
+        _check_character(actor, db, campaign_id)
         sheets = json.loads(campaign.npc_profiles_json)
         if sheets.get(actor, {}).get("version", 0) != payload.version:
             raise api_error(409, "stats_changed", "Данните са променени в друг прозорец.")
-        sheets[actor] = {"version": payload.version + 1, "overrides": payload.overrides}
+        try:
+            npc_sheets.update(sheets.setdefault(actor, {}), payload)
+        except ValueError as exc:
+            raise api_error(422, "invalid_variant", str(exc)) from exc
         campaign.npc_profiles_json = json.dumps(sheets, ensure_ascii=False)
         campaign.updated_at = utc_now_z()
         db.flush()
@@ -8617,8 +8622,23 @@ class PartyName(BaseModel):
 
 
 class PartyNamesOut(BaseModel):
+    extra_cast: dict[str, str] = Field(default_factory=dict)
+    version_titles: dict[str, list[str]] = Field(default_factory=dict)
     names: dict[str, list[str | None]]
     player_display: PlayerDisplayOut | None = None
+
+
+def _party_names_response(campaign: Campaign, names: dict, display=None) -> PartyNamesOut:
+    sheets = json.loads(campaign.npc_profiles_json)
+    return PartyNamesOut(
+        names=names,
+        player_display=display,
+        extra_cast=sheets.get("_extras", {}),
+        version_titles={
+            key: [v["title"] for v in sheet["variants"].values()]
+            for key, sheet in sheets.items() if key != "_extras" and sheet.get("variants")
+        },
+    )
 
 
 def _party_names(db: Session, campaign: Campaign) -> dict[str, list[str | None]]:
@@ -8640,10 +8660,10 @@ def _cast_display_name(name: str) -> str:
 
 
 def _initiative_name(db: Session, combatant: Combatant) -> str:
-    if combatant.cast_key in witchlight.CHARACTERS:
+    if combatant.cast_key:
         k = combatant.cast_key
         alias = _party_names(db, _require_campaign(db, combatant.campaign_id)).get(k, [None])[-1]
-        name = witchlight.CHARACTERS[k]["label"]
+        name = witchlight.CHARACTERS[k]["label"] if k in witchlight.CHARACTERS else k
         return alias or _cast_display_name(name)
     token = db.get(SceneMapToken, combatant.token_id) if combatant.token_id else None
     if token and token.cast_key and token.name == combatant.name:
@@ -8654,26 +8674,26 @@ def _initiative_name(db: Session, combatant: Combatant) -> str:
 @router.get("/api/campaigns/{campaign_id}/party-names", response_model=PartyNamesOut)
 def campaign_names(campaign_id: UUID, request: Request, db: DbSession) -> PartyNamesOut:
     _require_gm_request(request)
-    return PartyNamesOut(names=_party_names(db, _require_campaign(db, campaign_id)))
+    campaign = _require_campaign(db, campaign_id)
+    return _party_names_response(campaign, _party_names(db, campaign))
 
 
 @router.put("/api/campaigns/{campaign_id}/party-names/{actor}", response_model=PartyNamesOut)
 def name_character(campaign_id: UUID, actor: str, payload: PartyName, request: Request, db: DbSession) -> PartyNamesOut:
     _require_gm_request(request)
-    if actor not in witchlight.CHARACTERS:
-        raise api_error(404, "unknown_actor", "Непознат персонаж.")
     new = " ".join(payload.name.split()) if payload.name is not None else None
     if new == "":
         raise api_error(422, "missing_name", "Напиши име.")
     with db.begin():
         db.execute(text("BEGIN IMMEDIATE"))
         campaign = _require_campaign(db, campaign_id)
+        _check_character(actor, db, campaign_id)
         names = _party_names(db, campaign)
         history = names.get(actor, [])
         if payload.version != len(history):
             raise api_error(409, "name_changed", "Името вече е сменено. Виж новото име.")
         if (history[-1] if history else None) == new:
-            return PartyNamesOut(names=names)
+            return _party_names_response(campaign, names)
         runtime = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
         public = _parse_json_object(runtime.payload_json) if runtime and runtime.mode == "map" else {}
         table = db.get(SceneMap, public["scene_map_id"]) if public.get("scene_map_id") else None
@@ -8701,7 +8721,7 @@ def name_character(campaign_id: UUID, actor: str, payload: PartyName, request: R
                 runtime.revision += 1
                 runtime.updated_at = utc_now_z()
                 display = _player_display_response(db)
-        return PartyNamesOut(names=names, player_display=display)
+        return _party_names_response(campaign, names, display)
 
 
 class CaseChange(terrain.Move):
