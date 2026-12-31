@@ -3,7 +3,7 @@ import { gardenShots } from "./downfall/garden.js";
 import { projectionLink } from "./projection.js";
 import { cadence } from "./cadence";
 import { prepareLights, shadowChanges } from "./renderWork.js";
-import { createFog } from "./fog.js";
+import { createFog, gradePiece } from "./fog.js";
 import { createNavigation, tableLanding } from "./navigation.js";
 import { atlasWorld } from "./atlas.js";
 import { courtyard, tabletop, release, lights, loadGeometry } from "./scenery.js";
@@ -187,7 +187,7 @@ export function createBoard(el, payload, events, layout) {
   const castersChanged = shadowChanges();
   let checkShadows = false;
   scene.onBeforeRender = () => {
-    if (!checkShadows && !renderer.shadowMap.needsUpdate) return;
+    if (!renderer.shadowMap.enabled || (!checkShadows && !renderer.shadowMap.needsUpdate)) return;
     checkShadows = false;
     if (castersChanged(scene)) renderer.shadowMap.needsUpdate = true;
   };
@@ -638,6 +638,7 @@ export function createBoard(el, payload, events, layout) {
         events.failure
       );
     }
+    world.sight?.(next.fog?.sight);
     fog?.sync(next.fog, actors);
     const tokens = demo ?? next.tokens ?? [],
       key = JSON.stringify(tokens);
@@ -652,7 +653,7 @@ export function createBoard(el, payload, events, layout) {
     }
     for (const t of tokens) {
       let a = actors.get(t.id);
-      const appearance = JSON.stringify([t.miniature, t.style, t.asset_url, t.width, t.height]);
+      const appearance = JSON.stringify([t.miniature, t.style, t.asset_url, t.width, t.height, t.tone]);
       if (a && a.appearance !== appearance) {
         scene.remove(a.piece);
         a.dispose();
@@ -662,6 +663,7 @@ export function createBoard(el, payload, events, layout) {
       if (!a) {
         a = { ...world.create(t), appearance };
         prepareLights(a.piece);
+        gradePiece(a,t.tone);
         scene.add(a.piece);
         actors.set(t.id, a);
       }
@@ -824,7 +826,11 @@ export function createBoard(el, payload, events, layout) {
             : "Пусни фигурата върху картата."
     );
   }
-  function aim(x, y, delta = 0) {
+  function aim(x,y,delta=0){
+    updateAim(x,y,delta);
+    if(drag?.moved&&!drag.boxed)events.look?.(drag.id,drag.landing);
+  }
+  function updateAim(x, y, delta) {
     const d = drag;
     d.lastX = x;
     d.lastY = y;
@@ -896,6 +902,7 @@ export function createBoard(el, payload, events, layout) {
   }
   function cancel() {
     if (!drag && !spin) return;
+    if(drag?.moved)events.look?.(drag.id,null);
     clearTimeout(drag?.hold);
     if (drag?.over) delete drag.over.dataset.hover;
     if (drag?.moved) renderer.shadowMap.needsUpdate = true;

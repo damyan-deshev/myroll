@@ -600,10 +600,10 @@ export function district(root, data, cells, props) {
       treeLine.visible = !!tree && tree.x + data.origin[0] === 32 && -tree.y + data.origin[1] === 33;
     },
     statics: [structures, roofs, hutBase, peak, wear, layers.house, layers.roof],
-    sync(wide, near, closed) {
+    sync(wide, near, closed,autoHut) {
       area.visible = wide;
       roofs.visible = closed;
-      mist.clear.value = near;
+      mist.clear.value = autoHut==null ? near : autoHut===2;
       hutBase.visible = layers.house.visible = near;
       peak.visible = layers.roof.visible = near && closed;
     },

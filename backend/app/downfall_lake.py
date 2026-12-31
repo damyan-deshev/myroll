@@ -204,6 +204,17 @@ def layout():
         "source": ART["checksum"]["sha256"],
         "grid": GRID,
         "cells": cells,
+        "sight": {
+            "walls": list(downfall.factory_walls(GRID, OX, OZ)),
+            "veils": [
+                {
+                    "key": "d12",
+                    "surface": "cottage",
+                    "distance": 20,
+                    "label": "Мъгла при колибата",
+                }
+            ],
+        },
         "lake": {
             "origin": [OX, OZ],
             "banks": BANKS,

@@ -58,6 +58,7 @@ function tokenPayloadFromUnknown(value: unknown): PublicMapToken | null {
   const model = raw.miniature;
   return {
     id,
+    tone: payloadNumber(raw, "tone") ?? undefined,
     surface: payloadString(raw, "surface"),
     miniature: model === "azure" || model === "red" || model === "wolf" || model === "chest" || isDownfallPiece(model) ? model : null,
     entity_id: payloadString(raw, "entity_id"),
@@ -101,6 +102,7 @@ function mapPayloadFromDisplayState(state: PlayerDisplayState): MapRenderPayload
     rawFog && payloadString(rawFog, "mask_id") && payloadString(rawFog, "mask_url")
       ? {
           enabled: Boolean(rawFog.enabled),
+          sight: rawFog.sight as import("../map/sight").Sight | undefined,
           mask_id: payloadString(rawFog, "mask_id")!,
           mask_url: payloadString(rawFog, "mask_url")!,
           revision: typeof rawFog.revision === "number" ? rawFog.revision : 1,
@@ -109,6 +111,7 @@ function mapPayloadFromDisplayState(state: PlayerDisplayState): MapRenderPayload
         }
       : undefined;
   if (!sceneMapId || !mapId || !assetId || !assetUrl || !width || !height) return null;
+  if ((rawFog?.sight || rawFog?.mask_id==="sight") && (!fog?.enabled || !fog.sight || !fog.mask_url.startsWith("sight:"))) return null;
   if (rawFog?.enabled && (!fog || fog.width !== width || fog.height !== height)) return null;
   const terrain = payload.terrain;
   return {

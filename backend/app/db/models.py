@@ -238,6 +238,8 @@ class CampaignMap(Base):
 
 class SceneMap(Base):
     __tablename__ = "scene_maps"
+    vision_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
+    explored_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
     __table_args__ = (
         CheckConstraint(
             "player_fit_mode in ('fit', 'fill', 'stretch', 'actual_size')",
@@ -300,6 +302,7 @@ class SceneMapFogMask(Base):
 
 class SceneMapToken(Base):
     __tablename__ = "scene_map_tokens"
+    senses_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
     __table_args__ = (
         CheckConstraint(
             "visibility in ('gm_only', 'player_visible', 'hidden_until_revealed')",

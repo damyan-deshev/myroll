@@ -139,7 +139,9 @@ def apply_rect(mask: Image.Image, rect: FogRect, *, reveal: bool) -> None:
     if bounds is None:
         return
     draw = ImageDraw.Draw(mask)
-    draw.rectangle(bounds, fill=255 if reveal else 0)
+    # ImageDraw includes both endpoints. Map rectangles are half-open.
+    x, y, end_x, end_y = bounds
+    draw.rectangle((x, y, end_x - 1, end_y - 1), fill=255 if reveal else 0)
 
 
 def apply_brush(mask: Image.Image, points: Iterable[FogPoint], radius: float, *, reveal: bool) -> None:

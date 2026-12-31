@@ -17,66 +17,15 @@ const timber = 0x5a3428,
   iron = 0x454239;
 const boards = [0x93603c, 0x885635, 0x765030, 0x936141, 0x87513b, 0x765038];
 const glass = [0x41837b, 0x936643, 0x758238, 0x773953, 0x4c5f7c];
-// East and south edges are owned by the tile on their west or north.
-const doors = new Set([
-  "1/-5/-1/e",
-  "1/6/-5/e",
-  "1/6/-2/e",
-  "1/6/2/e",
-  "1/3/4/s",
-  "2/-7/-3/s",
-  "2/-5/-3/s",
-  "2/-3/-3/e",
-  "2/2/-3/e",
-  "2/2/-1/s",
-  "2/4/1/s",
-  "2/7/1/s",
-  "2/9/4/e",
-  "2/1/3/e",
-  "2/-4/3/s",
-  "2/-3/6/e",
-  "2/-9/1/e",
-  "2/1/-1/s",
-  "3/1/-1/e",
-  "3/0/3/s"
-]);
-const windows = new Set([
-  "1/-9/-3/e",
-  "1/-9/1/e",
-  "1/2/-7/s",
-  "1/-5/-5/e",
-  "1/8/-4/e",
-  "1/8/2/e",
-  "1/0/4/s",
-  "2/-7/-8/s",
-  "2/0/-8/s",
-  "2/7/-7/s",
-  "2/9/-5/e",
-  "2/-7/7/s",
-  "2/5/7/s",
-  "2/-9/-6/e",
-  "2/9/2/e",
-  "2/-6/-2/s",
-  "3/0/-5/s",
-  "3/4/0/e",
-  "3/-5/0/e"
-]);
-function structure(b, f, tiles, r) {
+function structure(b, f, tiles, edges, r) {
   const rooms = new Map(tiles.map(([, x, z, n]) => [x + "," + z, n]));
-  const outside = (x, z, n) =>
-    n === 6 ||
-    n === 4 ||
-    n === 14 ||
-    (n === 11 && (x === 10 || z === -7)) ||
-    (n === 16 && x === -9) ||
-    (n === 18 && z === 4);
   function wall(x, z, dx, dz, room) {
     const other = rooms.get(x + dx + "," + (z + dz));
-    if (other === room || (other && dx + dz < 0)) return;
-    if (outside(x, z, room) && (!other || outside(x + dx, z + dz, other))) return;
+    if (other && other !== 6 && dx + dz < 0) return;
     const edge = [f, Math.min(x, x + dx), Math.min(z, z + dz), dx ? "e" : "s"].join("/");
-    const door = doors.has(edge),
-      window = windows.has(edge);
+    if (!edges[edge]) return;
+    const door = edges[edge] === "door",
+      window = edges[edge] === "window";
     const u = x + dx * 0.5,
       v = z + dz * 0.5;
     const part = (col, t, y, w, h, d) => b.box(col, u + dz * t, y, v + dx * t, dx ? d : w, h, dx ? w : d);
@@ -699,7 +648,7 @@ export async function cottageWorld(scene, layout, signal, invalidate) {
       r = random(913 + i);
     group.position.set(0, heights[i], z);
     group.userData.tiles = tiles.filter((t) => t[0] === i + 1);
-    structure(b, i + 1, group.userData.tiles, r);
+    structure(b, i + 1, group.userData.tiles, layout.house.edges, r);
     furnish(group, b, i + 1, r, updates);
     group.add(weather(b.mesh()));
     updates.push(foulRooms(group, props, i + 1));

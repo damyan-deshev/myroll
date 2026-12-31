@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from backend.app import bavlorna, downfall_lake, map_search, npc_sheets, terrain, witchlight
+from backend.app import bavlorna, downfall_lake, map_search, npc_sheets, terrain, vision, witchlight
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
 from backend.app.bundled_assets import BundledAssetPackError, BundledMap, find_bundled_map, load_bundled_packs
@@ -5957,13 +5957,17 @@ def _public_token_payload(
     fog_enabled: bool,
     map_width: int,
     map_height: int,
+    sight: vision.FieldOfView | None = None,
 ) -> dict[str, object] | None:
     if token.boxed_unit is not None or token.visibility == "gm_only":
         return None
     # Cast miniatures are part of the encounter. Only explicit public markers
     # (e.g. a party pin) can stay on top of a covered region.
     needs_reveal = token.visibility == "hidden_until_revealed" or (fog_enabled and token.miniature)
-    if needs_reveal and not _is_fog_point_visible(fog_mask, token.x, token.y, map_width, map_height):
+    if sight is not None:
+        if token.id not in sight.actors:
+            return None
+    elif needs_reveal and not _is_fog_point_visible(fog_mask, token.x, token.y, map_width, map_height):
         return None
 
     payload: dict[str, object] = {
@@ -5984,6 +5988,8 @@ def _public_token_payload(
         },
         "status": _parse_json_list(token.status_json),
     }
+    if sight is not None:
+        payload["tone"] = sight.actors[token.id]
     asset = db.get(Asset, token.asset_id) if token.asset_id else None
     if (
         asset is not None
@@ -6006,9 +6012,10 @@ def _public_token_payload(
 
 def _public_tokens_payload(
     db: Session, settings, scene_map: SceneMap, campaign_map: CampaignMap, *, include_terrain: bool,
+    sight: vision.FieldOfView | None = None,
 ) -> list[dict[str, object]]:  # noqa: ANN001
     fog = _fog_for_scene_map(db, scene_map.id)
-    fog_mask = _load_visible_fog_mask(settings, fog, campaign_map.width, campaign_map.height)
+    fog_mask = None if sight else _load_visible_fog_mask(settings, fog, campaign_map.width, campaign_map.height)
     public_tokens: list[dict[str, object]] = []
     for token in _tokens_for_scene_map(db, scene_map.id):
         payload = _public_token_payload(
@@ -6018,6 +6025,7 @@ def _public_tokens_payload(
             fog_enabled=bool(fog and fog.enabled),
             map_width=campaign_map.width,
             map_height=campaign_map.height,
+            sight=sight,
         )
         if payload is not None:
             if include_terrain:
@@ -6069,8 +6077,19 @@ def _create_public_map_payload(
         public_payload["terrain"] = relief if relief and scene_map.view_relief else kind
     elif published and published.get("terrain") in (kind, relief) and published.get("terrain"):
         public_payload["terrain"] = published["terrain"]
+    sight = None
+    if vision.Settings.model_validate_json(scene_map.vision_json).mode != "manual":
+        projected = public_payload.get("terrain") or kind
+        fog = _fog_for_scene_map(db, scene_map.id)
+        sight = vision.projection(scene_map, campaign_map, projected, "terrain" not in public_payload,
+            _tokens_for_scene_map(db, scene_map.id), _vision_mask(settings, fog, campaign_map), commit=True)
+        field = sight.wire()
+        # A self-contained revision: the next mask and tokens travel together.
+        digest = hashlib.sha256(_canonical_json(field).encode()).hexdigest()[:12]
+        public_payload["fog"] = dict(enabled=True, mask_id="sight", mask_url="sight:" + digest,
+            revision=int(digest, 16), width=campaign_map.width, height=campaign_map.height, sight=field)
     public_payload["tokens"] = _public_tokens_payload(
-        db, settings, scene_map, campaign_map, include_terrain="terrain" in public_payload
+        db, settings, scene_map, campaign_map, include_terrain="terrain" in public_payload, sight=sight
     )
     return public_payload
 
@@ -6084,7 +6103,9 @@ def _public_payload_before_token_mutation(db: Session, settings, scene_map: Scen
     payload = _parse_json_object(display.payload_json) if display else {}
     if display is None or display.mode != "map" or payload.get("scene_map_id") != scene_map.id:
         return None
-    return _create_public_map_payload(db, settings, scene_map, published=payload)
+    # Compare against what was actually published. Never explore the old
+    # position by re-running projection before an edit.
+    return payload
 
 
 def _status_json(value: list[dict[str, object]] | None) -> str:
@@ -6751,7 +6772,7 @@ def terrain_layout(kind: str) -> dict:
     # Only public, immutable bundled layouts. No campaign or token data.
     if kind not in terrain.LAYOUTS:
         raise api_error(404, "terrain_not_found", "Непозната карта.")
-    return terrain.LAYOUTS[kind]
+    return {k:v for k,v in terrain.LAYOUTS[kind].items() if k != "sight"}
 
 
 @router.get("/api/bundled-asset-packs", response_model=list[BundledPackOut])
@@ -8370,7 +8391,7 @@ def assign_scene_map(campaign_id: UUID, scene_id: UUID, payload: SceneMapCreate,
 
 
 @router.patch("/api/maps/{map_id}/grid", response_model=MapOut)
-def patch_map_grid(map_id: UUID, payload: MapGridPatch, db: DbSession) -> MapOut:
+def patch_map_grid(map_id: UUID, payload: MapGridPatch, request: Request, db: DbSession) -> MapOut:
     with db.begin():
         campaign_map = _require_map(db, map_id)
         data = payload.model_dump(exclude_unset=True)
@@ -8383,6 +8404,9 @@ def patch_map_grid(map_id: UUID, payload: MapGridPatch, db: DbSession) -> MapOut
         for key, value in data.items():
             setattr(campaign_map, key, value)
         campaign_map.updated_at = utc_now_z()
+        for link in db.scalars(select(SceneMap).where(SceneMap.map_id == campaign_map.id)):
+            if vision.Settings.model_validate_json(link.vision_json).mode != "manual":
+                _republish_scene_map_if_public_payload_changed(db, request.app.state.settings, link)
     return _map_out(db, campaign_map)
 
 
@@ -8410,6 +8434,87 @@ def activate_scene_map(scene_map_id: UUID, db: DbSession) -> SceneMapOut:
         scene_map = _require_scene_map(db, scene_map_id)
         _activate_scene_map(db, scene_map)
     return _scene_map_out(db, scene_map)
+
+
+def _vision_table(db: Session, scene: SceneMap):
+    board = _require_map(db, scene.map_id)
+    asset = _require_asset(db, board.asset_id)
+    kind = terrain.terrain_id(asset.checksum, board.width, board.height)
+    return (board, kind, _tokens_for_scene_map(db, scene.id), _fog_for_scene_map(db, scene.id))
+
+
+def _vision_mask(settings, fog, board):
+    if not fog or not fog.enabled:
+        return None
+    mask = _load_visible_fog_mask(settings, fog, board.width, board.height)
+    return mask if mask is not None else False
+
+
+def _check_vision_edit(scene, table, change):
+    board, kind, tokens, fog = table
+    version = vision.revision(scene, board, vision.selected_kind(kind, scene), tokens, fog)
+    if version != change.version or set(change.actors) != {t.id for t in tokens}:
+        raise api_error(409, "vision_changed", "Картата е променена. Зареди отново зрението.")
+    for z in [*change.config.zones, *change.config.walls]:
+        if z.x > board.width or z.y > board.height or (
+            isinstance(z, vision.Panel) and (z.end_x > board.width or z.end_y > board.height)
+        ):
+            raise api_error(422, "outside_vision", "Избери точка на картата.")
+
+
+@router.get("/api/scene-maps/{scene_map_id}/vision")
+def get_vision(scene_map_id: UUID, request: Request, db: DbSession):
+    _require_gm_request(request)
+    scene = _require_scene_map(db, scene_map_id)
+    return vision.editor(scene, *_vision_table(db, scene))
+
+
+@router.post("/api/scene-maps/{scene_map_id}/vision/preview")
+def preview_vision(scene_map_id: UUID, request: Request, db: DbSession,
+                   draft: vision.Change | None = None, look: vision.Look | None = None):
+    _require_gm_request(request)
+    scene = _require_scene_map(db, scene_map_id)
+    table = _vision_table(db, scene)
+    board, kind, tokens, fog = table
+    if draft:
+        _check_vision_edit(scene, table, draft)
+    elif vision.Settings.model_validate_json(scene.vision_json).mode == "manual":
+        return None
+    result = vision.projection(scene, board, vision.selected_kind(kind, scene), not scene.view_3d,
+        tokens, _vision_mask(request.app.state.settings, fog, board), draft=draft, look=look)
+    target = None
+    if look:
+        space = result.space
+        g = space.grid
+        idx = space.keys.get(look.cell) if look.cell is not None else (
+            g.index(look.x, look.y) if look.x is not None and look.y is not None else None
+        )
+        if idx is not None:
+            pt = space.points[idx]
+            target = {"x": g.left + pt.x*g.size, "y": g.top + pt.y*g.size, "layer": idx//space.count}
+    return {"field": result.wire(), "current": list(result.actors), "target": target}
+
+
+@router.put("/api/scene-maps/{scene_map_id}/vision")
+def set_vision(scene_map_id: UUID, change: vision.Change, request: Request, db: DbSession):
+    _require_gm_request(request)
+    with db.begin():
+        db.execute(text("BEGIN IMMEDIATE"))
+        scene = _require_scene_map(db, scene_map_id)
+        table = _vision_table(db, scene)
+        _check_vision_edit(scene, table, change)
+        board, kind, tokens, fog = table
+        if change.config.mode != "manual":
+            vision.Space(board, vision.selected_kind(kind, scene), change.config, not scene.view_3d)
+        for t in tokens:
+            t.senses_json = change.actors[t.id].model_dump_json(exclude_defaults=True)
+        if change.clear_memory or not change.config.memory:
+            scene.explored_json = "{}"
+        scene.vision_json = change.config.model_dump_json(exclude_defaults=True)
+        scene.updated_at = utc_now_z()
+        db.flush()
+        display = _republish_scene_map_if_public_payload_changed(db, request.app.state.settings, scene)
+        return {"editor": vision.editor(scene, *table), "player_display": display}
 
 
 @router.get("/api/scene-maps/{scene_map_id}/fog", response_model=FogMaskOut | None)
@@ -8912,6 +9017,7 @@ def patch_token(token_id: UUID, payload: TokenPatch, request: Request, db: DbSes
         campaign_map = _require_map(db, scene_map.map_id)
         before_payload = _public_payload_before_token_mutation(db, request.app.state.settings, scene_map)
         _apply_token_data(db, token, campaign_map, payload.model_dump(exclude_unset=True))
+        db.flush()
         player_display = _republish_scene_map_if_public_payload_changed(
             db,
             request.app.state.settings,

@@ -49,6 +49,7 @@ import {
 import { AtlasPicker, initialLevels } from "./map/living/AtlasPicker";
 import { atlasEntry, DOWNFALL, LAKE, HOUSE, isJourney } from "./map/living/catalog";
 import { FigureCase, SculpturePicker, type CaseControls } from "./map/living/FigureCase";
+import { Vision, type VisionHandle } from "./map/Vision";
 import { LivingMap } from "./map/living/LivingMap";
 import { renderTokensFromSceneTokens } from "./map/tokenProjection";
 import { MapRenderer } from "./map/MapRenderer";
@@ -6753,6 +6754,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
     | null
   >(null);
   const dragRef = useRef<typeof draftFog>(null);
+  const visionRef = useRef<VisionHandle>(null);
   const tokenDragRef = useRef<
     | {
         kind: "move" | "resize";
@@ -7390,6 +7392,18 @@ function MapScopeWidget(props: SharedWidgetProps) {
     chooseMap.mutate(choice);
   }
 
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancelTokenDrag();
+    };
+    window.addEventListener("keydown", escape);
+    window.addEventListener("blur", cancelTokenDrag);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("blur", cancelTokenDrag);
+    };
+  }, [selectedSceneMap?.id]);
+
   if (!props.selectedCampaignId) {
     return <EmptyText text="Изберете кампания, за да добавите карта." />;
   }
@@ -7567,7 +7581,9 @@ function MapScopeWidget(props: SharedWidgetProps) {
     event.stopPropagation();
     const point = clientToMapPoint(drag.bounds, previewPayload, { x: event.clientX, y: event.clientY }, false);
     if (!point) return;
-    updateLocalToken(drag.tokenId, tokenDragPatch(drag.kind, drag.token, drag.start, point, previewPayload));
+    const next = tokenDragPatch(drag.kind, drag.token, drag.start, point, previewPayload);
+    if (next.x !== undefined && next.y !== undefined) visionRef.current?.aim(drag.tokenId, { x: next.x, y: next.y });
+    updateLocalToken(drag.tokenId, next);
   }
 
   function handleTokenPointerUp(event: PointerEvent<HTMLElement>) {
@@ -7575,6 +7591,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
     if (!drag || !previewPayload) return;
     event.preventDefault();
     event.stopPropagation();
+    visionRef.current?.aim(drag.tokenId, null);
     tokenDragRef.current = null;
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -7590,8 +7607,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
 
   function handleTokenPointerCancel(event: PointerEvent<HTMLElement>) {
     event.stopPropagation();
+    cancelTokenDrag();
+  }
+
+  function cancelTokenDrag() {
     const drag = tokenDragRef.current;
     tokenDragRef.current = null;
+    if (drag) visionRef.current?.aim(drag.tokenId, null);
     if (drag) updateLocalToken(drag.tokenId, drag.token);
   }
 
@@ -7945,6 +7967,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
           payload={{ ...previewPayload, terrain: relief ? selectedAtlas?.reliefId : selectedSceneMap.map.terrain,
             tokens: renderTokensFromSceneTokens(tokensQuery.data?.tokens) }}
           edit={{
+            look: (id, target) => visionRef.current?.aim(id, target),
             tray, campaignId: selectedSceneMap.campaign_id,
             initialSection: arrival?.id===selectedSceneMap.id ? arrival.section : undefined,
             visit: (key, spot) => startMapChoice({
@@ -8009,6 +8032,10 @@ function MapScopeWidget(props: SharedWidgetProps) {
           requestAnimationFrame(()=>document.querySelector(".token-placement-layer")?.scrollIntoView({block:"center"}));}}/>
         {placingPiece&&<button type="button" onClick={()=>setDrawing(undefined)}>{figureName(placingPiece)} · Отказ</button>}
       </div>}
+      {previewPayload && selectedSceneMap && <Vision ref={visionRef} figureName={figureName} key={selectedSceneMap.id}
+        payload={previewPayload} view={selectedSceneMap.view_3d ? relief ? "relief" : "3d" : "2d"}
+        tokens={tokensQuery.data?.tokens ?? []} revision={tokensQuery.data?.version ?? tokensQuery.data?.updated_at}
+        apply={applyPlayerDisplayResult} />}
       <details className="map-context-details" open={advancedInterface || undefined}>
       <summary>Мъгла и разкриване</summary>
       <div className="fog-editor">

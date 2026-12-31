@@ -95,6 +95,7 @@ export type FogMask = {
 };
 
 export type FogPayload = {
+  sight?: import("./map/sight").Sight;
   enabled: boolean;
   mask_id: string;
   mask_url: string;
@@ -184,6 +185,7 @@ export type TokensResponse = {
 };
 
 export type PublicMapToken = {
+  tone?:number;
   surface?: string | null;
   miniature?: Miniature | null;
   id: string;

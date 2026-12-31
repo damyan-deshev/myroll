@@ -41,6 +41,7 @@ export function createBoard(
   payload: MapRenderPayload,
   events: {
     editable: boolean;
+    look?(id:string,target:Landing|null):void;
     demo?: boolean;
     ready(): void;
     initialSection?: Action;

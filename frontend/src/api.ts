@@ -919,6 +919,10 @@ export const api = {
     }),
   activateSceneMap: (sceneMapId: string) =>
     request<SceneMap>(`/api/scene-maps/${sceneMapId}/activate`, { method: "POST" }),
+  vision: (id:string) => request<import("./map/sight").VisionEditor>(`/api/scene-maps/${id}/vision`),
+  saveVision: (id:string,draft:import("./map/sight").Draft) => request<import("./map/sight").SavedVision>(`/api/scene-maps/${id}/vision`,{method:"PUT",body:JSON.stringify(draft)}),
+  look: (id:string,signal:AbortSignal,draft?:import("./map/sight").Draft,look?:import("./map/sight").Look) =>
+    request<import("./map/sight").Preview|null>(`/api/scene-maps/${id}/vision/preview`,{method:"POST",body:JSON.stringify({draft,look}),signal}),
   sceneMapFog: (sceneMapId: string) => request<FogMask | null>(`/api/scene-maps/${sceneMapId}/fog`),
   enableSceneMapFog: (sceneMapId: string) =>
     request<FogMask>(`/api/scene-maps/${sceneMapId}/fog/enable`, { method: "POST" }),

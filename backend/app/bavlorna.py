@@ -97,6 +97,110 @@ BLOCKED = {
 }
 
 
+# Shared by the visual model and the sight solver. East / south owners.
+DOORS = {
+    "1/-5/-1/e",
+    "1/6/-5/e",
+    "1/6/-2/e",
+    "1/6/2/e",
+    "1/3/4/s",
+    "2/-7/-3/s",
+    "2/-5/-3/s",
+    "2/-3/-3/e",
+    "2/2/-3/e",
+    "2/2/-1/s",
+    "2/4/1/s",
+    "2/7/1/s",
+    "2/9/4/e",
+    "2/1/3/e",
+    "2/-4/3/s",
+    "2/-3/6/e",
+    "2/-9/1/e",
+    "2/1/-1/s",
+    "3/1/-1/e",
+    "3/0/3/s",
+}
+WINDOWS = {
+    "1/-9/-3/e",
+    "1/-9/1/e",
+    "1/2/-7/s",
+    "1/-5/-5/e",
+    "1/8/-4/e",
+    "1/8/2/e",
+    "1/0/4/s",
+    "2/-7/-8/s",
+    "2/0/-8/s",
+    "2/7/-7/s",
+    "2/9/-5/e",
+    "2/-7/7/s",
+    "2/5/7/s",
+    "2/-9/-6/e",
+    "2/9/2/e",
+    "2/-6/-2/s",
+    "3/0/-5/s",
+    "3/4/0/e",
+    "3/-5/0/e",
+}
+
+
+def _outside(x, z, n):
+    return (
+        n in (4, 6, 14)
+        or (n == 11 and (x == 10 or z == -7))
+        or (n == 16 and x == -9)
+        or (n == 18 and z == 4)
+    )
+
+
+def edges(tiles):
+    result = {}
+    for (f, x, z), room in tiles.items():
+        for dx, dz in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+            nx, nz = x + dx, z + dz
+            other = tiles.get((f, nx, nz))
+            key = f"{f}/{min(x, nx)}/{min(z, nz)}/{'e' if dx else 's'}"
+            if key in DOORS:
+                result[key] = "door"
+            elif key in WINDOWS:
+                result[key] = "window"
+            elif other != room and not (
+                _outside(x, z, room) and (not other or _outside(nx, nz, other))
+            ):
+                result[key] = "wall"
+    return result
+
+
+def house_sight(tiles, boundaries):
+    """Each floor has its own strip in the unfolded overhead plan."""
+    w, h = GRID["cols"], GRID["rows"]
+    walls = []
+    for key, style in boundaries.items():
+        f, x, y, side = key.split("/")
+        x = int(x) + w // 2
+        y = int(y) + h // 2 + OFFSETS[int(f) - 1]
+        walls.append(
+            {
+                "x": x + (side == "e"),
+                "y": y + (side == "s"),
+                "end_x": x + 1,
+                "end_y": y + 1,
+                "key": key,
+                "kind": style,
+            }
+        )
+    return {
+        "walls": walls,
+        "storeys": [
+            [0, h // 2 + offset - 8, w, h // 2 + offset + 9, f]
+            for f, offset in enumerate(OFFSETS, 1)
+        ],
+        "floor_fill": [
+            [w // 2 + x, h // 2 + y + OFFSETS[f - 1], HEIGHTS[f - 1]]
+            for f, x, y in tiles
+        ],
+    }
+
+
 def layout():
     tiles = {}
     for room, floor, x0, z0, x1, z1 in ROOMS:
@@ -127,10 +231,19 @@ def layout():
     # Append (rather than reorder) so existing miniature indices stay valid.
     for z in (7, 8):
         cells.append(
-            {"x": 3, "y": -z - OFFSETS[0], "z": 0.008, "on": "B6", "level": 1, "next": []}
+            {
+                "x": 3,
+                "y": -z - OFFSETS[0],
+                "z": 0.008,
+                "on": "B6",
+                "level": 1,
+                "next": [],
+            }
         )
+    boundaries = edges(tiles)
     return {
         **downfall.BOARD,
+        "sight": house_sight(tiles, boundaries),
         "id": KIND,
         "map": ART["id"],
         "grid": GRID,
@@ -138,6 +251,7 @@ def layout():
         "cells": cells,
         "angle": 4,
         "house": {
+            "edges": boundaries,
             "offsets": OFFSETS,
             "heights": HEIGHTS,
             "tiles": [[f, x, z, n] for (f, x, z), n in tiles.items()],

@@ -1,22 +1,81 @@
 import * as T from "three";
 
-// A reveal is a column in board coordinates. Reconstruct the fragment position
-// after vertex displacement, instancing, camera projection and sprite expansion.
-// This also clips translucent water, particles and light cards without relying
-// on them writing to a depth buffer.
+import { decodeField } from "../sight";
+
+// Reconstruct each fragment after instancing and vertex displacement, including
+// translucent water. Sample the highest supporting floor below that fragment.
+const grade = `
+  if(tone < 2.5) gl_FragColor.rgb = vec3(.092, .137, .157);
+  else if(tone < 3.5) gl_FragColor.rgb = vec3(.05 + .68 * dot(gl_FragColor.rgb,vec3(.27,.65,.08)));
+  else if(tone < 4.5) gl_FragColor.rgb *= vec3(.64,.64,.70);
+`;
 const clip = `
 uniform mat4 mapUnproject;
-uniform vec2 mapViewport, mapSpan;
+uniform vec2 mapViewport, mapSpan, mapCells;
+uniform vec2 mapGrid, mapOrigin;
 uniform sampler2D mapReveal;
 uniform bool mapMasked;
-void main() {
+uniform float mapLayers;
+void main(){
+  float tone = 5.;
   if (mapMasked) {
     vec4 worldPoint = mapUnproject * vec4(vec3(gl_FragCoord.xy / mapViewport, gl_FragCoord.z) * 2. - 1., 1.);
     vec2 boardUV = worldPoint.xz / worldPoint.w / mapSpan + .5;
-    if (gl_FragCoord.z >= 1. || any(greaterThan(abs(boardUV - .5), vec2(.5))) ||
-        texture2D(mapReveal, boardUV).r < .5) discard;
+    if (gl_FragCoord.z >= 1. || any(greaterThan(abs(boardUV - .5), vec2(.5)))) discard;
+    if(mapLayers > 0.) {
+      vec2 cell = floor(boardUV * mapGrid.xy + mapOrigin);
+      vec2 extent = mapCells * vec2(1.,mapLayers);
+      float y = worldPoint.y / worldPoint.w;
+      tone = 0.;
+      for(int i=0;i<8;i++){
+        if(float(i)>=mapLayers)break;
+        vec2 data = texture2D(mapReveal,(cell+.5+vec2(0.,float(i)*mapCells.y))/extent).rg * 255.;
+        if(data.g < .5 || (i>0 && y < (data.g-40.)*.1-.18))break;
+        tone=data.r;
+      }
+      if(tone<1.5)discard;
+    }else if(texture2D(mapReveal, boardUV).r < .5) discard;
   }
+  renderBoardFragment();
+  ${grade}
+}
 `;
+const main = /void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/;
+function wrap(shader, body) {
+  if (!main.test(shader.fragmentShader)) throw Error("Cannot apply visibility mask");
+  shader.fragmentShader = shader.fragmentShader.replace(main, "void renderBoardFragment(){") + "\n" + body;
+}
+
+// A token's grade applies to the whole sculpture. Never mutate the shared kit.
+export function gradePiece(actor, tone) {
+  if (tone !== 3 && tone !== 4) return;
+  const originals = new Map(),
+    copies = new Map();
+  function tint(m) {
+    if (!copies.has(m)) {
+      const copy = m.clone();
+      const key = m.customProgramCacheKey();
+      copy.customProgramCacheKey = () => key + "/sight/" + tone;
+      copy.onBeforeCompile = function (shader, gl) {
+        m.onBeforeCompile.call(this, shader, gl);
+        wrap(shader, `void main(){float tone=${tone}.; renderBoardFragment(); ${grade}}`);
+      };
+      copies.set(m, copy);
+    }
+    return copies.get(m);
+  }
+  actor.piece.traverse((o) => {
+    if (!o.material) return;
+    originals.set(o, o.material);
+    o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
+  });
+  const dispose = actor.dispose;
+  actor.dispose = () => {
+    for (const [o, m] of originals) o.material = m;
+    for (const m of copies.values()) m.dispose();
+    dispose.call(actor);
+  };
+}
 
 // Screen-space mist has no dependence on the height or silhouette of hidden objects.
 function mist(clock) {
@@ -65,6 +124,10 @@ export function createFog(scene, renderer, clock, width, height, unit, invalidat
   scene.add(background);
   const uniforms = {
     mapMasked: { value: false },
+    mapOrigin: { value: new T.Vector2() },
+    mapGrid: { value: new T.Vector2() },
+    mapCells: { value: new T.Vector2() },
+    mapLayers: { value: 0 },
     mapUnproject: { value: new T.Matrix4() },
     mapViewport: { value: new T.Vector2() },
     mapSpan: { value: new T.Vector2(width * unit, height * unit) },
@@ -80,13 +143,52 @@ export function createFog(scene, renderer, clock, width, height, unit, invalidat
     material.onBeforeCompile = function (shader, gl) {
       previous.call(this, shader, gl);
       Object.assign(shader.uniforms, uniforms);
-      const main = /void\s+main\s*\(\s*(?:void)?\s*\)\s*\{/;
-      if (!main.test(shader.fragmentShader)) throw Error("Cannot apply visibility mask");
-      shader.fragmentShader = shader.fragmentShader.replace(main, clip);
+      wrap(shader, clip);
     };
     material.needsUpdate = true;
   }
 
+  // Memory is a separate, static footprint. No live props, lamps or actors.
+  let footprint;
+  function forget() {
+    if (!footprint) return;
+    scene.remove(footprint);
+    footprint.dispose();
+    footprint.geometry.dispose();
+    footprint.material.dispose();
+    footprint = null;
+  }
+  function remember(bytes, s) {
+    let count = 0;
+    for (let i = 0; i < bytes.length; i += 2) if (bytes[i] === 1) count++;
+    if (!count) return;
+    footprint = new T.InstancedMesh(
+      new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({ color: 0x344953, side: T.DoubleSide }),
+      count
+    );
+    const m = new T.Matrix4();
+    let j = 0;
+    for (let i = 0; i < bytes.length; i += 2) {
+      if (bytes[i] !== 1) continue;
+      const x = s.left + ((i / 2) % s.cols) * s.size,
+        y = s.top + (Math.floor(i / 2 / s.cols) % s.rows) * s.size;
+      const l = Math.max(0, x),
+        r = Math.min(width, x + s.size),
+        t = Math.max(0, y),
+        b = Math.min(height, y + s.size);
+      const h = (bytes[i + 1] - 40) / 10;
+      footprint.setMatrixAt(
+        j++,
+        m
+          .makeScale(0.976 * (r - l) * unit, 1, 0.976 * (b - t) * unit)
+          .setPosition((l + r - width) * 0.5 * unit, h + 0.012, (t + b - height) * 0.5 * unit)
+      );
+    }
+    scene.add(footprint);
+  }
+  const shadows = renderer.shadowMap.enabled;
+  const lights = new Set();
   let url, pending, revision;
   let covered = false;
   function sync(fog, pieces) {
@@ -100,7 +202,35 @@ export function createFog(scene, renderer, clock, width, height, unit, invalidat
       background.visible = uniforms.mapMasked.value = false;
       covered = false;
       revision = "";
-      if (next) {
+      forget();
+      uniforms.mapLayers.value = 0;
+      renderer.shadowMap.enabled = shadows && !fog?.sight;
+      renderer.shadowMap.needsUpdate = true;
+      lights.clear();
+      if (next && fog.sight) {
+        el.style.visibility = "hidden";
+        delete el.dataset.fog;
+        const s = fog.sight;
+        try {
+          const bytes = decodeField(s, width, height);
+          if (s.rows * s.depth > renderer.capabilities.maxTextureSize)
+            throw Error("Map exceeds texture height");
+          const texture = new T.DataTexture(bytes, s.cols, s.rows * s.depth, T.RGFormat);
+          texture.needsUpdate = true;
+          uniforms.mapReveal.value = texture;
+          uniforms.mapLayers.value = s.depth;
+          uniforms.mapGrid.value.set(width / s.size, height / s.size);
+          uniforms.mapOrigin.value.set(-s.left / s.size, -s.top / s.size);
+          uniforms.mapCells.value.set(s.cols, s.rows);
+          background.visible = uniforms.mapMasked.value = true;
+          covered = !bytes.some((v, i) => i % 2 === 0 && v);
+          remember(bytes, s);
+          revision = String(fog.revision);
+        } catch (e) {
+          covered = background.visible = true;
+          failure(e);
+        }
+      } else if (next) {
         // Never show the previous (possibly more permissive) revision while loading.
         el.style.visibility = "hidden";
         delete el.dataset.fog;
@@ -145,7 +275,11 @@ export function createFog(scene, renderer, clock, width, height, unit, invalidat
     // names and portraits. Don't slice a figure at the edge of a brush stroke.
     const actors = new Set(Array.from(pieces.values(), (actor) => actor.piece));
     for (const root of scene.children) {
-      if (root === background || actors.has(root)) continue;
+      if (root === background || root === footprint || actors.has(root)) continue;
+      if (fog.sight)
+        root.traverse((o) => {
+          if (o.isPointLight || o.isSpotLight) lights.add(o);
+        });
       root.traverse(({ material }) =>
         Array.isArray(material) ? material.forEach(attach) : attach(material)
       );
@@ -166,12 +300,24 @@ export function createFog(scene, renderer, clock, width, height, unit, invalidat
         renderer.getDrawingBufferSize(uniforms.mapViewport.value);
       }
       // A fully concealed board only needs the animated screen-space mist.
-      renderer.render(covered ? background : scene, camera);
+      const muted = [];
+      if (!covered)
+        for (const l of lights)
+          if (l.visible) {
+            muted.push(l);
+            l.visible = false;
+          }
+      try {
+        renderer.render(covered ? background : scene, camera);
+      } finally {
+        for (const l of muted) l.visible = true;
+      }
       if (el.style.visibility) el.style.visibility = "";
       if (revision && el.dataset.fog !== revision) el.dataset.fog = revision;
       if (!revision && el.dataset.fog) delete el.dataset.fog;
     },
     dispose() {
+      forget();
       pending?.abort();
       uniforms.mapReveal.value?.dispose();
     }

@@ -74,7 +74,8 @@ export async function downfallWorld(scene, layout, signal, invalidate) {
     for (const { lamp } of candidates.slice(0, 10)) lamp.visible = true;
   }
   let wide = !!lake,
-    near = false;
+    near = false,
+    autoHut;
   const key = scene.children.find((o) => o.isDirectionalLight && o.castShadow);
   function refresh() {
     if (key && lake) {
@@ -96,11 +97,18 @@ export async function downfallWorld(scene, layout, signal, invalidate) {
     }
     air.panoramic.value = wide;
     laundry.visible = !wide;
-    lake?.sync(wide, near, roofs.visible);
+    lake?.sync(wide, autoHut == null ? near : autoHut > 0, roofs.visible, autoHut);
     lightDistrict(focus);
   }
   refresh();
   return {
+    sight(field) {
+      const hut = field?.veils?.[0];
+      if (hut !== autoHut) {
+        autoHut = hut;
+        refresh();
+      }
+    },
     get statics() {
       return [structures, roofs, air.greenery, precinct, laundry, ...(wide ? lake.statics : [])];
     },

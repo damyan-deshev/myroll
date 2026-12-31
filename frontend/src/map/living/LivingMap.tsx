@@ -68,6 +68,7 @@ const vignettes = {
   bronze: "Бронзовата жаба"
 };
 type Edit = {
+  look?(id:string,target:Landing|null):void;
   campaignId?: string;
   tray?: CaseControls;
   visit?(key: string, spot: string): void;
@@ -230,6 +231,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
           payload,
           {
             editable: !!edit,
+            look:(id,target)=>latest.current.edit?.look?.(id,target),
             initialSection: edit?.initialSection as Action | undefined,
             transfer: (id, version, target) => {
               const editor = latest.current.edit;
@@ -276,6 +278,8 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
   useLayoutEffect(() => {
     board.current?.sync(payload, edit?.version);
   }, [payload, edit?.version]);
+  if (failed && payload.fog?.sight)
+    return <div className="map-unavailable" role="alert">3D изгледът е недостъпен. Покажи плана от екрана на водещия.</div>;
   if (failed)
     return (
       <>

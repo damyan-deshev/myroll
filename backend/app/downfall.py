@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from math import hypot
+from math import cos, hypot, sin, tau
 from pathlib import Path
 
 KIND = "downfall-v1"
@@ -54,6 +54,29 @@ def support(x: int, y: int) -> tuple[str, float] | None:
     return "lake", 0
 
 
+def factory_walls(grid, ox=0, oy=0):
+    """Factory footprint with gaps to the bridge and south stairs."""
+
+    def at(i):
+        a = i * tau / 72
+        return -10 + 3.98 * sin(a), 1 + 3.98 * cos(a)
+
+    for i in range(72):
+        x, y = at(i)
+        if (x > -8 and abs(y) < 0.79) or (y > 3 and abs(x + 10) < 0.77):
+            continue
+        x0, y0 = at(i - 0.5)
+        x1, y1 = at(i + 0.5)
+        yield {
+            "x": x0 + grid["cols"] / 2 - ox,
+            "y": y0 + grid["rows"] / 2 - oy,
+            "end_x": x1 + grid["cols"] / 2 - ox,
+            "end_y": y1 + grid["rows"] / 2 - oy,
+            "base": 0,
+            "top": 4,
+        }
+
+
 def layout() -> dict:
     cells = []
     for y in range(GRID["rows"] // 2, -GRID["rows"] // 2, -1):
@@ -78,6 +101,7 @@ def layout() -> dict:
         "grid": GRID,
         "angle": 6,
         "placement": "lift",
+        "sight": {"walls": list(factory_walls(GRID))},
         "cells": cells,
         "surfaces": [],
         "rope": [],

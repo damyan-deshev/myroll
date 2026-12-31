@@ -1,3 +1,4 @@
+import { gradePlan } from "./sight";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { WifiOff } from "lucide-react";
@@ -45,21 +46,24 @@ function drawFoggedMap(canvas: HTMLCanvasElement, payload: MapRenderPayload, ren
   function draw() {
     if (cancelled) return;
     const { width, height, grid } = payload;
-    if (mask.naturalWidth !== width || mask.naturalHeight !== height) throw Error("Mismatched fog mask");
+    const sight = payload.fog?.sight;
+    if (!sight && (mask.naturalWidth !== width || mask.naturalHeight !== height)) throw Error("Mismatched fog mask");
     const layer = document.createElement("canvas");
-    layer.width = width;
-    layer.height = height;
-    const maskContext = layer.getContext("2d")!;
-    maskContext.drawImage(mask, 0, 0);
-    const pixels = maskContext.getImageData(0, 0, width, height);
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      const covered = pixels.data[i] < 128;
-      pixels.data[i] = 5;
-      pixels.data[i + 1] = 8;
-      pixels.data[i + 2] = 12;
-      pixels.data[i + 3] = covered ? (renderMode === "gm" ? 173 : 255) : 0;
+    if (!sight) {
+      layer.width = width;
+      layer.height = height;
+      const maskContext = layer.getContext("2d")!;
+      maskContext.drawImage(mask, 0, 0);
+      const pixels = maskContext.getImageData(0, 0, width, height);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const covered = pixels.data[i] < 128;
+        pixels.data[i] = 5;
+        pixels.data[i + 1] = 8;
+        pixels.data[i + 2] = 12;
+        pixels.data[i + 3] = covered ? (renderMode === "gm" ? 173 : 255) : 0;
+      }
+      maskContext.putImageData(pixels, 0, 0);
     }
-    maskContext.putImageData(pixels, 0, 0);
 
     // Composite off screen so a bad mask can never flash the source image.
     const frame = document.createElement("canvas");
@@ -82,7 +86,8 @@ function drawFoggedMap(canvas: HTMLCanvasElement, payload: MapRenderPayload, ren
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    ctx.drawImage(layer, 0, 0);
+    if (sight) gradePlan(ctx, sight, width, height);
+    else ctx.drawImage(layer, 0, 0);
     canvas.getContext("2d")!.drawImage(frame, 0, 0);
     canvas.dataset.fog = String(payload.fog!.revision);
   }
@@ -94,7 +99,7 @@ function drawFoggedMap(canvas: HTMLCanvasElement, payload: MapRenderPayload, ren
       img.src = url;
     });
   }
-  void Promise.all([load(image, payload.asset_url), load(mask, payload.fog!.mask_url)]).then(draw).catch(() => {
+  void Promise.all([load(image, payload.asset_url), payload.fog!.sight ? Promise.resolve() : load(mask, payload.fog!.mask_url)]).then(draw).catch(() => {
     if (!cancelled) onFailure();
   });
   return () => { cancelled = true; };
@@ -138,6 +143,7 @@ function TokenMarker({ token, mapWidth, mapHeight }: { token: PublicMapToken; ma
         width,
         height,
         transform: `translate(-50%, -50%) rotate(${token.rotation}deg)`,
+        filter: token.tone === 3 ? "grayscale(1) brightness(.77)" : token.tone === 4 ? "brightness(.74)" : undefined,
         opacity: token.style.opacity,
         color: token.style.color,
         borderColor: token.style.border_color,
