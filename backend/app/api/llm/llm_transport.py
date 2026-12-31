@@ -1,4 +1,4 @@
-"""Pure text Responses transport; never accepts or executes tools."""
+"""Text Responses with optional inline sheet images. Never accepts or executes tools."""
 from __future__ import annotations
 
 import json
@@ -26,13 +26,34 @@ def upstream_error(status: int) -> TransportError:
     return TransportError(status if 400 <= status < 600 else 502, "provider_error", "Provider rejected the request. Check the selected model and provider settings.")
 
 
+def _input_content(message: dict[str, Any]) -> str | list[dict[str, str]]:
+    value = message.get("content", "")
+    if isinstance(value, str):
+        return value
+    parts = []
+    if isinstance(value, list) and message.get("role") == "user":
+        for part in value:
+            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
+                parts.append({"type": "input_text", "text": part["text"]})
+                continue
+            if isinstance(part, dict) and part.get("type") == "image_url" and isinstance(part.get("image_url"), dict):
+                url = part["image_url"].get("url")
+                if isinstance(url, str) and url.startswith(("data:image/jpeg;base64,", "data:image/png;base64,")):
+                    parts.append({"type": "input_image", "image_url": url})
+                    continue
+            raise TransportError(400, "invalid_model_input", "Unsupported model input.")
+    if not parts:
+        raise TransportError(400, "invalid_model_input", "Missing model input.")
+    return parts
+
+
 def responses_payload(payload: dict[str, Any], *, codex: bool) -> dict[str, Any]:
     from .provider_parameters import wire_generation_params
     messages = payload.get("messages", [])
     instructions = "\n\n".join(str(item.get("content", "")) for item in messages if item.get("role") in ("system", "developer"))
     result: dict[str, Any] = {
         "model": payload["model"], "instructions": instructions or "Return the requested answer as text.",
-        "input": [{"role": item["role"], "content": str(item.get("content", ""))} for item in messages if item.get("role") in ("user", "assistant")],
+        "input": [{"role": item["role"], "content": _input_content(item)} for item in messages if item.get("role") in ("user", "assistant")],
         "store": False, "stream": codex, "tools": [], "tool_choice": "none",
     }
     if payload.get("response_format"):

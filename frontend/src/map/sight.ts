@@ -30,7 +30,9 @@ export type Panel = {
   base: number;
   height: number;
 };
+export type SheetSense = "dark" | "devil" | "true_sight" | "blindsight" | "blind";
 export type Draft = {
+  inherit?: Record<string, SheetSense[]>;
   version: string;
   clear_memory?: boolean;
   config: {
@@ -56,6 +58,7 @@ export type VisionEditor = Draft & {
   flat: boolean;
   edges: Panel[];
   characters: Record<string, string>;
+  sheets?: Record<string, { values: Partial<Pick<Senses, SheetSense>>; overrides: SheetSense[] }>;
   veils: { key: string; label: string; distance: number }[];
 };
 export type Preview = {

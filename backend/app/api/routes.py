@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from backend.app import bavlorna, downfall_lake, map_search, npc_sheets, terrain, vision, witchlight
+from backend.app import bavlorna, character_sheets, downfall_lake, map_search, npc_sheets, terrain, vision, witchlight
 from backend.app.sight_geometry import imported_plan
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
@@ -5973,7 +5973,9 @@ def _public_token_payload(
 
     payload: dict[str, object] = {
         "id": token.id,
-        "entity_id": token.entity_id,
+        # The shared display tracks pieces by token ID. Keep the link to
+        # the character and the private sheet on the GM side.
+        "entity_id": None,
         "name": (_nickname(db, token) or (_cast_display_name(token.name) if token.cast_key else token.name))
         if token.label_visibility == "player_visible" else None,
         "x": token.x,
@@ -6079,9 +6081,10 @@ def _create_public_map_payload(
     sight = None
     if vision.Settings.model_validate_json(scene_map.vision_json).mode != "manual":
         fog = _fog_for_scene_map(db, scene_map.id)
+        pieces = _tokens_for_scene_map(db, scene_map.id)
         sight = vision.projection(scene_map, campaign_map, projected, flat,
-            _tokens_for_scene_map(db, scene_map.id), _vision_mask(settings, fog, campaign_map),
-            _vision_context(db, settings, scene_map, campaign_map, asset, projected), commit=True)
+            pieces, _vision_mask(settings, fog, campaign_map),
+            _vision_context(db, settings, scene_map, campaign_map, asset, projected, pieces), commit=True)
         field = sight.wire()
         # A self-contained revision: the next mask and tokens travel together.
         digest = hashlib.sha256(_canonical_json(field).encode()).hexdigest()[:12]
@@ -6132,7 +6135,7 @@ def _apply_token_data(
     if "entity_id" in normalized:
         entity_id = normalized["entity_id"] if normalized["entity_id"] is None else str(normalized["entity_id"])
         _validate_entity_reference(db, token.campaign_id, entity_id)
-        vision.rebind(_require_campaign(db, token.campaign_id), token, entity_id)
+        vision.rebind(db, _require_campaign(db, token.campaign_id), token, entity_id)
     for key in (
         "name",
         "x",
@@ -6900,6 +6903,132 @@ def list_entities(campaign_id: UUID, db: DbSession) -> EntitiesOut:
     return _entities_response(db, str(campaign_id))
 
 
+def _refresh_character_vision(
+    db: Session, request: Request, campaign_id: str, entity_ids: set[str] | None = None
+):
+    """Update an already visible PC on the shared display without changing scenes."""
+    display = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
+    if not display or display.mode != "map":
+        return
+    public = _parse_json_object(display.payload_json)
+    link = (
+        db.get(SceneMap, public.get("scene_map_id"))
+        if public.get("scene_map_id")
+        else None
+    )
+    if (
+        not link
+        or link.campaign_id != campaign_id
+        or vision.Settings.model_validate_json(link.vision_json).mode == "manual"
+    ):
+        return
+    pieces = select(SceneMapToken.id).where(
+        SceneMapToken.scene_map_id == link.id,
+        SceneMapToken.boxed_unit.is_(None),
+        SceneMapToken.visibility != "gm_only",
+    )
+    if entity_ids is None:
+        pieces = pieces.join(Entity, SceneMapToken.entity_id == Entity.id).where(
+            Entity.kind == "pc"
+        )
+    else:
+        pieces = pieces.where(SceneMapToken.entity_id.in_(entity_ids))
+    if db.scalar(pieces.limit(1)):
+        return _republish_scene_map_if_public_payload_changed(
+            db, request.app.state.settings, link, public
+        )
+
+
+@router.post("/api/campaigns/{campaign_id}/character-sheets/preview")
+def preview_character_sheet(
+    campaign_id: UUID,
+    request: Request,
+    db: DbSession,
+    provider: Annotated[str, Form()],
+    provider_revision: Annotated[str | None, Form()] = None,
+    session_id: Annotated[UUID | None, Form()] = None,
+    text_input: Annotated[str, Form()] = "",
+    files: Annotated[list[UploadFile] | None, File()] = None,
+):
+    from backend.app import sheet_import
+
+    _require_gm_request(request)
+    _require_campaign(db, campaign_id)
+    profile = sheet_import.select_profile(
+        db, request, campaign_id, session_id, provider, provider_revision
+    )
+    # Rendering and model I/O do not need a database transaction.
+    db.rollback()
+    return {"sheet": sheet_import.extract(profile, text_input, files or [])}
+
+
+def _sheet_pc(db, campaign_id, entity_id):
+    entity = _validate_entity_reference(db, str(campaign_id), str(entity_id))
+    if not entity or entity.kind != "pc":
+        raise api_error(422, "not_pc", "Избери герой на играч.")
+    return entity
+
+
+@router.get("/api/campaigns/{campaign_id}/character-sheets/{entity_id}")
+def get_character_sheet(
+    campaign_id: UUID, entity_id: UUID, request: Request, db: DbSession
+):
+    _require_gm_request(request)
+    return character_sheets.view(_sheet_pc(db, campaign_id, entity_id))
+
+
+@router.post("/api/campaigns/{campaign_id}/character-sheets", status_code=201)
+def create_character_sheet(
+    campaign_id: UUID,
+    payload: character_sheets.Reviewed,
+    request: Request,
+    db: DbSession,
+):
+    _require_gm_request(request)
+    if not payload.sheet.name:
+        raise api_error(422, "missing_name", "Напиши името на героя.")
+    with db.begin():
+        _require_campaign(db, campaign_id)
+        now = utc_now_z()
+        entity = Entity(
+            id=_new_id(),
+            campaign_id=str(campaign_id),
+            name=payload.sheet.name,
+            kind="pc",
+            visibility="private",
+            created_at=now,
+            updated_at=now,
+        )
+        character_sheets.store(entity, payload.sheet)
+        db.add(entity)
+    return {"entity": _entity_out(db, entity), **character_sheets.view(entity)}
+
+
+@router.put("/api/campaigns/{campaign_id}/character-sheets/{entity_id}")
+def update_character_sheet(
+    campaign_id: UUID,
+    entity_id: UUID,
+    payload: character_sheets.Reviewed,
+    request: Request,
+    db: DbSession,
+):
+    _require_gm_request(request)
+    with db.begin():
+        db.execute(text("BEGIN IMMEDIATE"))
+        entity = _sheet_pc(db, campaign_id, entity_id)
+        if payload.version != character_sheets.view(entity)["version"]:
+            raise api_error(
+                409,
+                "sheet_changed",
+                "Листът е променен. Отвори го отново, за да видиш последния запис.",
+            )
+        character_sheets.store(entity, payload.sheet)
+        entity.updated_at = utc_now_z()
+        db.flush()
+        _refresh_character_vision(db, request, entity.campaign_id, {entity.id})
+    return {"entity": _entity_out(db, entity), **character_sheets.view(entity)}
+
+
 @router.post("/api/campaigns/{campaign_id}/entities", response_model=EntityOut, status_code=status.HTTP_201_CREATED)
 def create_entity(campaign_id: UUID, payload: EntityCreate, db: DbSession) -> EntityOut:
     now = utc_now_z()
@@ -6929,7 +7058,7 @@ def get_entity(entity_id: UUID, db: DbSession) -> EntityOut:
 
 
 @router.patch("/api/entities/{entity_id}", response_model=EntityOut)
-def patch_entity(entity_id: UUID, payload: EntityPatch, db: DbSession) -> EntityOut:
+def patch_entity(entity_id: UUID, payload: EntityPatch, request: Request, db: DbSession) -> EntityOut:
     with db.begin():
         entity = _require_entity(db, entity_id)
         data = payload.model_dump(exclude_unset=True)
@@ -6949,6 +7078,9 @@ def patch_entity(entity_id: UUID, payload: EntityPatch, db: DbSession) -> Entity
         if "notes" in data and data["notes"] is not None:
             entity.notes = str(data["notes"])
         entity.updated_at = utc_now_z()
+        if "notes" in data or "kind" in data:
+            db.flush()
+            _refresh_character_vision(db, request, entity.campaign_id, {entity.id})
     return _entity_out(db, entity)
 
 
@@ -6959,7 +7091,7 @@ def list_custom_fields(campaign_id: UUID, db: DbSession) -> CustomFieldsOut:
 
 
 @router.post("/api/campaigns/{campaign_id}/custom-fields", response_model=CustomFieldDefinitionOut, status_code=status.HTTP_201_CREATED)
-def create_custom_field(campaign_id: UUID, payload: CustomFieldCreate, db: DbSession) -> CustomFieldDefinitionOut:
+def create_custom_field(campaign_id: UUID, payload: CustomFieldCreate, request: Request, db: DbSession) -> CustomFieldDefinitionOut:
     now = utc_now_z()
     with db.begin():
         _require_campaign(db, campaign_id)
@@ -6995,11 +7127,14 @@ def create_custom_field(campaign_id: UUID, payload: CustomFieldCreate, db: DbSes
             updated_at=now,
         )
         db.add(field)
+        if "pc" in applies_to and default_value is not None:
+            db.flush()
+            _refresh_character_vision(db, request, field.campaign_id)
     return _field_out(field)
 
 
 @router.patch("/api/custom-fields/{field_id}", response_model=CustomFieldDefinitionOut)
-def patch_custom_field(field_id: UUID, payload: CustomFieldPatch, db: DbSession) -> CustomFieldDefinitionOut:
+def patch_custom_field(field_id: UUID, payload: CustomFieldPatch, request: Request, db: DbSession) -> CustomFieldDefinitionOut:
     with db.begin():
         field = _require_custom_field(db, field_id)
         data = payload.model_dump(exclude_unset=True)
@@ -7033,11 +7168,14 @@ def patch_custom_field(field_id: UUID, payload: CustomFieldPatch, db: DbSession)
         if "sort_order" in data and data["sort_order"] is not None:
             field.sort_order = int(data["sort_order"])
         field.updated_at = utc_now_z()
+        if data.keys() & {"applies_to", "default_value", "label"}:
+            db.flush()
+            _refresh_character_vision(db, request, field.campaign_id)
     return _field_out(field)
 
 
 @router.patch("/api/entities/{entity_id}/field-values", response_model=EntityOut)
-def patch_entity_field_values(entity_id: UUID, payload: FieldValuesPatch, db: DbSession) -> EntityOut:
+def patch_entity_field_values(entity_id: UUID, payload: FieldValuesPatch, request: Request, db: DbSession) -> EntityOut:
     with db.begin():
         entity = _require_entity(db, entity_id)
         fields_by_key = {
@@ -7078,6 +7216,9 @@ def patch_entity_field_values(entity_id: UUID, payload: FieldValuesPatch, db: Db
                 existing.value_json = json.dumps(value)
                 existing.updated_at = now
         entity.updated_at = now
+        if entity.kind == "pc":
+            db.flush()
+            _refresh_character_vision(db, request, entity.campaign_id, {entity.id})
     return _entity_out(db, entity)
 
 
@@ -8435,14 +8576,15 @@ def activate_scene_map(scene_map_id: UUID, db: DbSession) -> SceneMapOut:
     return _scene_map_out(db, scene_map)
 
 
-def _vision_context(db, settings, scene, board, asset, kind):
+def _vision_context(db, settings, scene, board, asset, kind, pieces):
     campaign = _require_campaign(db, scene.campaign_id)
     extra = ()
     if kind == terrain.TABLE:
         path = resolve_asset_path(settings, asset.relative_path)
         if path.is_file():
             extra = imported_plan(board, path, asset.checksum)
-    return vision.Context(campaign, json.loads(campaign.sight_profiles_json), extra)
+    return vision.Context(campaign, json.loads(campaign.sight_profiles_json), extra,
+                          character_sheets.vision_defaults(db, campaign.id, pieces))
 
 
 def _vision_table(db: Session, scene: SceneMap, settings):
@@ -8452,8 +8594,9 @@ def _vision_table(db: Session, scene: SceneMap, settings):
     display = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
     pinned = _parse_json_object(display.payload_json) if display and display.mode == "map" else {}
     projected, flat = vision.display_layout(scene, kind, pinned if pinned.get("scene_map_id") == scene.id else None)
-    return (board, projected, _tokens_for_scene_map(db, scene.id), _fog_for_scene_map(db, scene.id), flat,
-            _vision_context(db, settings, scene, board, asset, projected))
+    pieces = _tokens_for_scene_map(db, scene.id)
+    return (board, projected, pieces, _fog_for_scene_map(db, scene.id), flat,
+            _vision_context(db, settings, scene, board, asset, projected, pieces))
 
 
 def _vision_mask(settings, fog, board):
@@ -8464,11 +8607,11 @@ def _vision_mask(settings, fog, board):
 
 
 def _check_vision_edit(scene, table, change):
-    board, kind, tokens, fog, flat, context = table
+    board, _, tokens, _, _, context = table
     version = vision.revision(scene, *table)
     if version != change.version or set(change.actors) != {t.id for t in tokens}:
         raise api_error(409, "vision_changed", "Картата е променена. Зареди отново зрението.")
-    context.check(tokens, change.actors)
+    context.check(tokens, change.actors, change.inherit)
     for z in [*change.config.zones, *change.config.walls]:
         if z.x > board.width or z.y > board.height or (
             isinstance(z, vision.Panel) and (z.end_x > board.width or z.end_y > board.height)
@@ -8516,16 +8659,20 @@ def set_vision(scene_map_id: UUID, change: vision.Change, request: Request, db: 
         scene = _require_scene_map(db, scene_map_id)
         table = _vision_table(db, scene, request.app.state.settings)
         _check_vision_edit(scene, table, change)
-        board, kind, tokens, fog, flat, context = table
+        board, kind, tokens, _, flat, context = table
         if change.config.mode != "manual":
             vision.Space(board, kind, change.config, flat, context.extra)
-        context.commit(tokens, change.actors)
+        changed = context.commit(tokens, change.actors, change.inherit)
         if change.clear_memory:
             scene.explored_json = "{}"
         scene.vision_json = change.config.model_dump_json(exclude_defaults=True)
         scene.updated_at = utc_now_z()
         db.flush()
         display = _republish_scene_map_if_public_payload_changed(db, request.app.state.settings, scene)
+        if display is None and changed:
+            # A different published scene can contain the same PC. Only
+            # refresh the projection that is already on the players' screen.
+            display = _refresh_character_vision(db, request, scene.campaign_id, changed)
         return {"editor": vision.editor(scene, *table), "player_display": display}
 
 

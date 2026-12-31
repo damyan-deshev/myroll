@@ -359,6 +359,7 @@ class SceneMapToken(Base):
 
 class Entity(Base):
     __tablename__ = "entities"
+    sheet_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
     __table_args__ = (
         CheckConstraint(
             "kind in ('pc', 'npc', 'creature', 'location', 'item', 'handout', 'faction', 'vehicle', 'generic')",

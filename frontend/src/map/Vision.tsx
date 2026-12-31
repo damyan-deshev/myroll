@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, X, Plus, Minus } from "lucide-react";
+import { Eye, X, Plus, Minus, RotateCcw } from "lucide-react";
 import { api, ApiError } from "../api";
 import type { Landing, MapRenderPayload, SceneMapToken, PlayerDisplayState } from "../types";
 
@@ -12,6 +12,7 @@ import {
   type Panel,
   type Preview,
   type Senses,
+  type SheetSense,
   type Source,
   type VisionEditor
 } from "./sight";
@@ -337,17 +338,45 @@ function Editor({
   );
   const s = draft.actors[id];
   const character = editor.characters?.[id];
+  const sheet = editor.sheets?.[id];
   const [lines, showLines] = useState(true);
   function select(id: string) {
     pick(id);
     if (c.mode === "single") cfg({ focus: id });
   }
-  function sense(diff: Partial<Senses>) {
-    const actors = { ...draft.actors, [id]: { ...s, ...diff } };
-    if (character)
-      for (const [other, key] of Object.entries(editor.characters))
-        if (key === character) actors[other] = actors[id];
-    set({ ...draft, actors });
+  function sense(diff: Partial<Senses>, reset?: SheetSense) {
+    const actors = { ...draft.actors };
+    const inherit = { ...draft.inherit };
+    for (const other of Object.keys(actors)) {
+      if (other !== id && (!character || editor.characters[other] !== character)) continue;
+      actors[other] = { ...s, ...diff };
+      if (!sheet) continue;
+      const keys = new Set(inherit[other]);
+      for (const key of Object.keys(diff) as SheetSense[]) {
+        if (key === reset) keys.add(key);
+        else if (diff[key] !== s[key]) keys.delete(key);
+      }
+      inherit[other] = [...keys];
+    }
+    set({ ...draft, actors, inherit });
+  }
+  function restore(k: SheetSense, label: string) {
+    if (!sheet) return null;
+    const value = sheet.values[k] ?? (k === "blind" ? false : 0);
+    const changed = s[k] !== value || (sheet.overrides.includes(k) && !draft.inherit?.[id]?.includes(k));
+    if (!changed) return null;
+    const title = "Върни от листа · " + label;
+    return (
+      <button
+        type="button"
+        className="vision-restore"
+        aria-label={title}
+        title={title}
+        onClick={() => sense({ [k]: value }, k)}
+      >
+        <RotateCcw size={12} /> По листа · {typeof value === "boolean" ? (value ? "да" : "не") : value}
+      </button>
+    );
   }
   const { result, error: previewError } = usePreview(map.scene_map_id, draft);
   useEffect(() => {
@@ -829,9 +858,11 @@ function Editor({
             {s && (
               <>
                 <span className="vision-shared">
-                  {character
-                    ? "Сетивата и носената светлина следват героя във всички сцени на кампанията."
-                    : "Настройките остават с фигурката в кутийката. За да ги споделя с други фигурки, свържи я с персонаж в подробностите за жетона."}
+                  {sheet
+                    ? "Зрението следва листа на героя. Ръчните промени важат за всички сцени на кампанията."
+                    : character
+                      ? "Сетивата и носената светлина следват героя във всички сцени на кампанията."
+                      : "Настройките остават с фигурката в кутийката. За да ги споделя с други фигурки, свържи я с персонаж в подробностите за жетона."}
                 </span>
                 {c.mode !== "single" && (
                   <label>
@@ -840,19 +871,21 @@ function Editor({
                   </label>
                 )}
                 <div className="vision-fields">
-                  {(["dark", "devil", "true_sight", "blindsight"] as const).map((k, i) => (
-                    <Value
-                      key={k}
-                      label={["Тъмнозрение", "Дяволски взор", "Истинско зрение", "Сляпо зрение"][i]}
-                      n={s[k]}
-                      on={(v) => sense({ [k]: v })}
-                    />
-                  ))}
+                  {(["dark", "devil", "true_sight", "blindsight"] as const).map((k, i) => {
+                    const label = ["Тъмнозрение", "Дяволски взор", "Истинско зрение", "Сляпо зрение"][i];
+                    return (
+                      <div key={k}>
+                        <Value label={label} n={s[k]} on={(v) => sense({ [k]: v })} />
+                        {restore(k, label)}
+                      </div>
+                    );
+                  })}
                 </div>
                 <label>
                   <input type="checkbox" checked={s.blind} onChange={() => sense({ blind: !s.blind })} />
                   Ослепяване
                 </label>
+                {restore("blind", "Ослепяване")}
                 <h3>Носи със себе си</h3>
                 <select
                   aria-label="Носен източник"

@@ -1,3 +1,4 @@
+import { CharacterEditor } from "./CharacterEditor";
 import {CombatSheet} from "./map/living/witchlight/Sheet";
 import {Cast} from "./map/living/witchlight/Cast";
 import {word,figureName,withNames,bookTitle,bgTitle,language} from "./map/living/witchlight/words";
@@ -5379,6 +5380,7 @@ export function PartyTrackerWidget(props: SharedWidgetProps) {
 function ScopedPartyTrackerWidget(props: SharedWidgetProps) {
   const queryClient = useQueryClient();
   const advanced = props.advancedInterface === true;
+  const [sheetTarget, setSheetTarget] = useState<string | null>(null);
   const [creatingEntity, setCreatingEntity] = useState(false);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
@@ -5518,12 +5520,16 @@ function ScopedPartyTrackerWidget(props: SharedWidgetProps) {
   }, [fields, party]);
 
   function invalidatePartyData(entity?: EntityRecord) {
+    void queryClient.invalidateQueries({ queryKey: ["vision"] });
+    void queryClient.invalidateQueries({ queryKey: ["player-display"] });
     if (entity) queryClient.setQueryData<{ entities: EntityRecord[] }>(["entities", props.selectedCampaignId], (current) => ({ entities: [...(current?.entities ?? []).filter((item) => item.id !== entity.id), entity] }));
     void queryClient.invalidateQueries({ queryKey: ["entities", props.selectedCampaignId] });
     void queryClient.invalidateQueries({ queryKey: ["party-tracker", props.selectedCampaignId] });
   }
 
   function invalidateFields(field?: CustomFieldDefinition, select = true) {
+    void queryClient.invalidateQueries({ queryKey: ["vision"] });
+    void queryClient.invalidateQueries({ queryKey: ["player-display"] });
     if (select) {
       setCreatingField(false);
       if (field) setSelectedFieldId(field.id);
@@ -5690,12 +5696,30 @@ function ScopedPartyTrackerWidget(props: SharedWidgetProps) {
     setFieldValueDrafts({});
   }
 
+  const sheetBusy = createEntity.isPending || saveEntity.isPending || saveFieldValues.isPending;
+  function openSheet(target: string) {
+    if (sheetBusy || ((entityDirty || valuesDirty) && !confirmDiscardUnsavedChanges())) return;
+    setSheetTarget(target);
+  }
+
   return (
     <div className={`party-widget${advanced ? "" : " actors-simple"}`}>
+      {sheetTarget && <CharacterEditor key={sheetTarget} campaign={props.selectedCampaignId}
+        session={props.sessions.find(s=>s.id===props.selectedSessionId)}
+        entityId={sheetTarget==="new"?undefined:sheetTarget}
+        close={()=>setSheetTarget(null)} saved={entity=>{
+          loadedEntityId.current=null;
+          loadedValuesId.current=null;
+          setCreatingEntity(false);
+          invalidatePartyData(entity);
+          setSelectedEntityId(entity.id);
+          setSheetTarget(null);
+        }}/>}
       <div className="notes-columns">
         <div className="notes-list">
           <strong>{advanced ? "Entities" : "Персонажи и материали"}</strong>
           {!advanced ? <button onClick={beginNewActor} disabled={createEntity.isPending || saveEntity.isPending || saveFieldValues.isPending}><Plus size={14} /> Нов персонаж</button> : null}
+          <button type="button" onClick={()=>openSheet("new")} disabled={sheetBusy}><Upload size={15}/> Импортирай лист</button>
           <EntityList items={entities} selectedId={selectedEntityId} label={(entity) => advanced ? `${entity.name} · ${entity.kind}` : entity.name} onSelect={(entity) => {
             if (createEntity.isPending || saveEntity.isPending || saveFieldValues.isPending || entity.id === selectedEntityId) return;
             if ((entityDirty || valuesDirty) && !confirmDiscardUnsavedChanges()) return;
@@ -5721,6 +5745,7 @@ function ScopedPartyTrackerWidget(props: SharedWidgetProps) {
 
       {advanced || selectedEntity || creatingEntity ? <div className="party-section">
         <strong>{advanced ? "Entity" : creatingEntity ? "Нов персонаж" : "Бележки за персонажа"}</strong>
+        {selectedEntity?.kind==="pc" && <button type="button" disabled={sheetBusy} onClick={()=>openSheet(selectedEntity.id)}><BookOpen size={15}/> Лист на героя</button>}
         <small role="status">{entitySaveStatus}</small>
         <div className="token-grid">
 

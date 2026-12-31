@@ -36,6 +36,8 @@ import type {
   CustomFieldsResponse,
   DisplayFitMode,
   EntitiesResponse,
+  CharacterSheet,
+  CharacterSheetRecord,
   EntityRecord,
   EntityAlias,
   FogMask,
@@ -713,6 +715,13 @@ export const api = {
     request<RecallResult>(`/api/campaigns/${campaignId}/scribe/recall`, {
       method: "POST",
       body: JSON.stringify(payload)
+    }),
+  characterSheet: (campaign:string,id:string) => request<CharacterSheetRecord>(`/api/campaigns/${campaign}/character-sheets/${id}`),
+  readCharacterSheet: (campaign:string, body:FormData,signal:AbortSignal) =>
+    request<{sheet:CharacterSheet}>(`/api/campaigns/${campaign}/character-sheets/preview`, {method:"POST",body,signal}),
+  saveCharacterSheet: (campaign:string, sheet:CharacterSheet, id?:string, version?:string) =>
+    request<CharacterSheetRecord & {entity:EntityRecord}>(`/api/campaigns/${campaign}/character-sheets${id?"/"+id:""}`, {
+      method:id?"PUT":"POST", body:JSON.stringify({sheet, version})
     }),
   entities: (campaignId: string) => request<EntitiesResponse>(`/api/campaigns/${campaignId}/entities`),
   createEntity: (

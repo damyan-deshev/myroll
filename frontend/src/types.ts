@@ -1006,6 +1006,9 @@ export type EntityVisibility = "private" | "public_known";
 export type CustomFieldType = "short_text" | "long_text" | "number" | "boolean" | "select" | "multi_select" | "radio" | "resource" | "image";
 export type PartyLayout = "compact" | "standard" | "wide";
 
+export type CharacterSheet = Record<string, string | number | boolean>;
+export type CharacterSheetRecord = {sheet:CharacterSheet; version:string; has_sheet:boolean};
+
 export type EntityRecord = {
   id: string;
   campaign_id: string;

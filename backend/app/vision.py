@@ -4,13 +4,13 @@ import base64
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from types import SimpleNamespace
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from backend.app import terrain
+from backend.app import character_sheets, terrain
 from backend.app.api.errors import api_error
 from backend.app.sight_geometry import (
     EPS,
@@ -95,6 +95,9 @@ class Change(Model):
     config: Settings
     actors: dict[str, Senses]
     clear_memory: bool = False
+    inherit: dict[
+        str, list[Literal["dark", "devil", "true_sight", "blindsight", "blind"]]
+    ] = Field(default_factory=dict)
 
 
 class Look(Model):
@@ -369,13 +372,20 @@ class Context:
     profiles: dict
     extra: tuple
 
-    def senses(self, t):
+    defaults: dict = field(default_factory=dict)
+
+    def overrides(self, t):
         key = character(t)
         if key and key in self.profiles:
-            return Senses.model_validate(self.profiles[key])
-        return Senses.model_validate_json(t.senses_json)
+            return self.profiles[key]
+        return json.loads(t.senses_json)
 
-    def commit(self, tokens, actors):
+    def senses(self, t):
+        return Senses.model_validate(
+            self.defaults.get(character(t), {}) | self.overrides(t)
+        )
+
+    def commit(self, tokens, actors, inherit):
         # A fresh appearance shares a character profile, never a position,
         # visibility flag, room, exploration history or another campaign's data.
         changes = {}
@@ -384,6 +394,22 @@ class Context:
             entry = actors[t.id]
             if not key:
                 t.senses_json = entry.model_dump_json(exclude_defaults=True)
+            elif key in self.defaults:
+                # A manual 0 (or False) can override a non-zero sheet value.
+                # Changing the lamp or the fog must not freeze a sheet value.
+                updated = self.overrides(t).copy()
+                prior = self.senses(t)
+                base = Senses.model_validate(self.defaults[key])
+                for name, value in entry.model_dump().items():
+                    if name in inherit.get(t.id, ()) or (
+                        getattr(prior, name) != getattr(entry, name)
+                        and getattr(entry, name) == getattr(base, name)
+                    ):
+                        updated.pop(name, None)
+                    elif getattr(prior, name) != getattr(entry, name):
+                        updated[name] = value
+                if updated != self.overrides(t):
+                    changes[key] = updated
             elif self.senses(t) != entry:
                 changes[key] = entry.model_dump(exclude_defaults=True)
         if changes:
@@ -392,11 +418,23 @@ class Context:
                 self.profiles, sort_keys=True
             )
 
-    def check(self, tokens, actors):
+        return {key.removeprefix("entity:") for key in changes if key in self.defaults}
+
+    def check(self, tokens, actors, inherit):
         shared = {}
         for t in tokens:
             key = character(t)
-            if key and shared.setdefault(key, actors[t.id]) != actors[t.id]:
+            reset = frozenset(inherit.get(t.id, ()))
+            if reset:
+                base = Senses.model_validate(self.defaults.get(key, {}))
+                if key not in self.defaults or any(
+                    getattr(actors[t.id], k) != getattr(base, k) for k in reset
+                ):
+                    raise api_error(
+                        422, "invalid_inheritance", "Провери зрението по листа."
+                    )
+            identity = (actors[t.id], reset)
+            if key and shared.setdefault(key, identity) != identity:
                 raise api_error(
                     422,
                     "inconsistent_senses",
@@ -404,11 +442,16 @@ class Context:
                 )
 
 
-def rebind(campaign, token, entity_id):
+def rebind(db, campaign, token, entity_id):
     """Adopt an unbound piece once. Never copy a different hero's traits."""
     if token.entity_id == entity_id:
         return
-    context = Context(campaign, json.loads(campaign.sight_profiles_json), ())
+    context = Context(
+        campaign,
+        json.loads(campaign.sight_profiles_json),
+        (),
+        character_sheets.vision_defaults(db, campaign.id, [token]),
+    )
     old = character(token)
     prior = context.senses(token)
     token.entity_id = entity_id
@@ -434,12 +477,17 @@ def revision(scene, board, kind, tokens, fog, flat, context):
         board.grid_offset_y,
         terrain.version(tokens),
         [
-            (t.id, character(t), context.senses(t).model_dump(exclude_defaults=True))
+            (
+                t.id,
+                character(t),
+                context.defaults.get(character(t)),
+                context.overrides(t),
+            )
             for t in tokens
         ],
         fog.revision if fog else 0,
     )
-    return hashlib.sha256(json.dumps(key).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()
 
 
 def editor(scene, board, kind, tokens, fog, flat, context):
@@ -456,6 +504,16 @@ def editor(scene, board, kind, tokens, fog, flat, context):
         "veils": metadata(kind).get("veils", []),
         "actors": {t.id: context.senses(t) for t in tokens},
         "characters": {t.id: character(t) for t in tokens if character(t)},
+        "sheets": {
+            t.id: {
+                "values": context.defaults[character(t)],
+                "overrides": [
+                    k for k in character_sheets.SENSE_KEYS if k in context.overrides(t)
+                ],
+            }
+            for t in tokens
+            if character(t) in context.defaults
+        },
     }
 
 
