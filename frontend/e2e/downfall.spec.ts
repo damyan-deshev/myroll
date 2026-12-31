@@ -69,7 +69,7 @@ test("Downfall keeps one table across all three views and moves independent pawn
   await page.goto("/gm/map");
   await page.getByLabel("Сцена", { exact: true }).filter({ visible: true }).waitFor();
   await page.getByRole("button", { name: "Добави карта", exact: true }).click();
-  await page.getByRole("button", { name: /^Witchlight · Downfall · D4–D6/ }).click({ timeout: 45000 });
+  await page.getByRole("button", { name: /^Даунфол · D4–D6/ }).click({ timeout: 45000 });
   const gm = page.locator(".living-gm");
   await expect(gm).toHaveAttribute("data-ready", "true", { timeout: 30000 });
   const doll = gm.locator('[data-piece="clapperclaw"]');
@@ -314,7 +314,7 @@ test("Murky Lake zooms to every site, follows the washing and isolates the bridg
   request
 }, info) => {
   const { gm, watch, errors } = await openLake(page, request);
-  const visit = gm.getByLabel("Локация в Downfall");
+  const visit = gm.getByLabel("Локация в Даунфол");
   for (let i = 1; i <= 19; i++) {
     await visit.selectOption("D" + i);
     await expect(gm.locator("canvas")).toHaveAttribute("data-section", "D" + i);
@@ -333,7 +333,7 @@ test("Murky Lake zooms to every site, follows the washing and isolates the bridg
   await player.goto("/player");
   const board = player.locator(".living-player");
   await expect(board).toHaveAttribute("data-ready", "true", { timeout: 30000 });
-  const go = rail.getByLabel("Локация в Downfall");
+  const go = rail.getByLabel("Локация в Даунфол");
   const take = async (name: string) => {
     await expect(board.locator("canvas")).toHaveAttribute("data-section", name);
     await nextFrames(player, 6);

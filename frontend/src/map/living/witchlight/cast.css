@@ -1,0 +1,147 @@
+.cast-edit,
+.cast-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.witch-cast {
+  background: #152222;
+  color: #f4ead8;
+  border: 1px solid #667873;
+  border-radius: 14px;
+  padding: 18px;
+  width: min(760px, 96vw);
+  box-shadow: 0 12px 64px #080f13aa;
+  max-height: 95dvh;
+}
+.witch-cast::backdrop {
+  background: #071013ad;
+}
+.witch-cast header,
+.cast-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  gap: 10px;
+}
+.cast-search input {
+  flex: 1;
+  min-width: 0;
+}
+.witch-cast .cast-search button {
+  flex: none;
+}
+.cast-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: min(540px, 66vh);
+  gap: 12px;
+}
+.cast-body > * {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+.cast-people {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 3px;
+}
+.witch-cast .cast-people button {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  background: #1f3131;
+  border: 1px solid #354442;
+  padding: 6px 9px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 15px;
+}
+.cast-people button img {
+  width: 49px;
+  height: 53px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: #142121;
+  border-radius: 5px;
+}
+.witch-cast small {
+  color: #b4c6bf;
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 3px;
+}
+.witch-cast button[aria-pressed="true"],
+.witch-cast .cast-people button:hover {
+  background: #344f4b;
+  border-color: #a79465;
+  color: #ffdc99;
+}
+.cast-body form,
+.cast-empty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 9px;
+  padding: 18px;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 20%, #3f5043, #19292b 60%);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cast-empty {
+  justify-content: center;
+}
+.witch-cast .cast-body form button,
+.cast-body form label {
+  width: 100%;
+  flex: none;
+  white-space: normal;
+}
+.cast-body form img {
+  width: 115px;
+  height: 120px;
+  object-fit: contain;
+  filter: drop-shadow(0 7px 5px #0e1e1b);
+}
+.cast-body label {
+  margin-top: 12px;
+  font-size: 13px;
+  text-align: left;
+}
+.cast-body input {
+  width: 100%;
+  margin-top: 5px;
+}
+.witch-cast button.cast-save {
+  background: #edca89;
+  color: #142222;
+}
+.cast-prior {
+  display: flex;
+  gap: 5px;
+  flex-direction: column;
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .cast-people button img {
+    display: none;
+  }
+  .cast-body form {
+    padding: 9px;
+  }
+  .witch-cast {
+    padding: 10px;
+  }
+  .cast-body {
+    grid-template-columns: 2fr 3fr;
+    gap: 6px;
+  }
+}

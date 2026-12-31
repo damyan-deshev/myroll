@@ -1,0 +1,144 @@
+.sheet-open,
+.combat-sheet,
+.sheet-layout header,
+.sheet-layout footer,
+.sheet-layout button,
+.sheet-field > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-open {
+  justify-content: center;
+}
+.combat-sheet {
+  margin-block: 10px;
+  flex-wrap: wrap;
+}
+.combat-sheet select {
+  max-width: 100%;
+}
+.npc-sheet {
+  padding: 0;
+  border: 1px solid #667873;
+  background: #132122;
+  color: #efe9dc;
+  border-radius: 14px;
+  width: min(865px, 95vw);
+  max-height: 94dvh;
+  overflow: hidden;
+  box-shadow: 0 16px 70px #080f1399;
+}
+.npc-sheet::backdrop {
+  background: #071013bb;
+}
+.sheet-layout {
+  display: flex;
+  flex-direction: column;
+  max-height: 93dvh;
+  min-height: 0;
+}
+.sheet-layout header,
+.sheet-layout footer {
+  flex-shrink: 0;
+  padding: 10px 18px;
+  background: #1f3131;
+  flex-wrap: wrap;
+}
+.sheet-layout header img {
+  width: 53px;
+  height: 53px;
+  object-fit: contain;
+}
+.sheet-layout header div,
+.sheet-layout footer small {
+  margin-right: auto;
+}
+.sheet-layout header small,
+.sheet-layout label,
+.sheet-layout small {
+  color: #bed0c8;
+  font-size: 13px;
+  display: block;
+}
+.sheet-layout fieldset {
+  margin: 0;
+  border: 0;
+  padding: 16px;
+  min-width: 0;
+}
+.sheet-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheet-layout .sheet-save:not(:disabled),
+.sheet-layout button[aria-pressed="true"] {
+  background: #e8c178;
+  color: #15211f;
+}
+.sheet-layout textarea,
+.sheet-layout input {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  background: #1b2b2c;
+  color: #f1ece1;
+  border: 1px solid #455b58;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font: inherit;
+  line-height: 1.45;
+}
+.sheet-layout textarea {
+  resize: vertical;
+  min-height: 76px;
+  font-size: 14px;
+}
+.sheet-numbers,
+.sheet-abilities {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) 2fr;
+  gap: 10px;
+}
+.sheet-abilities {
+  grid-template-columns: repeat(6, 1fr);
+  margin: 8px 0;
+}
+.sheet-field > div {
+  min-height: 30px;
+}
+.sheet-field > div button {
+  margin-left: auto;
+  padding: 3px;
+  min-height: 0;
+}
+.sheet-field small {
+  color: #e4c78d;
+  font-size: 12px;
+}
+.sheet-layout .sheet-changed :is(input, textarea) {
+  border-color: #d6ad66;
+}
+.sheet-layout .sheet-changed label {
+  color: #edcd8c;
+}
+.sheet-layout p {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+@media (max-width: 680px) {
+  .sheet-abilities {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .sheet-numbers {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .sheet-numbers .sheet-field:last-child {
+    grid-column: span 2;
+  }
+  .sheet-layout header,
+  .sheet-layout footer {
+    padding: 9px;
+  }
+}

@@ -19,7 +19,8 @@ export function projectionLink(payload, read, apply) {
       if (
         !numbers.every(Number.isFinite) ||
         data.zoom < 0.38 ||
-        data.zoom > (payload.terrain === "bavlorna-v1" ? 16 : 4.6)
+        data.zoom >
+          (payload.terrain?.startsWith("witch-") ? 21 : payload.terrain === "bavlorna-v1" ? 16 : 4.6)
       )
         return;
       if (frame === undefined) apply(data);

@@ -1,3 +1,6 @@
+import {CombatSheet} from "./map/living/witchlight/Sheet";
+import {Cast} from "./map/living/witchlight/Cast";
+import {word,figureName,withNames,bookTitle,bgTitle,language} from "./map/living/witchlight/words";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,7 +47,8 @@ import {
   PLAYER_DISPLAY_CHANNEL
 } from "./playerDisplayTransport";
 import { AtlasPicker, initialLevels } from "./map/living/AtlasPicker";
-import { atlasEntry, DOWNFALL, LAKE, HOUSE, downfallPieces } from "./map/living/catalog";
+import { atlasEntry, DOWNFALL, LAKE, HOUSE, isJourney } from "./map/living/catalog";
+import { FigureCase, SculpturePicker, type CaseControls } from "./map/living/FigureCase";
 import { LivingMap } from "./map/living/LivingMap";
 import { renderTokensFromSceneTokens } from "./map/tokenProjection";
 import { MapRenderer } from "./map/MapRenderer";
@@ -3420,9 +3424,17 @@ export function AdventureWidget(props: SharedWidgetProps) {
     enabled: Boolean(props.selectedCampaignId)
   });
   const selectedSource = useMemo(
-    () => sourcesQuery.data?.sources.find((source) => source.id === selectedSourceId) ?? sourcesQuery.data?.sources[0] ?? null,
+    () => sourcesQuery.data?.sources.find((source) => source.id === selectedSourceId) ??
+      sourcesQuery.data?.sources.find(s=>s.title===(language==="bg"?bgTitle:bookTitle)) ?? sourcesQuery.data?.sources[0] ?? null,
     [selectedSourceId, sourcesQuery.data]
   );
+  const writtenAdventure = [bookTitle,bgTitle,"Призмир · бележки на водещия"].includes(selectedSource?.title??"");
+  const castNames = useQuery({
+    queryKey: ["party-names", props.selectedCampaignId],
+    queryFn: () => api.partyNames(props.selectedCampaignId!),
+    enabled: writtenAdventure && !!props.selectedCampaignId
+  });
+  const readerText = (s:string) => writtenAdventure ? withNames(s,castNames.data?.names) : s;
   const sourceQuery = useQuery({
     queryKey: ["adventure-source", props.selectedCampaignId, selectedSource?.id],
     queryFn: () => api.adventureSource(props.selectedCampaignId!, selectedSource!.id),
@@ -4260,7 +4272,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
                 if (source.id !== selectedSource?.id && !confirmDiscardUnsavedChanges()) return;
                 setSelectedSourceId(source.id);
               }}>
-                <span>{source.title}</span>
+                <span>{source.title===bookTitle?"Оригинал на английски":source.title}</span>
                 <small>{new Date(source.created_at).toLocaleString()}{advanced ? ` · ${source.id.slice(0, 8)}` : ""}</small>
                 <StatusBadge label={advanced ? source.lifecycle_status : source.lifecycle_status === "established" ? "За подготовка" : source.lifecycle_status === "quarantined" ? "Изключено от подготовката" : source.lifecycle_status === "failed" ? "Неуспешен импорт" : "За преглед"} tone={source.lifecycle_status === "established" ? "ok" : source.lifecycle_status === "quarantined" || source.lifecycle_status === "failed" ? "danger" : ""} />
               </button>
@@ -4312,8 +4324,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
                   const pins = progressPinsForSection(id);
                   return (
                     <button key={id} className={id === selectedSectionId ? "entity selected" : "entity"} onClick={() => setSelectedSectionId(id)}>
-                      <span style={{ paddingLeft: `${("depth" in item ? item.depth : 1) * 8}px` }}>{item.heading}</span>
-                      <small>{item.heading_path.join(" > ")}</small>
+                      <span style={{ paddingLeft: `${("depth" in item ? item.depth : 1) * 8}px` }}>{readerText(item.heading)}</span>
+                      <small>{readerText(item.heading_path.join(" > "))}</small>
                       {advanced ? <span className="badge-row">
                         <StatusBadge label={item.review_status} tone={item.review_status === "quarantined" ? "danger" : item.review_status === "reviewed" ? "ok" : ""} />
                         <StatusBadge label={item.block_type} />
@@ -4344,7 +4356,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
           {sectionQuery.data ? (
             <>
               <div className="section-heading">
-                <strong>{sectionQuery.data.heading}</strong>
+                <strong>{readerText(sectionQuery.data.heading)}</strong>
                 {advanced ? <StatusBadge label={sectionQuery.data.corpus_eligible ? "corpus-searchable" : "browse-only"} tone={sectionQuery.data.corpus_eligible ? "ok" : "warn"} /> : null}
               </div>
               {sectionQuery.data.blocking_flags.length > 0 ? (
@@ -4357,7 +4369,7 @@ export function AdventureWidget(props: SharedWidgetProps) {
                 <button onClick={() => patchSection.mutate({ review_status: "reviewed" })} disabled={patchSection.isPending || (!advanced && sectionQuery.data.review_status === "reviewed")}>{advanced ? "Mark reviewed" : sectionQuery.data.review_status === "reviewed" ? "Разделът е прегледан" : "Прегледах този раздел"}</button>
                 <button onClick={() => patchSection.mutate({ review_status: "quarantined" })} disabled={patchSection.isPending}>{advanced ? "Quarantine section" : "Изключи този раздел"}</button>
               </div>
-              <SafeMarkdownRenderer body={sectionQuery.data.preview_body} />
+              <SafeMarkdownRenderer body={readerText(sectionQuery.data.preview_body)} />
               {!advanced && selectedSource?.lifecycle_status === "established" ? <div className="assistant-progress">
                 <strong>Докъде стигнахме</strong>
                 {selectedProgress?.stale || selectedProgress?.progress_needs_review ? <p className="warning-card">Материалът или отбелязаният напредък се нуждаят от преглед. Прочети раздела, преди да продължиш.</p> : null}
@@ -4443,8 +4455,8 @@ export function AdventureWidget(props: SharedWidgetProps) {
                 {(spineQuery.data?.sections ?? []).map((section) => (
                   <div key={section.section_id} className="spine-status-row">
                     <div>
-                      <strong>{section.heading}</strong>
-                      <small>{section.heading_path.join(" > ")}</small>
+                      <strong>{readerText(section.heading)}</strong>
+                      <small>{readerText(section.heading_path.join(" > "))}</small>
                     </div>
                     <span className="badge-row">
                       <StatusBadge label={section.status} tone={section.status === "stale" || section.status.includes("blocking") ? "warn" : section.status === "reviewed" || section.status === "generated" ? "ok" : ""} />
@@ -6019,6 +6031,7 @@ function CombatScopeWidget(props: SharedWidgetProps) {
   const [combatantName, setCombatantName] = useState("");
   const [combatantDisposition, setCombatantDisposition] = useState<CombatantDisposition>("enemy");
   const [combatantEntityId, setCombatantEntityId] = useState<string | null>(null);
+  const [sheetKey,setSheetKey]=useState<string|null>(null);
   const [combatantTokenId, setCombatantTokenId] = useState<string | null>(null);
   const [initiative, setInitiative] = useState("");
   const [armorClass, setArmorClass] = useState("");
@@ -6083,7 +6096,7 @@ function CombatScopeWidget(props: SharedWidgetProps) {
   const tokens = tokensQuery.data?.tokens ?? [];
   const encounterDirty = encounterTitle !== (encounterBaseline?.title ?? "") || encounterStatus !== (encounterBaseline?.status ?? "active");
   const combatantDirty = combatantBaseline ? (
-    combatantName !== combatantBaseline.name || combatantDisposition !== combatantBaseline.disposition ||
+    sheetKey !== (combatantBaseline.cast_key??null) || combatantName !== combatantBaseline.name || combatantDisposition !== combatantBaseline.disposition ||
     combatantEntityId !== combatantBaseline.entity_id || combatantTokenId !== combatantBaseline.token_id ||
     initiative !== (combatantBaseline.initiative === null ? "" : String(combatantBaseline.initiative)) ||
     armorClass !== (combatantBaseline.armor_class === null ? "" : String(combatantBaseline.armor_class)) ||
@@ -6097,7 +6110,7 @@ function CombatScopeWidget(props: SharedWidgetProps) {
   const encounterDraftStatus = useUnsavedChanges(encounterDirty, "Encounter");
   const combatantDraftStatus = useUnsavedChanges(combatantDirty, "Combatant");
   const encounterFingerprint = JSON.stringify([encounterTitle, encounterStatus]);
-  const combatantFingerprint = JSON.stringify([combatantName, combatantDisposition, combatantEntityId, combatantTokenId, initiative, armorClass, hpCurrent, hpMax, hpTemp, conditions, publicStatus, combatNotes, publicVisible, isDefeated]);
+  const combatantFingerprint = JSON.stringify([sheetKey, combatantName, combatantDisposition, combatantEntityId, combatantTokenId, initiative, armorClass, hpCurrent, hpMax, hpTemp, conditions, publicStatus, combatNotes, publicVisible, isDefeated]);
   const latestDraftRef = useRef({ encounterId: selectedEncounter?.id, combatantId: selectedCombatant?.id, encounterFingerprint, combatantFingerprint, sceneId: props.selectedSceneId });
   latestDraftRef.current = { encounterId: selectedEncounter?.id, combatantId: selectedCombatant?.id, encounterFingerprint, combatantFingerprint, sceneId: props.selectedSceneId };
   function captureCombatDraft() {
@@ -6150,6 +6163,7 @@ function CombatScopeWidget(props: SharedWidgetProps) {
     setCombatantName("");
     setCombatantDisposition("enemy");
     setCombatantEntityId(null);
+    setSheetKey(null);
     setCombatantTokenId(null);
     setInitiative("");
     setArmorClass("");
@@ -6196,6 +6210,7 @@ function CombatScopeWidget(props: SharedWidgetProps) {
     setCombatantName(combatant.name);
     setCombatantDisposition(combatant.disposition);
     setCombatantEntityId(combatant.entity_id);
+    setSheetKey(combatant.cast_key??null);
     setCombatantTokenId(combatant.token_id);
     setInitiative(combatant.initiative === null ? "" : String(combatant.initiative));
     setArmorClass(combatant.armor_class === null ? "" : String(combatant.armor_class));
@@ -6264,6 +6279,7 @@ function CombatScopeWidget(props: SharedWidgetProps) {
         name: combatantName || null,
         disposition: combatantDisposition,
         entity_id: combatantEntityId,
+        ...(sheetKey || combatantBaseline?.cast_key ? {cast_key:sheetKey}:{}),
         token_id: combatantTokenId,
         initiative: numberOrNull(initiative),
         armor_class: numberOrNull(armorClass),
@@ -6295,6 +6311,7 @@ function CombatScopeWidget(props: SharedWidgetProps) {
         name: combatantName,
         disposition: combatantDisposition,
         entity_id: combatantEntityId,
+        ...(sheetKey || combatantBaseline?.cast_key ? {cast_key:sheetKey}:{}),
         token_id: combatantTokenId,
         initiative: numberOrNull(initiative),
         armor_class: numberOrNull(armorClass),
@@ -6495,11 +6512,25 @@ function CombatScopeWidget(props: SharedWidgetProps) {
       {advanced || (combatantEditorOpen && selectedEncounter) ? <div className="party-section">
         <strong>{advanced ? "Combatant" : selectedCombatant ? `Участник: ${selectedCombatant.name}` : "Нов участник"}</strong>
         <p className="muted" role="status">{combatantDraftStatus}</p>
+        {props.selectedCampaignId && (sheetKey||sceneMapsQuery.data?.some(m=>isJourney(m.map.terrain)||[LAKE,DOWNFALL,HOUSE].includes(m.map.terrain??""))) &&
+        <CombatSheet campaign={props.selectedCampaignId}
+          key={selectedCombatant?.id??"new"}
+          actor={sheetKey??tokens.find(t=>t.id===combatantTokenId)?.cast_key}
+          apply={(actor,name,stats)=>{
+            setSheetKey(actor);
+            setCombatantName(name);
+            const matching=tokens.find(t=>t.cast_key===actor);
+            setCombatantTokenId(matching?.id??(actor===sheetKey?combatantTokenId:null));
+            if(stats.ac)setArmorClass(stats.ac);
+            if(stats.hp){setHpMax(stats.hp);if(hpCurrent==="")setHpCurrent(stats.hp)}
+          }}/>
+        }
+        {sheetKey&&<button type="button" onClick={()=>setSheetKey(null)}>Отвържи бойните данни</button>}
         <fieldset disabled={deleteCombatant.isPending} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         <div className="token-grid">
           <label>
             <span>{advanced ? "Name" : "Име"}</span>
-            <input value={combatantName} onChange={(event) => setCombatantName(event.target.value)} aria-label="Combatant name" />
+            <input value={combatantName} readOnly={!!sheetKey} onChange={(event) => setCombatantName(event.target.value)} aria-label="Combatant name" />
           </label>
           <label>
             <span>{advanced ? "Disposition" : "Страна в битката"}</span>
@@ -6569,7 +6600,7 @@ function CombatScopeWidget(props: SharedWidgetProps) {
               <option value="">No token</option>
               {tokens.map((token) => (
                 <option key={token.id} value={token.id}>
-                  {token.name} · {token.visibility}
+                  {figureName(token)} · {token.visibility==="gm_only"?"Водещ":token.visibility==="player_visible"?"Видим":"Мъгла"}
                 </option>
               ))}
             </select>
@@ -6675,6 +6706,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   }, []);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [selectedMapId, setSelectedMapId] = useState<string | null>(null);
+  const [drawing, setDrawing] = useState<{map:string,id:string}>();
   const [arrival, setArrival] = useState<{id:string;section:string}>();
   const [threshold, setThreshold] = useState("hatch");
   const [selectedSceneMapId, setSelectedSceneMapId] = useState<string | null>(null);
@@ -6823,7 +6855,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   );
   const selectedAtlas = atlasEntry(selectedSceneMap?.map.terrain);
   const relief = !!selectedSceneMap?.view_relief && !!selectedAtlas?.reliefId;
-  const atlasLevels = selectedAtlas?.id === DOWNFALL || selectedAtlas?.id === LAKE ? "Hither" : selectedAtlas ? `${selectedAtlas.levels} нива` : "";
+  const atlasLevels = isJourney(selectedAtlas?.id) ? "Призмир" : selectedAtlas?.id === DOWNFALL || selectedAtlas?.id === LAKE ? word("Hither") : selectedAtlas ? `${selectedAtlas.levels} нива` : "";
   const { data: display } = useQuery({
     queryKey: ["player-display"],
     queryFn: api.playerDisplay,
@@ -6902,13 +6934,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
     if (selectedSceneMap) setSelectedMapId(selectedSceneMap.map_id);
   }, [selectedSceneMap?.id, selectedSceneMap?.map_id]);
 
-  // Regular 2D edits return a single token. Only a complete server snapshot can
-  // authorise the next terrain move, so refresh that snapshot when 3D needs it.
+  const [flatTrayOpen,setFlatTrayOpen]=useState(false);
+  // Placement and packing both require the complete board version.
   useEffect(() => {
-    if (selectedSceneMap?.view_3d && tokensQuery.data && !tokensQuery.data.version) {
+    if ((selectedSceneMap?.view_3d || flatTrayOpen) && selectedSceneMap && tokensQuery.data && !tokensQuery.data.version) {
       void queryClient.invalidateQueries({ queryKey: ["scene-map-tokens", selectedSceneMap.id] });
     }
-  }, [selectedSceneMap?.view_3d, selectedSceneMap?.id, tokensQuery.data, queryClient]);
+  }, [selectedSceneMap?.view_3d, selectedSceneMap?.id, tokensQuery.data, queryClient, flatTrayOpen]);
 
   useEffect(() => {
     setLocalTokens(tokensQuery.data?.tokens ?? []);
@@ -7231,6 +7263,36 @@ function MapScopeWidget(props: SharedWidgetProps) {
       if (mountedRef.current && latestDraftRef.current.sceneMapId === submitted.sceneMapId) setTokenSaveStatus("error");
     }
   });
+  const caseQuery=useQuery({
+    queryKey:["figure-case",props.selectedCampaignId],
+    queryFn:()=>api.figureCase(props.selectedCampaignId!),
+    enabled:!!selectedSceneMap
+  });
+  const changeCase=useMutation({
+    mutationFn:({token,landing,link,version}:{token:SceneMapToken,landing?:import("./types").Landing,link:SceneMap,version:string})=>
+      api.changeCase(link.id,version,token,!!link.view_relief,landing),
+    onSuccess:(result,{link})=>{
+      queryClient.setQueryData(["figure-case",link.campaign_id],result.stored);
+      queryClient.setQueryData(["scene-map-tokens",link.id],result.board);
+      applyPlayerDisplayResult(result.player_display);
+      setDrawing(undefined);
+    },
+    onError:(_error,{link})=>{
+      void queryClient.invalidateQueries({queryKey:["figure-case",link.campaign_id]});
+      void queryClient.invalidateQueries({queryKey:["scene-map-tokens",link.id]});
+    }
+  });
+  const tray:CaseControls={
+    items:caseQuery.data??[],table:tokensQuery.data?.tokens??[],
+    pending:changeCase.isPending||!tokensQuery.data?.version,
+    error:changeCase.error?.message??caseQuery.error?.message,
+    transfer:(token,landing)=>{
+      if(!tokensQuery.data?.version||!selectedSceneMap||changeCase.isPending)return;
+      if(tokenDirty&&!confirmDiscardUnsavedChanges())return;
+      changeCase.mutate({token,landing,link:selectedSceneMap,version:tokensQuery.data.version});
+    }
+  };
+  const placingPiece=drawing?.map===selectedSceneMap?.id&&drawing&&!selectedSceneMap?.view_3d?tray.items.find(t=>t.id===drawing.id):undefined;
   const previewPayload = useMemo(() => {
     if (!selectedSceneMap) return null;
     const payload = mapPayloadFromSceneMap(selectedSceneMap, fogQuery.data, localTokens);
@@ -7250,7 +7312,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   }, [fogQuery.data, gridColor, gridEnabled, gridOffsetX, gridOffsetY, gridOpacity, gridSize, localTokens, playerFitMode, selectedSceneMap]);
 
   const chooseMap = useMutation({
-    mutationFn: async (choice: { kind: "campaign"; map: MapRecord } | { kind: "bundled"; packId: string; assetId: string; living?: boolean; relief?: boolean } | { kind: "upload"; file: File } | { kind: "asset"; asset: Asset }) => {
+    mutationFn: async (choice: { kind: "campaign"; map: MapRecord } | { kind: "bundled"; packId: string; assetId: string; living?: boolean; relief?: boolean; section?:string } | { kind: "upload"; file: File } | { kind: "asset"; asset: Asset }) => {
       const campaignId = props.selectedCampaignId!;
       const editor = latestDraftRef.current;
       let map: MapRecord;
@@ -7291,7 +7353,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       if (choice.kind === "bundled" && choice.living !== undefined && (choice.living !== sceneMap.view_3d || !!choice.relief !== !!sceneMap.view_relief)) {
         sceneMap = await api.patchSceneMap(sceneMap.id, { view_3d: choice.living, view_relief: !!choice.relief });
       }
-      return { scene, sceneMap, map, editor, createdScene };
+      return { scene, sceneMap, map, editor, createdScene, section:choice.kind==="bundled"?choice.section:undefined };
     },
     onSuccess: (result) => {
       if (!result) return;
@@ -7302,6 +7364,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       if (!canSelect) return;
       setSelectedMapId(result.map.id);
       setSelectedSceneMapId(result.sceneMap.id);
+      setArrival(result.section ? {id:result.sceneMap.id,section:result.section} : undefined);
       loadGridDraft(result.map);
       loadPlayerSettingsDraft(result.sceneMap);
       if (initialLevels()) {
@@ -7593,12 +7656,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
     ) : null;
 
   const tokenPlacementLayer =
-    placingToken && previewPayload ? (
+    (placingToken || placingPiece) && previewPayload ? (
       <div
         className="token-placement-layer"
         onPointerDown={(event) => {
           const point = pointFromEvent(event);
-          if (point) createTokenAt(point);
+          if (point && placingPiece) tray.transfer(placingPiece,point);
+          else if (point) createTokenAt(point);
         }}
       />
     ) : null;
@@ -7642,7 +7706,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
   return (
     <div className="map-widget">
       <div className="map-primary-actions">
-        <div><strong>{selectedSceneMap?.view_3d && selectedAtlas ? `${selectedAtlas.title} · ${relief ? "Релеф" : atlasLevels}` : selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : selectedSceneMap?.map.name ?? "Карта за играта"}</strong><p className="muted" role="status">{screenStatus}</p></div>
+        <div><strong>{selectedSceneMap?.view_3d && selectedAtlas ? `${selectedAtlas.title} · ${relief ? "Релеф" : atlasLevels}` : selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : word(selectedSceneMap?.map.name ?? "Карта за играта")}</strong><p className="muted" role="status">{screenStatus}</p></div>
+        {props.selectedCampaignId && (isJourney(selectedAtlas?.id)||selectedAtlas?.id===LAKE||selectedAtlas?.id===HOUSE||selectedAtlas?.id===DOWNFALL||tray.items.some(t=>t.cast_key)||tray.table.some(t=>t.cast_key)) && <Cast key={props.selectedCampaignId} campaign={props.selectedCampaignId} display={applyPlayerDisplayResult}/>}
         <button onClick={() => setMapPickerOpen((value) => !value)} aria-expanded={mapPickerOpen} disabled={chooseMap.isPending}>
           <Plus size={14} /> {selectedSceneMap ? "Смени карта" : "Добави карта"}
         </button>
@@ -7677,7 +7742,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
             <option value="">No map image assets</option>
             {mapAssets.map((asset) => (
               <option key={asset.id} value={asset.id}>
-                {asset.name} · {asset.visibility}
+                {word(asset.name)} · {asset.visibility}
               </option>
             ))}
           </select>
@@ -7698,7 +7763,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
             <option value="">No maps</option>
             {(mapsQuery.data ?? []).map((map) => (
               <option key={map.id} value={map.id}>
-                {map.name}
+                {word(map.name)}
               </option>
             ))}
           </select>
@@ -7720,7 +7785,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
             {(sceneMapsQuery.data ?? []).map((sceneMap) => (
               <option key={sceneMap.id} value={sceneMap.id}>
                 {sceneMap.is_active ? "Active · " : ""}
-                {sceneMap.map.name}
+                {word(sceneMap.map.name)}
               </option>
             ))}
           </select>
@@ -7732,18 +7797,25 @@ function MapScopeWidget(props: SharedWidgetProps) {
       {mapPickerOpen || advancedInterface ? <div className="map-picker" aria-label="Избор на карта" aria-busy={chooseMap.isPending}>
         <AtlasPicker key={selectedBundledPackId} maps={bundledMapsQuery.data ?? []} disabled={chooseMap.isPending}
           onSelect={(map, living, relief) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living, relief })} />
+        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-journey-v1") && (
+          <button type="button" className="downfall-feature" disabled={chooseMap.isPending}
+            onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-journey-v1", assetId: "witchlight.carnival", living: true })}>
+            <img src="/terrain/witchlight/witch-carnival-v1.jpg" alt="" />
+            <span>Карнавалът „Вещерска светлина“ <small>Билетна каса · Призмир · Петте глави</small></span>
+          </button>
+        )}
         {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
           <button type="button" className="downfall-feature" disabled={chooseMap.isPending}
             onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-v1", assetId: "witchlight.downfall.d4-d6", living: true })}>
             <img src="/terrain/downfall-v1/preview.jpg" alt="" />
-            <span><strong>Witchlight · Downfall · D4–D6</strong><small>Фабриката, мостът и беседката · 33 подвижни фигурки</small></span>
+            <span><strong>Даунфол · D4–D6</strong><small>Фабриката, мостът и беседката · 33 подвижни фигурки</small></span>
           </button>
         )}
         {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
           <button type="button" className="downfall-feature lake-feature" disabled={chooseMap.isPending}
             onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-v1", assetId: "witchlight.downfall.lake", living: true })}>
             <img src="/terrain/downfall-v1/lake.jpg" alt="" />
-            <span><strong>Witchlight · Downfall · D1–D19</strong><small>Цялото езеро · 89 фигурки · четирите простора</small></span>
+            <span><strong>Даунфол · D1–D19</strong><small>Цялото езеро · 89 фигурки · четирите простора</small></span>
           </button>
         )}
         {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
@@ -7769,9 +7841,9 @@ function MapScopeWidget(props: SharedWidgetProps) {
           <h4>Карти в кампанията</h4>
           <div className="map-choice-gallery">
             {(mapsQuery.data ?? []).filter((map) => map.name.toLocaleLowerCase().includes(bundledSearch.toLocaleLowerCase())).map((map) => <button className="map-choice-card" key={map.id} disabled={chooseMap.isPending} onClick={() => startMapChoice({ kind: "campaign", map })}>
-              <img src={map.asset_url} alt="" loading="lazy" /><strong>{map.name}</strong><span>Използвай карта</span>
+              <img src={map.asset_url} alt="" loading="lazy" /><strong>{word(map.name)}</strong><span>Използвай карта</span>
             </button>)}
-            {mapAssets.filter((asset) => !(mapsQuery.data ?? []).some((map) => map.asset_id === asset.id)).map((asset) => <button className="map-choice-card" key={asset.id} disabled={chooseMap.isPending} onClick={() => startMapChoice({ kind: "asset", asset })}><strong>{asset.name}</strong><span>Използвай изображение</span></button>)}
+            {mapAssets.filter((asset) => !(mapsQuery.data ?? []).some((map) => map.asset_id === asset.id)).map((asset) => <button className="map-choice-card" key={asset.id} disabled={chooseMap.isPending} onClick={() => startMapChoice({ kind: "asset", asset })}><strong>{word(asset.name)}</strong><span>Използвай изображение</span></button>)}
           </div>
           {!mapsQuery.data?.length && !mapAssets.length ? <p className="muted">Още няма карти в кампанията. Качете файл или изберете готова карта.</p> : null}
         </> : null}
@@ -7791,7 +7863,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
               <option value="">{advancedInterface ? "No bundled packs" : "Няма готови комплекти"}</option>
               {(bundledPacksQuery.data ?? []).map((pack) => (
                 <option key={pack.id} value={pack.id}>
-                  {pack.title}
+                  {word(pack.title)}
                 </option>
               ))}
             </select>
@@ -7840,7 +7912,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
               <option value="">No bundled maps</option>
               {filteredBundledMaps.map((map) => (
                 <option key={map.id} value={map.id}>
-                  {map.title} · {map.grid.px_per_cell}px
+                  {word(map.title)} · {map.grid.px_per_cell}px
                 </option>
               ))}
             </select>
@@ -7859,7 +7931,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
         ) : null}
         {!advancedInterface ? <div className="map-choice-gallery" aria-label="Галерия с готови карти">
           {filteredBundledMaps.map((map) => <button type="button" className={`map-choice-card ${selectedBundledMap?.id === map.id ? "selected" : ""}`} key={map.id} aria-pressed={selectedBundledMap?.id === map.id} onClick={() => setSelectedBundledMapId(map.id)}>
-            <img src={api.bundledMapPreviewUrl(map.pack_id, map.id)} loading="lazy" alt="" /><strong>{map.title}</strong>{atlasEntry(map.terrain) && <span>3D · {atlasEntry(map.terrain)?.levels} нива</span>}<span>{map.category_label} · {map.width} × {map.height}</span>
+            <img src={api.bundledMapPreviewUrl(map.pack_id, map.id)} loading="lazy" alt="" /><strong>{word(map.title)}</strong>{atlasEntry(map.terrain) && <span>3D · {atlasEntry(map.terrain)?.levels} нива</span>}<span>{word(map.category_label)} · {map.width} × {map.height}</span>
           </button>)}
           {!filteredBundledMaps.length && !bundledMapsQuery.isPending ? <p className="muted">Няма карти за това търсене.</p> : null}
         </div> : null}
@@ -7873,7 +7945,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
           payload={{ ...previewPayload, terrain: relief ? selectedAtlas?.reliefId : selectedSceneMap.map.terrain,
             tokens: renderTokensFromSceneTokens(tokensQuery.data?.tokens) }}
           edit={{
+            tray, campaignId: selectedSceneMap.campaign_id,
             initialSection: arrival?.id===selectedSceneMap.id ? arrival.section : undefined,
+            visit: (key, spot) => startMapChoice({
+              kind: "bundled", packId: key === "lake" ? "witchlight-v1" : "witchlight-journey-v1",
+              assetId: key === "lake" ? "witchlight.downfall.lake" : "witchlight." + key,
+              section: key === "lake" ? spot : "spot-" + spot, living: true
+            }),
             threshold, setThreshold,
             cross: async (version,passage,tokenId) => {
               const editor=latestDraftRef.current;
@@ -7926,6 +8004,11 @@ function MapScopeWidget(props: SharedWidgetProps) {
           </>
         }
       /> : null}
+      {selectedSceneMap && !selectedSceneMap.view_3d && <div className="case-flat">
+        <FigureCase key={selectedSceneMap.id} tray={tray} onOpen={setFlatTrayOpen} select={piece=>{setPlacingToken(false);setDrawing({map:selectedSceneMap.id,id:piece.id});
+          requestAnimationFrame(()=>document.querySelector(".token-placement-layer")?.scrollIntoView({block:"center"}));}}/>
+        {placingPiece&&<button type="button" onClick={()=>setDrawing(undefined)}>{figureName(placingPiece)} · Отказ</button>}
+      </div>}
       <details className="map-context-details" open={advancedInterface || undefined}>
       <summary>Мъгла и разкриване</summary>
       <div className="fog-editor">
@@ -8023,46 +8106,34 @@ function MapScopeWidget(props: SharedWidgetProps) {
         </div>
         <div className="token-grid">
           <label>
-            <span>Token</span>
+            <span>Жетон</span>
             <select value={selectedTokenId ?? ""} onChange={(event) => {
               if (tokenDirty && !confirmDiscardUnsavedChanges()) return;
               setSelectedTokenId(event.target.value || null);
             }} aria-label="Token">
-              <option value="">No tokens</option>
+              <option value="">Без избран жетон</option>
               {localTokens.map((token) => (
                 <option key={token.id} value={token.id}>
-                  {token.name} · {token.visibility}
+                  {figureName(token)} · {token.visibility==="gm_only"?"Водещ":token.visibility==="player_visible"?"Видим":"Мъгла"}
                 </option>
               ))}
             </select>
           </label>
+          <SculpturePicker value={miniature} choose={setMiniature} />
           <label>
-            <span>Фигура в 3D</span>
-            <select value={miniature ?? ""} onChange={(e) => setMiniature((e.target.value || null) as SceneMapToken["miniature"])}>
-              <option value="">Жетон</option>
-              <option value="azure">Маг</option>
-              <option value="red">Страж</option>
-              <option value="wolf">Вълк</option>
-              <option value="chest">Сандък</option>
-              {(selectedAtlas?.id === DOWNFALL || selectedAtlas?.id === LAKE || selectedAtlas?.id === HOUSE) && Object.entries(downfallPieces).map(([id, name]) =>
-                <option key={id} value={id}>{name}</option>
-              )}
-            </select>
+            <span>Име</span>
+            {selectedToken?.cast_key && props.selectedCampaignId ? <Cast key={selectedToken.cast_key} campaign={props.selectedCampaignId} display={applyPlayerDisplayResult} actor={selectedToken.cast_key}/> : <input value={tokenName} onChange={(event) => setTokenName(event.target.value)} aria-label="Token name" />}
           </label>
           <label>
-            <span>Name</span>
-            <input value={tokenName} onChange={(event) => setTokenName(event.target.value)} aria-label="Token name" />
-          </label>
-          <label>
-            <span>Visibility</span>
+            <span>Видимост</span>
             <select
               value={tokenVisibility}
               onChange={(event) => setTokenVisibility(event.target.value as SceneMapToken["visibility"])}
               aria-label="Token visibility"
             >
-              <option value="gm_only">GM only</option>
-              <option value="player_visible">Player visible</option>
-              <option value="hidden_until_revealed">Hidden until revealed</option>
+              <option value="gm_only">Само водещият</option>
+              <option value="player_visible">Вижда се от играчите</option>
+              <option value="hidden_until_revealed">Скрит до разкриване</option>
             </select>
           </label>
         </div>
@@ -8070,28 +8141,28 @@ function MapScopeWidget(props: SharedWidgetProps) {
           <summary>Подробности за избрания жетон</summary>
           <div className="token-grid">
           <label>
-            <span>Label</span>
+            <span>Надпис</span>
             <select
               value={tokenLabelVisibility}
               onChange={(event) => setTokenLabelVisibility(event.target.value as SceneMapToken["label_visibility"])}
               aria-label="Token label visibility"
             >
-              <option value="gm_only">GM only</option>
-              <option value="player_visible">Player visible</option>
-              <option value="hidden">Hidden</option>
+              <option value="gm_only">Само водещият</option>
+              <option value="player_visible">Вижда се от играчите</option>
+              <option value="hidden">Скрит</option>
             </select>
           </label>
           <label>
-            <span>Shape</span>
+            <span>Форма</span>
             <select value={tokenShape} onChange={(event) => setTokenShape(event.target.value as SceneMapToken["shape"])} aria-label="Token shape">
-              <option value="circle">Circle</option>
-              <option value="square">Square</option>
-              <option value="marker">Marker</option>
-              <option value="portrait">Portrait</option>
+              <option value="circle">Кръг</option>
+              <option value="square">Квадрат</option>
+              <option value="marker">Знак</option>
+              <option value="portrait">Портрет</option>
             </select>
           </label>
           <label>
-            <span>Portrait</span>
+            <span>Портрет</span>
             <select
               value={selectedTokenAssetId ?? ""}
               onChange={(event) => setSelectedTokenAssetId(event.target.value || null)}
@@ -8106,7 +8177,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
             </select>
           </label>
           <label>
-            <span>Entity</span>
+            <span>Персонаж или обект</span>
             <select
               value={selectedTokenEntityId ?? ""}
               onChange={(event) => setSelectedTokenEntityId(event.target.value || null)}
@@ -8121,27 +8192,27 @@ function MapScopeWidget(props: SharedWidgetProps) {
             </select>
           </label>
           <label>
-            <span>W</span>
+            <span>Ширина</span>
             <input type="number" min={8} max={1000} value={tokenWidth} onChange={(event) => setTokenWidth(Number(event.target.value))} aria-label="Token width" />
           </label>
           <label>
-            <span>H</span>
+            <span>Височина</span>
             <input type="number" min={8} max={1000} value={tokenHeight} onChange={(event) => setTokenHeight(Number(event.target.value))} aria-label="Token height" />
           </label>
           <label>
-            <span>Rotate</span>
+            <span>Ъгъл</span>
             <input type="number" value={tokenRotation} onChange={(event) => setTokenRotation(Number(event.target.value))} aria-label="Token rotation" />
           </label>
           <label>
-            <span>Color</span>
+            <span>Цвят</span>
             <input value={tokenColor} onChange={(event) => setTokenColor(event.target.value)} aria-label="Token color" />
           </label>
           <label>
-            <span>Border</span>
+            <span>Контур</span>
             <input value={tokenBorderColor} onChange={(event) => setTokenBorderColor(event.target.value)} aria-label="Token border color" />
           </label>
           <label>
-            <span>Opacity</span>
+            <span>Плътност</span>
             <input
               type="number"
               min={0}

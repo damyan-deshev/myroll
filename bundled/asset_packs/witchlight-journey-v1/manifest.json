@@ -1,0 +1,973 @@
+{
+  "schemaVersion": 1,
+  "packId": "witchlight-journey-v1",
+  "title": "Witchlight · От карнавала до двореца",
+  "assetCount": 22,
+  "categories": [
+    {
+      "categoryKey": "journey.carnival",
+      "categoryPath": "journey/carnival",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.prismeer",
+      "categoryPath": "journey/prismeer",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.hither",
+      "categoryPath": "journey/hither",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.way",
+      "categoryPath": "journey/way",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.tower",
+      "categoryPath": "journey/tower",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.telemy",
+      "categoryPath": "journey/telemy",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.toll",
+      "categoryPath": "journey/toll",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.thither",
+      "categoryPath": "journey/thither",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.cave",
+      "categoryPath": "journey/cave",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.oak",
+      "categoryPath": "journey/oak",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.pool",
+      "categoryPath": "journey/pool",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.glade",
+      "categoryPath": "journey/glade",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.loom",
+      "categoryPath": "journey/loom",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.yon",
+      "categoryPath": "journey/yon",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.pass",
+      "categoryPath": "journey/pass",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.henge",
+      "categoryPath": "journey/henge",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.fires",
+      "categoryPath": "journey/fires",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.mine",
+      "categoryPath": "journey/mine",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.horn",
+      "categoryPath": "journey/horn",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.palace",
+      "categoryPath": "journey/palace",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.spire",
+      "categoryPath": "journey/spire",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.midnight",
+      "categoryPath": "journey/midnight",
+      "acceptedCount": 1
+    }
+  ],
+  "assets": [
+    {
+      "id": "witchlight.carnival",
+      "title": "Witchlight Carnival",
+      "collection": "Witchlight",
+      "categoryKey": "journey.carnival",
+      "categoryLabel": "Witchlight Carnival",
+      "categoryPath": "journey/carnival",
+      "file": "journey/carnival/carnival.webp",
+      "grid": {
+        "cols": 65,
+        "rows": 43,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 2600,
+        "height": 1720
+      },
+      "tags": [
+        "Witchlight",
+        "Witchlight Carnival",
+        "Билетна каса · Ticket Booth",
+        "Голямата шатра · Big Top",
+        "Чаени мехури · Bubble-Pop Teapot",
+        "Парният орган · Calliope",
+        "Въртележката · Carousel",
+        "Водни кончета · Dragonfly Rides",
+        "Пирът · Feasting Orchard",
+        "Гондолите · Gondola Swans",
+        "Залата с илюзиите · Hall of Illusions",
+        "Изгубени вещи · Lost Property",
+        "Кралството на пикситата · Pixie Kingdom",
+        "Мистериозната мина · Mystery Mine",
+        "Сребърното езеро · Silversong Lake",
+        "Надбягване с охлюви · Snail Racing",
+        "Фургоните · Staff Area",
+        "Малки павилиони · Small Stalls"
+      ],
+      "checksum": {
+        "sha256": "71ed19fe046961c765672f09e374540109f3be4368660496a9606a348b9ca19a"
+      }
+    },
+    {
+      "id": "witchlight.prismeer",
+      "title": "Prismeer",
+      "collection": "Witchlight",
+      "categoryKey": "journey.prismeer",
+      "categoryLabel": "Prismeer",
+      "categoryPath": "journey/prismeer",
+      "file": "journey/prismeer/prismeer.webp",
+      "grid": {
+        "cols": 43,
+        "rows": 29,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1720,
+        "height": 1160
+      },
+      "tags": [
+        "Witchlight",
+        "Prismeer",
+        "Hither",
+        "Thither",
+        "Yon",
+        "Palace of Heart’s Desire"
+      ],
+      "checksum": {
+        "sha256": "bf07b6d5efe78c1cb46cb100c0fe58812de8fd0d0eff1e005e3ce97d6097bff4"
+      }
+    },
+    {
+      "id": "witchlight.hither",
+      "title": "Hither",
+      "collection": "Witchlight",
+      "categoryKey": "journey.hither",
+      "categoryLabel": "Hither",
+      "categoryPath": "journey/hither",
+      "file": "journey/hither/hither.webp",
+      "grid": {
+        "cols": 35,
+        "rows": 47,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1400,
+        "height": 1880
+      },
+      "tags": [
+        "Witchlight",
+        "Hither",
+        "Кралският път · Queen’s Way",
+        "Наклонената кула · Slanty Tower",
+        "Хълмът · Telemy Hill",
+        "Бандитският път · Brigands’ Tollway",
+        "Downfall"
+      ],
+      "checksum": {
+        "sha256": "d79fa57a0f6c858927dca75db9ed31dae0e8481b8be9bb92511ed7e5684986a4"
+      }
+    },
+    {
+      "id": "witchlight.way",
+      "title": "Queen’s Way",
+      "collection": "Witchlight",
+      "categoryKey": "journey.way",
+      "categoryLabel": "Queen’s Way",
+      "categoryPath": "journey/way",
+      "file": "journey/way/way.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Queen’s Way",
+        "Queen’s Way",
+        "Падащият балон",
+        "Разбойниците"
+      ],
+      "checksum": {
+        "sha256": "acc84ef03d98a8801a7163b2ea5ef6f3b9379bdcc38a448e42c058526392e7af"
+      }
+    },
+    {
+      "id": "witchlight.tower",
+      "title": "Slanty Tower",
+      "collection": "Witchlight",
+      "categoryKey": "journey.tower",
+      "categoryLabel": "Slanty Tower",
+      "categoryPath": "journey/tower",
+      "file": "journey/tower/tower.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Slanty Tower",
+        "Slanty Tower",
+        "Трънаците",
+        "Кошът на балона"
+      ],
+      "checksum": {
+        "sha256": "6e9427db0a7a8c57912ac230ee258f97a4af606b95d7fe2a50ddaaad6123a038"
+      }
+    },
+    {
+      "id": "witchlight.telemy",
+      "title": "Telemy Hill",
+      "collection": "Witchlight",
+      "categoryKey": "journey.telemy",
+      "categoryLabel": "Telemy Hill",
+      "categoryPath": "journey/telemy",
+      "file": "journey/telemy/telemy.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Telemy Hill",
+        "Telemy Hill",
+        "Говорещите дървета",
+        "Трюфелите"
+      ],
+      "checksum": {
+        "sha256": "827dca95ed694d825218321125de71832ec75a3b12e590fb3ff892a8cd76ea15"
+      }
+    },
+    {
+      "id": "witchlight.toll",
+      "title": "Brigands’ Tollway",
+      "collection": "Witchlight",
+      "categoryKey": "journey.toll",
+      "categoryLabel": "Brigands’ Tollway",
+      "categoryPath": "journey/toll",
+      "file": "journey/toll/toll.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Brigands’ Tollway",
+        "Brigands’ Tollway",
+        "Дъсченият път",
+        "Салът"
+      ],
+      "checksum": {
+        "sha256": "56a3e5a0ea5435b4237c00f41dbfbac337efd181da79e1aafa0baf8fd23641a8"
+      }
+    },
+    {
+      "id": "witchlight.thither",
+      "title": "Thither",
+      "collection": "Witchlight",
+      "categoryKey": "journey.thither",
+      "categoryLabel": "Thither",
+      "categoryPath": "journey/thither",
+      "file": "journey/thither/thither.webp",
+      "grid": {
+        "cols": 35,
+        "rows": 47,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1400,
+        "height": 1880
+      },
+      "tags": [
+        "Witchlight",
+        "Thither",
+        "Ауреон · Nib’s Cave",
+        "Little Oak",
+        "Wayward Pool",
+        "Loomlurch",
+        "Самодивски кръг 1",
+        "Самодивски кръг 2",
+        "Самодивски кръг 3",
+        "Самодивски кръг 4",
+        "Самодивски кръг 5",
+        "Самодивски кръг 6",
+        "Самодивски кръг 7"
+      ],
+      "checksum": {
+        "sha256": "a172ef989dc8b418ea7985186bac67ff77edc7c3ff9a237edf13067cf7f6ce3a"
+      }
+    },
+    {
+      "id": "witchlight.cave",
+      "title": "Nib’s Cave",
+      "collection": "Witchlight",
+      "categoryKey": "journey.cave",
+      "categoryLabel": "Nib’s Cave",
+      "categoryPath": "journey/cave",
+      "file": "journey/cave/cave.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Nib’s Cave",
+        "Nib’s Cave",
+        "Златните кълбета",
+        "Чекръкът"
+      ],
+      "checksum": {
+        "sha256": "192d8ab6a7e8e63c230e962f4cb888ab8e3e89daf3b90b0d434a929287b3910c"
+      }
+    },
+    {
+      "id": "witchlight.oak",
+      "title": "Little Oak",
+      "collection": "Witchlight",
+      "categoryKey": "journey.oak",
+      "categoryLabel": "Little Oak",
+      "categoryPath": "journey/oak",
+      "file": "journey/oak/oak.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Little Oak",
+        "Little Oak",
+        "Лагерът",
+        "Планът за Лумлърч"
+      ],
+      "checksum": {
+        "sha256": "05201f3fcf69937394edb6a7b60d12d27107f6aec768c4f6c7071e9a24c73477"
+      }
+    },
+    {
+      "id": "witchlight.pool",
+      "title": "Wayward Pool",
+      "collection": "Witchlight",
+      "categoryKey": "journey.pool",
+      "categoryLabel": "Wayward Pool",
+      "categoryPath": "journey/pool",
+      "file": "journey/pool/pool.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Wayward Pool",
+        "Wayward Pool",
+        "Огънят на острова",
+        "Могилата на Елдалор"
+      ],
+      "checksum": {
+        "sha256": "f2fdc7fd8c196ccbb9ccd8a284b79a8604dccc69ec126fdaf581f481ef663b6e"
+      }
+    },
+    {
+      "id": "witchlight.glade",
+      "title": "Fairy Ring",
+      "collection": "Witchlight",
+      "categoryKey": "journey.glade",
+      "categoryLabel": "Fairy Ring",
+      "categoryPath": "journey/glade",
+      "file": "journey/glade/glade.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Fairy Ring",
+        "Fairy Ring",
+        "Горската пътека",
+        "Под гъбите"
+      ],
+      "checksum": {
+        "sha256": "3174da2bfd5c253d6f8b1962de39881f8419402a1f573ff2ffba19588ab577f1"
+      }
+    },
+    {
+      "id": "witchlight.loom",
+      "title": "Loomlurch",
+      "collection": "Witchlight",
+      "categoryKey": "journey.loom",
+      "categoryLabel": "Loomlurch",
+      "categoryPath": "journey/loom",
+      "file": "journey/loom/loom.webp",
+      "grid": {
+        "cols": 43,
+        "rows": 59,
+        "type": "square",
+        "feetPerCell": 10,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1720,
+        "height": 2360
+      },
+      "tags": [
+        "Witchlight",
+        "Loomlurch",
+        "Root Bridges",
+        "Root Bridges",
+        "Goblin Market",
+        "Parlor",
+        "Workshop",
+        "Granny Nightshade’s Garden",
+        "Granny Nightshade’s Garden",
+        "Rocking Horse",
+        "Tin Soldier Barracks",
+        "Workhouse Dormitory",
+        "Sewing Room",
+        "Cupboards",
+        "Family Tree",
+        "Textile Mill",
+        "Granny Nightshade’s Kitchen",
+        "Study",
+        "Redcap Patch",
+        "Granny Nightshade’s Bedroom",
+        "Aviary"
+      ],
+      "checksum": {
+        "sha256": "52e54d0ba8bf60d31598a1f1231e5958c1c2c88a3be4d93b4631995bea81744b"
+      }
+    },
+    {
+      "id": "witchlight.yon",
+      "title": "Yon",
+      "collection": "Witchlight",
+      "categoryKey": "journey.yon",
+      "categoryLabel": "Yon",
+      "categoryPath": "journey/yon",
+      "file": "journey/yon/yon.webp",
+      "grid": {
+        "cols": 35,
+        "rows": 47,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1400,
+        "height": 1880
+      },
+      "tags": [
+        "Witchlight",
+        "Yon",
+        "Срещата с Амидор",
+        "Lockbury Henge",
+        "Fey Beacons",
+        "Brigganock Mine",
+        "Motherhorn"
+      ],
+      "checksum": {
+        "sha256": "380fea9eb2c52295b88c6767959a61cc65a97bd099b782df858af14ad54a479d"
+      }
+    },
+    {
+      "id": "witchlight.pass",
+      "title": "Amidor & Gleam",
+      "collection": "Witchlight",
+      "categoryKey": "journey.pass",
+      "categoryLabel": "Amidor & Gleam",
+      "categoryPath": "journey/pass",
+      "file": "journey/pass/pass.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Amidor & Gleam",
+        "Amidor & Gleam",
+        "Билото",
+        "Заслонът"
+      ],
+      "checksum": {
+        "sha256": "4a8c49957c3bbe21dea4c4bab168e38a363bf54eff39f93dbf6b13b27852d1ab"
+      }
+    },
+    {
+      "id": "witchlight.henge",
+      "title": "Lockbury Henge",
+      "collection": "Witchlight",
+      "categoryKey": "journey.henge",
+      "categoryLabel": "Lockbury Henge",
+      "categoryPath": "journey/henge",
+      "file": "journey/henge/henge.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Lockbury Henge",
+        "Lockbury Henge",
+        "Процепът",
+        "Мълниеотвод"
+      ],
+      "checksum": {
+        "sha256": "20688d84b383c8b414fc07a26de00806200f73e84d0b176e0a339f3c1d047ead"
+      }
+    },
+    {
+      "id": "witchlight.fires",
+      "title": "Fey Beacons",
+      "collection": "Witchlight",
+      "categoryKey": "journey.fires",
+      "categoryLabel": "Fey Beacons",
+      "categoryPath": "journey/fires",
+      "file": "journey/fires/fires.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Fey Beacons",
+        "Fey Beacons",
+        "Източната скала",
+        "Западната скала"
+      ],
+      "checksum": {
+        "sha256": "a4c4c00108488f6eac564224aad3c15cac03fdd749d1caaf9988f4625c328277"
+      }
+    },
+    {
+      "id": "witchlight.mine",
+      "title": "Brigganock Mine",
+      "collection": "Witchlight",
+      "categoryKey": "journey.mine",
+      "categoryLabel": "Brigganock Mine",
+      "categoryPath": "journey/mine",
+      "file": "journey/mine/mine.webp",
+      "grid": {
+        "cols": 29,
+        "rows": 21,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1160,
+        "height": 840
+      },
+      "tags": [
+        "Witchlight",
+        "Brigganock Mine",
+        "Brigganock Mine",
+        "Камъните на желанията",
+        "Подземният проход"
+      ],
+      "checksum": {
+        "sha256": "39c7259499806550f712d9f7fa9564e4318a3f97a03bb263c9ed03d23855ca20"
+      }
+    },
+    {
+      "id": "witchlight.horn",
+      "title": "Motherhorn",
+      "collection": "Witchlight",
+      "categoryKey": "journey.horn",
+      "categoryLabel": "Motherhorn",
+      "categoryPath": "journey/horn",
+      "file": "journey/horn/horn.webp",
+      "grid": {
+        "cols": 43,
+        "rows": 59,
+        "type": "square",
+        "feetPerCell": 10,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1720,
+        "height": 2360
+      },
+      "tags": [
+        "Witchlight",
+        "Motherhorn",
+        "Main Entrance",
+        "Amphitheater",
+        "Stage Left",
+        "Prop Storage",
+        "Prop Storage",
+        "Dressing Room",
+        "Performers’ Quarters",
+        "Oracular Library",
+        "Endelyn’s Mask Collection",
+        "Backdrop Hallway",
+        "Shadow Theater",
+        "Stage Workshop",
+        "Parts Storage",
+        "Worker Cells",
+        "Orrery of Tragedies",
+        "Theater Boxes",
+        "Theater Boxes",
+        "Darkling Balloon Dock",
+        "Prison",
+        "Audience Chamber",
+        "Viewing Gallery",
+        "Paper Birds and Hidden Belfry",
+        "Ornithopter Pad",
+        "Endelyn’s Room"
+      ],
+      "checksum": {
+        "sha256": "a91032ccefaf0718c81464520a3ec3f5394568f7b220dedc348115db406b77f6"
+      }
+    },
+    {
+      "id": "witchlight.palace",
+      "title": "Palace of Heart’s Desire · I",
+      "collection": "Witchlight",
+      "categoryKey": "journey.palace",
+      "categoryLabel": "Palace of Heart’s Desire · I",
+      "categoryPath": "journey/palace",
+      "file": "journey/palace/palace.webp",
+      "grid": {
+        "cols": 43,
+        "rows": 59,
+        "type": "square",
+        "feetPerCell": 10,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1720,
+        "height": 2360
+      },
+      "tags": [
+        "Witchlight",
+        "Palace of Heart’s Desire · I",
+        "Front Gate",
+        "Palace Garden",
+        "Pavilion",
+        "Standing Stones",
+        "Fountain of Awakening",
+        "Woodcutter’s Axe",
+        "Rose Garden",
+        "Maiden’s Pond",
+        "Envy’s Tower",
+        "Wrath’s Tower",
+        "Carriage House",
+        "Hall of Stars",
+        "Court of Storms",
+        "Spiral Staircases",
+        "Spiral Staircases",
+        "Spiral Staircases",
+        "Spiral Staircases",
+        "Servants’ Quarters",
+        "Palace Kitchen",
+        "Base of the Beanstalk",
+        "Banquet Hall",
+        "Dining Terrace",
+        "Aviary",
+        "Records Room",
+        "Ballroom",
+        "Round Table",
+        "Ruined Staterooms",
+        "Ruined Staterooms",
+        "Bathing Room",
+        "Changing Room",
+        "Armory",
+        "Library",
+        "Rug of White Roses",
+        "Sludge-Filled Tower",
+        "Throne Room"
+      ],
+      "checksum": {
+        "sha256": "ea752d4f78e0b94556153ca60e19377e1aa946f559f72d989ab3bd6147e4b430"
+      }
+    },
+    {
+      "id": "witchlight.spire",
+      "title": "Palace of Heart’s Desire · II–IV",
+      "collection": "Witchlight",
+      "categoryKey": "journey.spire",
+      "categoryLabel": "Palace of Heart’s Desire · II–IV",
+      "categoryPath": "journey/spire",
+      "file": "journey/spire/spire.webp",
+      "grid": {
+        "cols": 43,
+        "rows": 59,
+        "type": "square",
+        "feetPerCell": 10,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1720,
+        "height": 2360
+      },
+      "tags": [
+        "Witchlight",
+        "Palace of Heart’s Desire · II–IV",
+        "Spiral Staircases",
+        "Spiral Staircases",
+        "Spiral Staircases",
+        "Spiral Staircases",
+        "Minstrels’ Gallery",
+        "Glass Statues",
+        "Hall of Hatches",
+        "Flooded Hall",
+        "Costume Room",
+        "Dretch Nursery",
+        "Secret Library",
+        "Roost",
+        "Guest Wing",
+        "Guest Wing",
+        "Guest Wing",
+        "Guest Wing",
+        "Guest Wing",
+        "Talking Door",
+        "Laboratory",
+        "Mirror of Heart’s Desire",
+        "Jars of Time",
+        "Zybilna’s Bedroom",
+        "Dressing Room",
+        "Destroyed Study",
+        "Turrets",
+        "Turrets",
+        "Turrets",
+        "Turrets",
+        "Turrets",
+        "Turrets",
+        "Turrets",
+        "Black Book",
+        "Vault",
+        "Beanstalk Tower"
+      ],
+      "checksum": {
+        "sha256": "eee52170a677510db064fe4aab42d1b23f4cc3029b4292745e1e7a3cf1eaa072"
+      }
+    },
+    {
+      "id": "witchlight.midnight",
+      "title": "Тъмният карнавал",
+      "collection": "Witchlight",
+      "categoryKey": "journey.midnight",
+      "categoryLabel": "Тъмният карнавал",
+      "categoryPath": "journey/midnight",
+      "file": "journey/midnight/midnight.webp",
+      "grid": {
+        "cols": 35,
+        "rows": 25,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1400,
+        "height": 1000
+      },
+      "tags": [
+        "Witchlight",
+        "Тъмният карнавал",
+        "Спрелият часовник",
+        "Фургонът на Изолда",
+        "Закотвената шатра",
+        "Обратният път"
+      ],
+      "checksum": {
+        "sha256": "7797521caf64b1ccba8b7cf4101d3282a3961c07cb8ed2ae3356fd012c05fba2"
+      }
+    }
+  ]
+}

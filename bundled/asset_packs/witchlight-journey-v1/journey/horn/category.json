@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "categoryKey": "journey.horn",
+  "grid": {
+    "cols": 43,
+    "rows": 59,
+    "type": "square",
+    "feetPerCell": 10,
+    "pxPerCell": 40,
+    "offsetX": 0,
+    "offsetY": 0
+  },
+  "assets": [
+    {
+      "id": "witchlight.horn",
+      "file": "horn.webp"
+    }
+  ]
+}

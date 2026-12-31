@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "collections": {
+    "Witchlight": {
+      "groups": {
+        "Witchlight": {
+          "categories": [
+            {
+              "categoryKey": "journey.carnival",
+              "path": "journey/carnival"
+            },
+            {
+              "categoryKey": "journey.prismeer",
+              "path": "journey/prismeer"
+            },
+            {
+              "categoryKey": "journey.hither",
+              "path": "journey/hither"
+            },
+            {
+              "categoryKey": "journey.way",
+              "path": "journey/way"
+            },
+            {
+              "categoryKey": "journey.tower",
+              "path": "journey/tower"
+            },
+            {
+              "categoryKey": "journey.telemy",
+              "path": "journey/telemy"
+            },
+            {
+              "categoryKey": "journey.toll",
+              "path": "journey/toll"
+            },
+            {
+              "categoryKey": "journey.thither",
+              "path": "journey/thither"
+            },
+            {
+              "categoryKey": "journey.cave",
+              "path": "journey/cave"
+            },
+            {
+              "categoryKey": "journey.oak",
+              "path": "journey/oak"
+            },
+            {
+              "categoryKey": "journey.pool",
+              "path": "journey/pool"
+            },
+            {
+              "categoryKey": "journey.glade",
+              "path": "journey/glade"
+            },
+            {
+              "categoryKey": "journey.loom",
+              "path": "journey/loom"
+            },
+            {
+              "categoryKey": "journey.yon",
+              "path": "journey/yon"
+            },
+            {
+              "categoryKey": "journey.pass",
+              "path": "journey/pass"
+            },
+            {
+              "categoryKey": "journey.henge",
+              "path": "journey/henge"
+            },
+            {
+              "categoryKey": "journey.fires",
+              "path": "journey/fires"
+            },
+            {
+              "categoryKey": "journey.mine",
+              "path": "journey/mine"
+            },
+            {
+              "categoryKey": "journey.horn",
+              "path": "journey/horn"
+            },
+            {
+              "categoryKey": "journey.palace",
+              "path": "journey/palace"
+            },
+            {
+              "categoryKey": "journey.spire",
+              "path": "journey/spire"
+            },
+            {
+              "categoryKey": "journey.midnight",
+              "path": "journey/midnight"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

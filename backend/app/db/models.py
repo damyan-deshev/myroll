@@ -19,6 +19,9 @@ class AppMeta(Base):
 class Campaign(Base):
     __tablename__ = "campaigns"
 
+    npc_profiles_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
+    npc_names_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
+
     id: Mapped[str] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -337,6 +340,8 @@ class SceneMapToken(Base):
     z_index: Mapped[int] = mapped_column(default=0, nullable=False)
     surface: Mapped[str | None] = mapped_column()
     miniature: Mapped[str | None] = mapped_column()
+    boxed_unit: Mapped[float | None] = mapped_column()
+    cast_key: Mapped[str | None] = mapped_column()
     visibility: Mapped[str] = mapped_column(default="gm_only", nullable=False)
     label_visibility: Mapped[str] = mapped_column(default="gm_only", nullable=False)
     shape: Mapped[str] = mapped_column(default="circle", nullable=False)
@@ -495,6 +500,7 @@ class CombatEncounter(Base):
 
 class Combatant(Base):
     __tablename__ = "combatants"
+    cast_key: Mapped[str | None] = mapped_column()
     __table_args__ = (
         CheckConstraint(
             "disposition in ('pc', 'ally', 'neutral', 'enemy', 'hazard', 'other')",

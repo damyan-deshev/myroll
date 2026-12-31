@@ -1,3 +1,4 @@
+import {word} from "./map/living/witchlight/words";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -194,8 +195,8 @@ export function GmWorkflow({ state, panels: P }: { state: GmWorkspaceState; pane
     <main className="flow-main">
       {campaignsQuery.isLoading ? <p role="status">Зареждане на кампаниите…</p> : null}
       {shared.campaigns.length ? <div className="flow-context">
-        <label>Кампания<select aria-label="Кампания" value={shared.selectedCampaignId ?? ""} onChange={e => shared.setSelectedCampaignId(e.target.value)}>{shared.campaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label>Сесия<select aria-label="Сесия" value={session?.id ?? ""} onChange={e => shared.setSelectedSessionId(e.target.value)}><option value="" disabled>Избери сесия</option>{sessionList.map(s => <option key={s.id} value={s.id}>{s.title}{s.ended_at ? " · приключена" : ""}</option>)}</select></label>
+        <label>Кампания<select aria-label="Кампания" value={shared.selectedCampaignId ?? ""} onChange={e => shared.setSelectedCampaignId(e.target.value)}>{shared.campaigns.map(c => <option key={c.id} value={c.id}>{word(c.name)}</option>)}</select></label>
+        <label>Сесия<select aria-label="Сесия" value={session?.id ?? ""} onChange={e => shared.setSelectedSessionId(e.target.value)}><option value="" disabled>Избери сесия</option>{sessionList.map(s => <option key={s.id} value={s.id}>{word(s.title)}{s.ended_at ? " · приключена" : ""}</option>)}</select></label>
         <button className="flow-quiet" disabled={!creationReady} onClick={() => beginCreate("session")}><Plus size={15} />Нова сесия</button>
       </div> : null}
 
@@ -222,7 +223,7 @@ export function GmWorkflow({ state, panels: P }: { state: GmWorkspaceState; pane
 
       {!settings && !creating && shared.selectedCampaign ? <>
         <div className="flow-session-heading">
-          <div><span className="flow-eyebrow">{view === "prep" ? "Подготовка" : view === "play" ? "На масата" : "Материали на кампанията"}</span><h1>{view === "materials" ? shared.selectedCampaign.name : session?.title ?? "Твоята кампания"}</h1>{session?.ended_at && view !== "materials" ? <p className="muted">Приключена сесия · можеш да я продължиш или да започнеш нова.</p> : null}</div>
+          <div><span className="flow-eyebrow">{view === "prep" ? "Подготовка" : view === "play" ? "На масата" : "Материали на кампанията"}</span><h1>{view === "materials" ? word(shared.selectedCampaign.name) : word(session?.title ?? "Твоята кампания")}</h1>{session?.ended_at && view !== "materials" ? <p className="muted">Приключена сесия · можеш да я продължиш или да започнеш нова.</p> : null}</div>
           {session ? <div className="flow-actions">
             {!finishing && view !== "materials" && !(view === "play" && isPlaying) ? <button className="flow-primary" disabled={start.isPending || !shared.workspaceReady} onClick={() => { if (confirmDiscardUnsavedChanges()) start.mutate({ sessionId: session.id, campaignId: session.campaign_id, sceneId: shared.selectedSceneId }); }}><Play size={16} />{start.isPending ? "Отваряне…" : isPlaying ? "Продължи играта" : session.starts_at ? "Продължи сесията" : "Започни игра"}</button> : null}
             {view === "play" && !finishing ? <button disabled={!shared.workspaceReady} onClick={() => { if (confirmDiscardUnsavedChanges()) setFinishing(true); }}>Приключи сесия</button> : null}
@@ -239,7 +240,7 @@ export function GmWorkflow({ state, panels: P }: { state: GmWorkspaceState; pane
             <section className="flow-card"><SessionJournal key={session.id} campaignId={shared.selectedCampaignId!} session={session} mode="prep" /></section>
             <Card title="Сцени и материали">
               <p className="muted">Добави само това, което ще ти потрябва. Можеш да водиш и без сцени.</p>
-              <div className="flow-scene-list">{scenes.map(s => <button key={s.id} className={scene?.id === s.id ? "selected" : ""} onClick={() => shared.setSelectedSceneId(s.id)}>{s.title}<small>{s.summary}</small></button>)}</div>
+              <div className="flow-scene-list">{scenes.map(s => <button key={s.id} className={scene?.id === s.id ? "selected" : ""} onClick={() => shared.setSelectedSceneId(s.id)}>{word(s.title)}<small>{s.summary}</small></button>)}</div>
               <button className="flow-quiet" disabled={!creationReady} onClick={() => beginCreate("scene")}><Plus size={16} />Добави сцена</button>
               <div className="flow-tool-buttons"><button onClick={() => chooseTool("map")}><Map size={17} />Карта</button><button onClick={() => chooseTool("notes")}><FileText size={17} />Бележки</button><button onClick={() => chooseTool("actors")}><Users size={17} />Персонажи</button></div>
               <button className="flow-quiet" onClick={() => chooseTool("assistant")}>Помощ с резюмето</button>
@@ -250,7 +251,7 @@ export function GmWorkflow({ state, panels: P }: { state: GmWorkspaceState; pane
 
           {view === "play" ? <>
             <div className="flow-play-tools">
-              {scenes.length ? <label>Сцена<select aria-label="Сцена" value={scene?.id ?? ""} onChange={e => shared.setSelectedSceneId(e.target.value)}>{scenes.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label> : null}
+              {scenes.length ? <label>Сцена<select aria-label="Сцена" value={scene?.id ?? ""} onChange={e => shared.setSelectedSceneId(e.target.value)}>{scenes.map(s => <option key={s.id} value={s.id}>{word(s.title)}</option>)}</select></label> : null}
               <div className="flow-tabs" role="group" aria-label="Инструменти за игра">{(["map", "notes", "actors", "combat"] as Tool[]).map(t => <button key={t} aria-pressed={tool === t} onClick={() => chooseTool(t)}>{t === "combat" ? <Swords size={15} /> : null}{titles[t]}</button>)}</div>
               <button className="flow-quiet" disabled={!creationReady} onClick={() => beginCreate("scene")}>Нова сцена</button>
             </div>

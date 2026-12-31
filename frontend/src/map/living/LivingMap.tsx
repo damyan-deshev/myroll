@@ -1,25 +1,16 @@
+import { word, figureName } from "./witchlight/words";
 import { createPortal } from "react-dom";
-import { atlasEntry, DOWNFALL, LAKE, HOUSE, downfallPieces } from "./catalog";
+import { atlasEntry, DOWNFALL, LAKE, HOUSE, downfallPieces, isJourney, journey } from "./catalog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  Camera,
-  Expand,
-  GripVertical,
-  Minus,
-  Pause,
-  Play,
-  Plus,
-  RotateCcw,
-  RotateCw,
-  Shrink,
-  Undo2
-} from "lucide-react";
+import { Camera, Expand, Minus, Pause, Play, Plus, RotateCcw, RotateCw, Shrink, Undo2 } from "lucide-react";
 import { ApiError } from "../../api";
 import type { Landing, MapRenderPayload, SceneMapToken, TerrainResult } from "../../types";
 import { renderTokensFromSceneTokens } from "../tokenProjection";
 import { MapRenderer } from "../MapRenderer";
 import type { Action, Board, View } from "./runtime.js";
 import "./living.css";
+import { FigureCase, Portrait, type CaseControls } from "./FigureCase";
+import { Journey } from "./witchlight/Journey";
 
 type Move = { id: string; target: Landing };
 const entries: Record<string, string> = {
@@ -77,6 +68,9 @@ const vignettes = {
   bronze: "Бронзовата жаба"
 };
 type Edit = {
+  campaignId?: string;
+  tray?: CaseControls;
+  visit?(key: string, spot: string): void;
   initialSection?: string;
   threshold?: string;
   setThreshold?(key: string): void;
@@ -128,6 +122,8 @@ export function LivingMap(props: Props) {
 
 function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
   const entry = atlasEntry(payload.terrain);
+  const area = isJourney(entry?.id) ? entry.id.slice(6, -3) : "";
+  const book = journey[area];
   const lake = entry?.id === LAKE;
   const house = entry?.id === HOUSE;
   const downfall = entry?.id === DOWNFALL || lake;
@@ -184,7 +180,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
       await edit.cross(version, key, id);
       if (piece) {
         setUndo(null);
-        setHint(piece.name + " → " + (house ? "Downfall · D12" : entries[key]));
+        setHint(figureName(piece) + " → " + (house ? "Даунфол · D12" : entries[key]));
       }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Преминаването не беше записано.");
@@ -235,6 +231,15 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
           {
             editable: !!edit,
             initialSection: edit?.initialSection as Action | undefined,
+            transfer: (id, version, target) => {
+              const editor = latest.current.edit;
+              if (!editor?.tray || editor.version !== version || busy.current) return;
+              const t = (target ? editor.tray.items : editor.tray.table).find((p) => p.id === id);
+              if (t) {
+                setUndo(null);
+                editor.tray.transfer(t, target);
+              }
+            },
             passage: (id, key, version) => void latest.current.cross(key, version, id),
             demo,
             ready: () => setReady(true),
@@ -290,64 +295,74 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
     setView("cine");
     setDrift(false);
   }
-  const shortcuts = house ? (
-    <>
-      <select
-        aria-label="Колибата на Бавлорна"
-        value={section}
-        onChange={(e) => visit(e.currentTarget.value as Action)}
-      >
-        <option value="south">{edit || remote || demo ? "Градината пред колибата" : "Вход"}</option>
-        {[1, 2, 3].map((n) => (
-          <optgroup key={n} label={"Етаж " + n}>
-            <option value={"F" + n}>Етаж {n}</option>
-            {rooms.map(
-              (name, i) =>
-                (i < 6 ? 1 : i < 17 ? 2 : 3) === n && (
-                  <option key={i} value={"B" + (i + 1)}>
-                    B{i + 1}
-                    {edit || remote ? " · " + name : ""}
-                  </option>
-                )
-            )}
-          </optgroup>
-        ))}
-        {(edit || remote || demo) && (
-          <optgroup label="Близък кадър">
-            {Object.entries(vignettes).map(([k, t]) => (
-              <option key={k} value={k}>
-                {t}
-              </option>
-            ))}
-          </optgroup>
-        )}
-      </select>
-    </>
-  ) : lake ? (
-    <>
-      <button
-        aria-pressed={section === "close"}
-        onClick={() => visit(section === "close" ? "lake" : "close")}
-      >
-        {section === "close" ? "Виж Downfall" : "D4–D6"}
-      </button>
-      <select
-        aria-label="Локация в Downfall"
-        value={section}
-        onChange={(e) => visit(e.currentTarget.value as Action)}
-      >
-        <option value="lake">Downfall</option>
-        <option value="close">D4–D6</option>
-        <option value="route">По простора</option>
-        {sites.map((label, i) => (
-          <option key={label} value={`D${i + 1}`}>
-            D{i + 1}
-            {edit || remote ? ` · ${label}` : ""}
+  const shortcuts =
+    book && (edit || remote || demo) ? (
+      <select aria-label="Място в картата" value={section} onChange={(e) => visit(e.target.value as Action)}>
+        <option value="spot-all">{book.title} · Общо</option>
+        {book.places.map(([id, label]) => (
+          <option key={id} value={"spot-" + id}>
+            {id} · {label}
           </option>
         ))}
       </select>
-    </>
-  ) : null;
+    ) : house ? (
+      <>
+        <select
+          aria-label="Колибата на Бавлорна"
+          value={section}
+          onChange={(e) => visit(e.currentTarget.value as Action)}
+        >
+          <option value="south">{edit || remote || demo ? "Градината пред колибата" : "Вход"}</option>
+          {[1, 2, 3].map((n) => (
+            <optgroup key={n} label={"Етаж " + n}>
+              <option value={"F" + n}>Етаж {n}</option>
+              {rooms.map(
+                (name, i) =>
+                  (i < 6 ? 1 : i < 17 ? 2 : 3) === n && (
+                    <option key={i} value={"B" + (i + 1)}>
+                      B{i + 1}
+                      {edit || remote ? " · " + name : ""}
+                    </option>
+                  )
+              )}
+            </optgroup>
+          ))}
+          {(edit || remote || demo) && (
+            <optgroup label="Близък кадър">
+              {Object.entries(vignettes).map(([k, t]) => (
+                <option key={k} value={k}>
+                  {t}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+      </>
+    ) : lake ? (
+      <>
+        <button
+          aria-pressed={section === "close"}
+          onClick={() => visit(section === "close" ? "lake" : "close")}
+        >
+          {section === "close" ? "Виж Даунфол" : "D4–D6"}
+        </button>
+        <select
+          aria-label="Локация в Даунфол"
+          value={section}
+          onChange={(e) => visit(e.currentTarget.value as Action)}
+        >
+          <option value="lake">Даунфол</option>
+          <option value="close">D4–D6</option>
+          <option value="route">По простора</option>
+          {sites.map((label, i) => (
+            <option key={label} value={`D${i + 1}`}>
+              D{i + 1}
+              {edit || remote ? ` · ${label}` : ""}
+            </option>
+          ))}
+        </select>
+      </>
+    ) : null;
   const playing = live ? "Пауза на атмосферата" : "Съживи сцената";
   return (
     <div ref={stage} className={`living-board ${edit ? "living-gm" : "living-player"}`} data-ready={ready}>
@@ -362,7 +377,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
           role="status"
           className="living-cover"
           style={
-            layered && !payload.fog?.enabled && !((downfall || house) && !edit && !demo)
+            layered && !payload.fog?.enabled && !((downfall || house || book) && !edit && !demo)
               ? {
                   backgroundImage: `linear-gradient(#080b12aa,#080b12bb), url(${entry?.image ?? "/terrain/obsidian-v1/preview.jpg"})`
                 }
@@ -411,7 +426,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                   </button>
                 )
             )}
-            {house && !remote && shortcuts}
+            {(book || house) && !remote && shortcuts}
             {downfall && (
               <>
                 {!remote && shortcuts}
@@ -494,6 +509,16 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                   {error || hint}
                 </div>
               )}
+              {(book || lake || house) && edit.visit && edit.campaignId && (
+                <Journey
+                  key={section}
+                  area={area || (lake ? "lake" : "house")}
+                  campaignId={edit.campaignId}
+                  section={section}
+                  disabled={pending || !edit.version}
+                  go={edit.visit}
+                />
+              )}
               {(lake || house) && edit.cross && (
                 <div className="house-access">
                   {house &&
@@ -526,15 +551,33 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                     disabled={pending || !edit.version}
                     className="threshold-cross"
                     data-threshold={edit.threshold}
-                    title={house ? "Излез в Downfall" : "Влез в колибата"}
+                    title={house ? "Излез в Даунфол" : "Влез в колибата"}
                     onClick={() => void cross(edit.threshold!, edit.version)}
                   >
-                    {house ? "Към Downfall" : "Влез в колибата"} ↗
+                    {house ? "Към Даунфол" : "Влез в колибата"} ↗
                   </button>
                   <small>Пусни фигурка тук</small>
                 </div>
               )}
               <div className="living-roster">
+                {edit.tray && (
+                  <FigureCase
+                    tray={edit.tray}
+                    drag={(token, e) =>
+                      board.current?.unpack(renderTokensFromSceneTokens([token])[0], e.nativeEvent)
+                    }
+                  />
+                )}
+                {book && (
+                  <select aria-label="Група фигурки" value={group} onChange={(e) => setGroup(e.target.value)}>
+                    <option value="">Всички · {edit.tokens.length}</option>
+                    {book.places.map(([id, name]) => (
+                      <option key={id} value={"@" + name}>
+                        {id} · {name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {house && (
                   <select
                     aria-label="Група фигурки"
@@ -545,7 +588,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                     }}
                   >
                     <option value="">Всички · {edit.tokens.length}</option>
-                    <option value="visitors">Гости от Downfall</option>
+                    <option value="visitors">Гости от Даунфол</option>
                     {rooms.map((title, i) => (
                       <option key={i} value={"B" + (i + 1) + " ·"}>
                         B{i + 1} · {title}
@@ -582,14 +625,16 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                   .filter(
                     (t) =>
                       !group ||
-                      (group === "visitors"
-                        ? !/^B\d+ ·/.test(t.name)
-                        : group.startsWith("D") || group.startsWith("B")
-                          ? t.name.startsWith(group)
-                          : group === "party"
-                            ? !Object.hasOwn(downfallPieces, t.miniature ?? "")
-                            : (!lake || !/^D\d+ ·/.test(t.name)) &&
-                              group.split(" ").includes(t.miniature ?? ""))
+                      (group.startsWith("@")
+                        ? locations[t.id]?.startsWith(group.slice(1) + " · ")
+                        : group === "visitors"
+                          ? !/^B\d+ ·/.test(t.name)
+                          : group.startsWith("D") || group.startsWith("B")
+                            ? t.name.startsWith(group)
+                            : group === "party"
+                              ? !Object.hasOwn(downfallPieces, t.miniature ?? "")
+                              : (!lake || !/^D\d+ ·/.test(t.name)) &&
+                                group.split(" ").includes(t.miniature ?? ""))
                   )
                   .map((t) => (
                     <button
@@ -599,11 +644,11 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                       onPointerDown={(e) => board.current?.begin(t.id, e.nativeEvent)}
                       title="Влачи до желаното поле"
                     >
-                      <GripVertical color={t.color} />
+                      <Portrait token={t} />
                       <span>
-                        {t.name}
+                        {figureName(t)}
                         {t.visibility === "gm_only"
-                          ? " · GM"
+                          ? " · Водещ"
                           : t.visibility === "hidden_until_revealed"
                             ? " · Мъгла"
                             : ""}
@@ -611,7 +656,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                       </span>
                     </button>
                   ))}
-                {layered && edit.version && edit.tokens.length === 0 && (
+                {layered && !book && edit.version && edit.tokens.length === 0 && (
                   <button
                     className="living-add"
                     disabled={pending}

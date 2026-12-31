@@ -1,3 +1,5 @@
+import { word } from "./witchlight/words";
+import places from "../../../../bundled/terrain/witchlight/index.json";
 import type { BundledMap } from "../../types";
 import plans from "virtual:myroll-atlas";
 import landscapes from "../../../../bundled/terrain/atlas-v1/landscapes.json";
@@ -44,7 +46,41 @@ export const lakePieces = {
   sprite: "Фея",
   elf: "Octavian"
 };
+export const journeyPieces = {
+  ape: "Маймунка",
+  bard: "Бард",
+  can: "Масльонка",
+  cat: "Котка",
+  child: "Дете",
+  flower: "Глухарче",
+  goblin: "Гоблин",
+  guard: "Страж",
+  hag: "Скабата",
+  hand: "Помощник",
+  harengon: "Харенгон",
+  horse: "Конче",
+  light: "Мистър Лайт",
+  lion: "Лъв",
+  mask: "Марионетка",
+  mime: "Мим",
+  miner: "Миньор",
+  owl: "Бухал",
+  queen: "Архфея",
+  seer: "Енделин",
+  siren: "Русалка",
+  snail: "Охлюв",
+  snake: "Змия",
+  soldier: "Тенекиен войник",
+  stag: "Елен",
+  swan: "Лебед",
+  treefolk: "Дърво",
+  unicorn: "Еднорог",
+  watch: "Мистър Уич",
+  witch: "Чародей",
+  wyrm: "Джабъруок"
+};
 export const downfallPieces = {
+  ...journeyPieces,
   ...lakePieces,
   ...housePieces,
   clapperclaw: "Clapperclaw",
@@ -60,14 +96,37 @@ export const downfallPieces = {
 export function isDownfallPiece(key: unknown): key is keyof typeof downfallPieces {
   return typeof key === "string" && Object.hasOwn(downfallPieces, key);
 }
-export type AtlasId = BaseId | typeof DOWNFALL | typeof LAKE | typeof HOUSE | `relief-${string}-v1`;
+export type JourneyId = `witch-${keyof typeof places}-v1`;
+export function isJourney(id: unknown): id is JourneyId {
+  return (
+    typeof id === "string" &&
+    id.startsWith("witch-") &&
+    id.endsWith("-v1") &&
+    Object.hasOwn(places, id.slice(6, -3))
+  );
+}
+type JourneyIndex = { title: string; overview: boolean; page: number; places: (string | number)[][] };
+export const originalJourney: Record<string, JourneyIndex> = places;
+export const journey: Record<string, JourneyIndex> = Object.fromEntries(
+  Object.entries(originalJourney).map(([k, b]) => [
+    k,
+    { ...b, title: word(b.title), places: b.places.map(([id, n, ...rest]) => [id, word(String(n)), ...rest]) }
+  ])
+);
+export type AtlasId =
+  | JourneyId
+  | BaseId
+  | typeof DOWNFALL
+  | typeof LAKE
+  | typeof HOUSE
+  | `relief-${string}-v1`;
 
 function baseId(id: string) {
   return id.replace(/^relief-/, "rise-") as BaseId;
 }
 
 export function isAtlas(id: unknown): id is AtlasId {
-  if (id === DOWNFALL || id === LAKE || id === HOUSE) return true;
+  if (isJourney(id) || id === DOWNFALL || id === LAKE || id === HOUSE) return true;
   if (typeof id !== "string") return false;
   const base = baseId(id);
   return Object.hasOwn(plans, base) && (base === id || !!plans[base].landscape);
@@ -75,11 +134,26 @@ export function isAtlas(id: unknown): id is AtlasId {
 
 export function atlasEntry(id: unknown) {
   if (!isAtlas(id)) return;
+  if (isJourney(id)) {
+    const book = journey[id.slice(6, -3)];
+    return {
+      id,
+      title: book.title,
+      about: book.places.map((p) => p[1]).join(" · "),
+      image: `/terrain/witchlight/${id}.jpg`,
+      levels: 1,
+      isNew: true,
+      natural: undefined,
+      reliefId: undefined,
+      boss: false,
+      crawl: false
+    };
+  }
   if (id === HOUSE)
     return {
       id,
       title: "Колибата на Бавлорна · B1–B19",
-      about: "Три етажа над езерото · Downfall",
+      about: "Три етажа над езерото · Даунфол",
       image: "/terrain/downfall-v1/cottage.jpg",
       levels: 3,
       isNew: true,
@@ -91,11 +165,11 @@ export function atlasEntry(id: unknown) {
   if (id === DOWNFALL || id === LAKE)
     return {
       id,
-      title: id === LAKE ? "Downfall · D1–D19" : "Downfall · D4–D6",
+      title: word(id === LAKE ? "Downfall · D1–D19" : "Downfall · D4–D6"),
       about:
         id === LAKE
           ? "Езерото, четирите простора и колибата на Бавлорна"
-          : "Фабриката, говорещият мост и дворът на Gullop XIX",
+          : "Фабриката, говорещият мост и дворът на Гълток XIX",
       image: id === LAKE ? "/terrain/downfall-v1/lake.jpg" : "/terrain/downfall-v1/preview.jpg",
       levels: 2,
       isNew: true,
@@ -134,8 +208,9 @@ export function catalogEntry(map: BundledMap) {
   const image = entry?.image ?? (court ? "/terrain/obsidian-v1/preview.jpg" : undefined);
   const levels = entry?.levels ?? (court ? 3 : undefined);
   const encounter = entry?.boss ? "Бос" : entry?.crawl ? "Подземие" : "";
-  const label =
-    map.terrain === HOUSE
+  const label = isJourney(map.terrain)
+    ? "3D · Вещерска светлина"
+    : map.terrain === HOUSE
       ? "3D · B1–B19"
       : map.terrain === LAKE
         ? "3D · D1–D19"

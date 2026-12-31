@@ -1,0 +1,1314 @@
+{
+  "carnival": {
+    "title": "Witchlight Carnival",
+    "page": 35,
+    "overview": false,
+    "places": [
+      [
+        "C1",
+        "Билетна каса · Ticket Booth",
+        37,
+        ""
+      ],
+      [
+        "C2",
+        "Голямата шатра · Big Top",
+        38,
+        ""
+      ],
+      [
+        "C3",
+        "Чаени мехури · Bubble-Pop Teapot",
+        40,
+        ""
+      ],
+      [
+        "C4",
+        "Парният орган · Calliope",
+        41,
+        ""
+      ],
+      [
+        "C5",
+        "Въртележката · Carousel",
+        41,
+        ""
+      ],
+      [
+        "C6",
+        "Водни кончета · Dragonfly Rides",
+        43,
+        ""
+      ],
+      [
+        "C7",
+        "Пирът · Feasting Orchard",
+        45,
+        ""
+      ],
+      [
+        "C8",
+        "Гондолите · Gondola Swans",
+        46,
+        ""
+      ],
+      [
+        "C9",
+        "Залата с илюзиите · Hall of Illusions",
+        46,
+        "way.Q1"
+      ],
+      [
+        "C10",
+        "Изгубени вещи · Lost Property",
+        48,
+        ""
+      ],
+      [
+        "C11",
+        "Кралството на пикситата · Pixie Kingdom",
+        50,
+        ""
+      ],
+      [
+        "C12",
+        "Мистериозната мина · Mystery Mine",
+        49,
+        ""
+      ],
+      [
+        "C13",
+        "Сребърното езеро · Silversong Lake",
+        51,
+        ""
+      ],
+      [
+        "C14",
+        "Надбягване с охлюви · Snail Racing",
+        56,
+        ""
+      ],
+      [
+        "C15",
+        "Фургоните · Staff Area",
+        58,
+        ""
+      ],
+      [
+        "C16",
+        "Малки павилиони · Small Stalls",
+        53,
+        ""
+      ]
+    ]
+  },
+  "prismeer": {
+    "title": "Prismeer",
+    "page": 71,
+    "overview": true,
+    "places": [
+      [
+        "R1",
+        "Hither",
+        75,
+        "hither"
+      ],
+      [
+        "R2",
+        "Thither",
+        119,
+        "thither"
+      ],
+      [
+        "R3",
+        "Yon",
+        159,
+        "yon"
+      ],
+      [
+        "R4",
+        "Palace of Heart’s Desire",
+        206,
+        "palace.P1"
+      ]
+    ]
+  },
+  "hither": {
+    "title": "Hither",
+    "page": 75,
+    "overview": true,
+    "places": [
+      [
+        "H1",
+        "Кралският път · Queen’s Way",
+        76,
+        "way.Q1"
+      ],
+      [
+        "H2",
+        "Наклонената кула · Slanty Tower",
+        82,
+        "tower"
+      ],
+      [
+        "H3",
+        "Хълмът · Telemy Hill",
+        84,
+        "telemy"
+      ],
+      [
+        "H4",
+        "Бандитският път · Brigands’ Tollway",
+        86,
+        "toll"
+      ],
+      [
+        "H5",
+        "Downfall",
+        92,
+        "lake.D1"
+      ]
+    ]
+  },
+  "way": {
+    "title": "Queen’s Way",
+    "page": 76,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Queen’s Way",
+        76,
+        ""
+      ],
+      [
+        "Q2",
+        "Падащият балон",
+        76,
+        "tower"
+      ],
+      [
+        "Q3",
+        "Разбойниците",
+        77,
+        ""
+      ]
+    ]
+  },
+  "tower": {
+    "title": "Slanty Tower",
+    "page": 82,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Slanty Tower",
+        82,
+        ""
+      ],
+      [
+        "Q2",
+        "Трънаците",
+        82,
+        ""
+      ],
+      [
+        "Q3",
+        "Кошът на балона",
+        83,
+        ""
+      ]
+    ]
+  },
+  "telemy": {
+    "title": "Telemy Hill",
+    "page": 84,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Telemy Hill",
+        84,
+        ""
+      ],
+      [
+        "Q2",
+        "Говорещите дървета",
+        84,
+        ""
+      ],
+      [
+        "Q3",
+        "Трюфелите",
+        84,
+        ""
+      ]
+    ]
+  },
+  "toll": {
+    "title": "Brigands’ Tollway",
+    "page": 86,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Brigands’ Tollway",
+        86,
+        ""
+      ],
+      [
+        "Q2",
+        "Дъсченият път",
+        86,
+        ""
+      ],
+      [
+        "Q3",
+        "Салът",
+        86,
+        ""
+      ]
+    ]
+  },
+  "thither": {
+    "title": "Thither",
+    "page": 119,
+    "overview": true,
+    "places": [
+      [
+        "T1",
+        "Ауреон · Nib’s Cave",
+        126,
+        "cave"
+      ],
+      [
+        "T2",
+        "Little Oak",
+        127,
+        "oak"
+      ],
+      [
+        "T3",
+        "Wayward Pool",
+        131,
+        "pool"
+      ],
+      [
+        "T4",
+        "Loomlurch",
+        139,
+        "loom.L1"
+      ],
+      [
+        "R1",
+        "Самодивски кръг 1",
+        119,
+        "glade"
+      ],
+      [
+        "R2",
+        "Самодивски кръг 2",
+        119,
+        "glade"
+      ],
+      [
+        "R3",
+        "Самодивски кръг 3",
+        119,
+        "glade"
+      ],
+      [
+        "R4",
+        "Самодивски кръг 4",
+        119,
+        "glade"
+      ],
+      [
+        "R5",
+        "Самодивски кръг 5",
+        119,
+        "glade"
+      ],
+      [
+        "R6",
+        "Самодивски кръг 6",
+        119,
+        "glade"
+      ],
+      [
+        "R7",
+        "Самодивски кръг 7",
+        119,
+        "glade"
+      ]
+    ]
+  },
+  "cave": {
+    "title": "Nib’s Cave",
+    "page": 126,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Nib’s Cave",
+        126,
+        ""
+      ],
+      [
+        "Q2",
+        "Златните кълбета",
+        126,
+        ""
+      ],
+      [
+        "Q3",
+        "Чекръкът",
+        126,
+        ""
+      ]
+    ]
+  },
+  "oak": {
+    "title": "Little Oak",
+    "page": 127,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Little Oak",
+        127,
+        ""
+      ],
+      [
+        "Q2",
+        "Лагерът",
+        129,
+        ""
+      ],
+      [
+        "Q3",
+        "Планът за Лумлърч",
+        129,
+        "loom.L1"
+      ]
+    ]
+  },
+  "pool": {
+    "title": "Wayward Pool",
+    "page": 131,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Wayward Pool",
+        131,
+        ""
+      ],
+      [
+        "Q2",
+        "Огънят на острова",
+        131,
+        ""
+      ],
+      [
+        "Q3",
+        "Могилата на Елдалор",
+        131,
+        ""
+      ]
+    ]
+  },
+  "glade": {
+    "title": "Fairy Ring",
+    "page": 119,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Fairy Ring",
+        119,
+        ""
+      ],
+      [
+        "Q2",
+        "Горската пътека",
+        122,
+        ""
+      ],
+      [
+        "Q3",
+        "Под гъбите",
+        122,
+        ""
+      ]
+    ]
+  },
+  "loom": {
+    "title": "Loomlurch",
+    "page": 139,
+    "overview": false,
+    "places": [
+      [
+        "L1",
+        "Root Bridges",
+        139,
+        ""
+      ],
+      [
+        "L1b",
+        "Root Bridges",
+        139,
+        ""
+      ],
+      [
+        "L2",
+        "Goblin Market",
+        140,
+        ""
+      ],
+      [
+        "L3",
+        "Parlor",
+        141,
+        ""
+      ],
+      [
+        "L4",
+        "Workshop",
+        142,
+        ""
+      ],
+      [
+        "L5",
+        "Granny Nightshade’s Garden",
+        143,
+        ""
+      ],
+      [
+        "L5b",
+        "Granny Nightshade’s Garden",
+        143,
+        ""
+      ],
+      [
+        "L6",
+        "Rocking Horse",
+        144,
+        ""
+      ],
+      [
+        "L7",
+        "Tin Soldier Barracks",
+        145,
+        ""
+      ],
+      [
+        "L8",
+        "Workhouse Dormitory",
+        146,
+        ""
+      ],
+      [
+        "L9",
+        "Sewing Room",
+        147,
+        ""
+      ],
+      [
+        "L10",
+        "Cupboards",
+        147,
+        ""
+      ],
+      [
+        "L11",
+        "Family Tree",
+        148,
+        ""
+      ],
+      [
+        "L12",
+        "Textile Mill",
+        149,
+        ""
+      ],
+      [
+        "L13",
+        "Granny Nightshade’s Kitchen",
+        149,
+        ""
+      ],
+      [
+        "L14",
+        "Study",
+        151,
+        ""
+      ],
+      [
+        "L15",
+        "Redcap Patch",
+        152,
+        ""
+      ],
+      [
+        "L16",
+        "Granny Nightshade’s Bedroom",
+        152,
+        ""
+      ],
+      [
+        "L17",
+        "Aviary",
+        154,
+        ""
+      ]
+    ]
+  },
+  "yon": {
+    "title": "Yon",
+    "page": 159,
+    "overview": true,
+    "places": [
+      [
+        "Y1",
+        "Срещата с Амидор",
+        160,
+        "pass"
+      ],
+      [
+        "Y2",
+        "Lockbury Henge",
+        167,
+        "henge"
+      ],
+      [
+        "Y3",
+        "Fey Beacons",
+        169,
+        "fires"
+      ],
+      [
+        "Y4",
+        "Brigganock Mine",
+        171,
+        "mine"
+      ],
+      [
+        "Y5",
+        "Motherhorn",
+        181,
+        "horn.M1"
+      ]
+    ]
+  },
+  "pass": {
+    "title": "Amidor & Gleam",
+    "page": 160,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Amidor & Gleam",
+        160,
+        ""
+      ],
+      [
+        "Q2",
+        "Билото",
+        162,
+        ""
+      ],
+      [
+        "Q3",
+        "Заслонът",
+        162,
+        ""
+      ]
+    ]
+  },
+  "henge": {
+    "title": "Lockbury Henge",
+    "page": 167,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Lockbury Henge",
+        167,
+        ""
+      ],
+      [
+        "Q2",
+        "Процепът",
+        167,
+        ""
+      ],
+      [
+        "Q3",
+        "Мълниеотвод",
+        167,
+        ""
+      ]
+    ]
+  },
+  "fires": {
+    "title": "Fey Beacons",
+    "page": 169,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Fey Beacons",
+        169,
+        ""
+      ],
+      [
+        "Q2",
+        "Източната скала",
+        169,
+        ""
+      ],
+      [
+        "Q3",
+        "Западната скала",
+        169,
+        ""
+      ]
+    ]
+  },
+  "mine": {
+    "title": "Brigganock Mine",
+    "page": 171,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Brigganock Mine",
+        171,
+        ""
+      ],
+      [
+        "Q2",
+        "Камъните на желанията",
+        173,
+        ""
+      ],
+      [
+        "Q3",
+        "Подземният проход",
+        175,
+        "horn.M12"
+      ]
+    ]
+  },
+  "horn": {
+    "title": "Motherhorn",
+    "page": 181,
+    "overview": false,
+    "places": [
+      [
+        "M1",
+        "Main Entrance",
+        181,
+        ""
+      ],
+      [
+        "M2",
+        "Amphitheater",
+        182,
+        ""
+      ],
+      [
+        "M3",
+        "Stage Left",
+        183,
+        ""
+      ],
+      [
+        "M4a",
+        "Prop Storage",
+        183,
+        ""
+      ],
+      [
+        "M4b",
+        "Prop Storage",
+        183,
+        ""
+      ],
+      [
+        "M5",
+        "Dressing Room",
+        184,
+        ""
+      ],
+      [
+        "M6",
+        "Performers’ Quarters",
+        184,
+        ""
+      ],
+      [
+        "M7",
+        "Oracular Library",
+        185,
+        ""
+      ],
+      [
+        "M8",
+        "Endelyn’s Mask Collection",
+        186,
+        ""
+      ],
+      [
+        "M9",
+        "Backdrop Hallway",
+        187,
+        ""
+      ],
+      [
+        "M10",
+        "Shadow Theater",
+        187,
+        ""
+      ],
+      [
+        "M11",
+        "Stage Workshop",
+        188,
+        ""
+      ],
+      [
+        "M12",
+        "Parts Storage",
+        190,
+        "mine.Q3"
+      ],
+      [
+        "M13",
+        "Worker Cells",
+        191,
+        ""
+      ],
+      [
+        "M14",
+        "Orrery of Tragedies",
+        191,
+        ""
+      ],
+      [
+        "M15",
+        "Theater Boxes",
+        193,
+        ""
+      ],
+      [
+        "M15b",
+        "Theater Boxes",
+        193,
+        ""
+      ],
+      [
+        "M16",
+        "Darkling Balloon Dock",
+        193,
+        ""
+      ],
+      [
+        "M17",
+        "Prison",
+        193,
+        ""
+      ],
+      [
+        "M18",
+        "Audience Chamber",
+        195,
+        "midnight"
+      ],
+      [
+        "M19",
+        "Viewing Gallery",
+        196,
+        "midnight"
+      ],
+      [
+        "M20",
+        "Paper Birds and Hidden Belfry",
+        196,
+        ""
+      ],
+      [
+        "M21",
+        "Ornithopter Pad",
+        198,
+        ""
+      ],
+      [
+        "M22",
+        "Endelyn’s Room",
+        198,
+        ""
+      ]
+    ]
+  },
+  "palace": {
+    "title": "Palace of Heart’s Desire · I",
+    "page": 206,
+    "overview": false,
+    "places": [
+      [
+        "P1",
+        "Front Gate",
+        206,
+        ""
+      ],
+      [
+        "P2",
+        "Palace Garden",
+        207,
+        ""
+      ],
+      [
+        "P3",
+        "Pavilion",
+        207,
+        ""
+      ],
+      [
+        "P4",
+        "Standing Stones",
+        208,
+        ""
+      ],
+      [
+        "P5",
+        "Fountain of Awakening",
+        208,
+        ""
+      ],
+      [
+        "P6",
+        "Woodcutter’s Axe",
+        209,
+        ""
+      ],
+      [
+        "P7",
+        "Rose Garden",
+        209,
+        ""
+      ],
+      [
+        "P8",
+        "Maiden’s Pond",
+        209,
+        ""
+      ],
+      [
+        "P9",
+        "Envy’s Tower",
+        210,
+        ""
+      ],
+      [
+        "P10",
+        "Wrath’s Tower",
+        212,
+        ""
+      ],
+      [
+        "P11",
+        "Carriage House",
+        212,
+        ""
+      ],
+      [
+        "P12",
+        "Hall of Stars",
+        213,
+        ""
+      ],
+      [
+        "P13",
+        "Court of Storms",
+        213,
+        ""
+      ],
+      [
+        "P14a",
+        "Spiral Staircases",
+        214,
+        "spire.P14e"
+      ],
+      [
+        "P14b",
+        "Spiral Staircases",
+        214,
+        "spire.P14f"
+      ],
+      [
+        "P14c",
+        "Spiral Staircases",
+        214,
+        "spire.P14g"
+      ],
+      [
+        "P14d",
+        "Spiral Staircases",
+        214,
+        "spire.P14h"
+      ],
+      [
+        "P15",
+        "Servants’ Quarters",
+        214,
+        ""
+      ],
+      [
+        "P16",
+        "Palace Kitchen",
+        215,
+        ""
+      ],
+      [
+        "P17",
+        "Base of the Beanstalk",
+        216,
+        "spire.P51"
+      ],
+      [
+        "P18",
+        "Banquet Hall",
+        216,
+        ""
+      ],
+      [
+        "P19",
+        "Dining Terrace",
+        217,
+        ""
+      ],
+      [
+        "P20",
+        "Aviary",
+        218,
+        ""
+      ],
+      [
+        "P21",
+        "Records Room",
+        219,
+        ""
+      ],
+      [
+        "P22",
+        "Ballroom",
+        219,
+        "midnight"
+      ],
+      [
+        "P23",
+        "Round Table",
+        221,
+        ""
+      ],
+      [
+        "P24",
+        "Ruined Staterooms",
+        222,
+        ""
+      ],
+      [
+        "P24b",
+        "Ruined Staterooms",
+        222,
+        ""
+      ],
+      [
+        "P25",
+        "Bathing Room",
+        222,
+        ""
+      ],
+      [
+        "P26",
+        "Changing Room",
+        222,
+        ""
+      ],
+      [
+        "P27",
+        "Armory",
+        222,
+        ""
+      ],
+      [
+        "P28",
+        "Library",
+        222,
+        ""
+      ],
+      [
+        "P29",
+        "Rug of White Roses",
+        224,
+        ""
+      ],
+      [
+        "P30",
+        "Sludge-Filled Tower",
+        224,
+        ""
+      ],
+      [
+        "P31",
+        "Throne Room",
+        225,
+        "spire.P47"
+      ]
+    ]
+  },
+  "spire": {
+    "title": "Palace of Heart’s Desire · II–IV",
+    "page": 228,
+    "overview": false,
+    "places": [
+      [
+        "P14e",
+        "Spiral Staircases",
+        214,
+        "palace.P14a"
+      ],
+      [
+        "P14f",
+        "Spiral Staircases",
+        214,
+        "palace.P14b"
+      ],
+      [
+        "P14g",
+        "Spiral Staircases",
+        214,
+        "palace.P14c"
+      ],
+      [
+        "P14h",
+        "Spiral Staircases",
+        214,
+        "palace.P14d"
+      ],
+      [
+        "P32",
+        "Minstrels’ Gallery",
+        228,
+        ""
+      ],
+      [
+        "P33",
+        "Glass Statues",
+        229,
+        ""
+      ],
+      [
+        "P34",
+        "Hall of Hatches",
+        229,
+        ""
+      ],
+      [
+        "P35",
+        "Flooded Hall",
+        230,
+        ""
+      ],
+      [
+        "P36",
+        "Costume Room",
+        230,
+        ""
+      ],
+      [
+        "P37",
+        "Dretch Nursery",
+        231,
+        ""
+      ],
+      [
+        "P38",
+        "Secret Library",
+        231,
+        ""
+      ],
+      [
+        "P39",
+        "Roost",
+        232,
+        ""
+      ],
+      [
+        "P40a",
+        "Guest Wing",
+        232,
+        ""
+      ],
+      [
+        "P40b",
+        "Guest Wing",
+        232,
+        ""
+      ],
+      [
+        "P40c",
+        "Guest Wing",
+        232,
+        ""
+      ],
+      [
+        "P40d",
+        "Guest Wing",
+        232,
+        ""
+      ],
+      [
+        "P40e",
+        "Guest Wing",
+        232,
+        ""
+      ],
+      [
+        "P41",
+        "Talking Door",
+        232,
+        ""
+      ],
+      [
+        "P42",
+        "Laboratory",
+        233,
+        ""
+      ],
+      [
+        "P43",
+        "Mirror of Heart’s Desire",
+        233,
+        ""
+      ],
+      [
+        "P44",
+        "Jars of Time",
+        233,
+        ""
+      ],
+      [
+        "P45",
+        "Zybilna’s Bedroom",
+        234,
+        ""
+      ],
+      [
+        "P46",
+        "Dressing Room",
+        235,
+        ""
+      ],
+      [
+        "P47",
+        "Destroyed Study",
+        235,
+        "palace.P31"
+      ],
+      [
+        "P48a",
+        "Turrets",
+        236,
+        ""
+      ],
+      [
+        "P48b",
+        "Turrets",
+        236,
+        ""
+      ],
+      [
+        "P48c",
+        "Turrets",
+        236,
+        ""
+      ],
+      [
+        "P48d",
+        "Turrets",
+        236,
+        ""
+      ],
+      [
+        "P48e",
+        "Turrets",
+        236,
+        ""
+      ],
+      [
+        "P48f",
+        "Turrets",
+        236,
+        ""
+      ],
+      [
+        "P48g",
+        "Turrets",
+        236,
+        ""
+      ],
+      [
+        "P49",
+        "Black Book",
+        237,
+        ""
+      ],
+      [
+        "P50",
+        "Vault",
+        237,
+        ""
+      ],
+      [
+        "P51",
+        "Beanstalk Tower",
+        238,
+        "palace.P17"
+      ]
+    ]
+  },
+  "midnight": {
+    "title": "Тъмният карнавал",
+    "page": 0,
+    "overview": false,
+    "places": [
+      [
+        "N1",
+        "Спрелият часовник",
+        0,
+        ""
+      ],
+      [
+        "N2",
+        "Фургонът на Изолда",
+        0,
+        ""
+      ],
+      [
+        "N3",
+        "Закотвената шатра",
+        0,
+        ""
+      ],
+      [
+        "N4",
+        "Обратният път",
+        0,
+        "palace.P22"
+      ]
+    ]
+  }
+}

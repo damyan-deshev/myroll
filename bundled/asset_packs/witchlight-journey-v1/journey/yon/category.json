@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "categoryKey": "journey.yon",
+  "grid": {
+    "cols": 35,
+    "rows": 47,
+    "type": "square",
+    "feetPerCell": 5,
+    "pxPerCell": 40,
+    "offsetX": 0,
+    "offsetY": 0
+  },
+  "assets": [
+    {
+      "id": "witchlight.yon",
+      "file": "yon.webp"
+    }
+  ]
+}

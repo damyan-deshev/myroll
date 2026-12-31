@@ -6,7 +6,7 @@ import { prepareLights, shadowChanges } from "./renderWork.js";
 import { createFog } from "./fog.js";
 import { createNavigation, tableLanding } from "./navigation.js";
 import { atlasWorld } from "./atlas.js";
-import { courtyard, tabletop, release, lights } from "./scenery.js";
+import { courtyard, tabletop, release, lights, loadGeometry } from "./scenery.js";
 
 const floor = new T.Plane(new T.Vector3(0, 1, 0), 0);
 
@@ -100,6 +100,7 @@ export function createBoard(el, payload, events, layout) {
   const navigation = createNavigation(layout);
   const { cells, ground, cellOf, hits, describe } = navigation;
   const lift = layout?.placement === "lift";
+  const realm = layout?.realm;
   const lake = layout?.lake,
     house = layout?.house;
   const factor = lift ? 35 / 24 : layout ? Math.max(layout.grid.cols / 24, layout.grid.rows / 18) : 1;
@@ -192,8 +193,7 @@ export function createBoard(el, payload, events, layout) {
   };
 
   function schedule() {
-    if (!raf && camera && onscreen && !document.hidden && !signal.aborted)
-      raf = requestAnimationFrame(draw);
+    if (!raf && camera && onscreen && !document.hidden && !signal.aborted) raf = requestAnimationFrame(draw);
   }
   function invalidate() {
     dirty = true;
@@ -212,7 +212,7 @@ export function createBoard(el, payload, events, layout) {
     restUntil = 0;
   let section = lake ? "lake" : house ? "F1" : "";
   let storey = 1;
-  const maxZoom = house ? 16 : 4.6;
+  const maxZoom = realm ? 21 : house ? 16 : 4.6;
   const roomDistance = cineDistance;
   const atGate = () => house && Object.hasOwn(gardenShots, section);
   // Floor, east, south, height above boards, vertical half-span, orbit, elevation.
@@ -297,6 +297,7 @@ export function createBoard(el, payload, events, layout) {
   }
   function follow(pose) {
     if (spin || drag) return;
+    if (realm && section !== pose.section) setSpot(pose.section);
     if (house && section !== pose.section) showFloor(pose.section);
     if (lake && section !== pose.section) focus(pose.section);
     if (roofs !== !!pose.roofs) {
@@ -374,13 +375,15 @@ export function createBoard(el, payload, events, layout) {
       camera.fov = T.MathUtils.radToDeg(
         2 *
           Math.atan(
-            (section === "lake"
-              ? Math.max(64 / camera.aspect, 49)
-              : house && rooms[section][7]
-                ? rooms[section][4] * Math.max(1, 1.56 / camera.aspect)
-                : lift
-                  ? Math.max(19.2 / camera.aspect, 7.65)
-                  : half) / dist
+            (realm
+              ? Math.max((layout.grid.cols * 0.63) / camera.aspect, layout.grid.rows * 0.52)
+              : section === "lake"
+                ? Math.max(64 / camera.aspect, 49)
+                : house && rooms[section][7]
+                  ? rooms[section][4] * Math.max(1, 1.56 / camera.aspect)
+                  : lift
+                    ? Math.max(19.2 / camera.aspect, 7.65)
+                    : half) / dist
           )
       );
       camera.zoom = zoom;
@@ -395,9 +398,11 @@ export function createBoard(el, payload, events, layout) {
           ? 19.5 * factor
           : Math.max(21.3 * factor, vertical ? height3D + factor * 11 + 4 : 0);
       const px =
-        (section === "lake"
-          ? Math.min(w / 94, h / 83)
-          : Math.min(w / ((top ? 25.4 : 30.8) * factor), h / span)) * zoom;
+        (realm
+          ? Math.min(w / (layout.grid.cols + 1), h / (layout.grid.rows + 1))
+          : section === "lake"
+            ? Math.min(w / 94, h / 83)
+            : Math.min(w / ((top ? 25.4 : 30.8) * factor), h / span)) * zoom;
       camera.left = -w / 2 / px;
       camera.right = -camera.left;
       camera.top = h / 2 / px;
@@ -474,14 +479,55 @@ export function createBoard(el, payload, events, layout) {
   }
   function scale(v) {
     steady();
-    zoom = T.MathUtils.clamp(zoom * v, lake || house ? 0.38 : 0.65, maxZoom);
+    zoom = T.MathUtils.clamp(zoom * v, realm || lake || house ? 0.38 : 0.65, maxZoom);
     frame();
     projection?.publish();
+  }
+  function setSpot(key) {
+    const p = realm.points.find((p) => "spot-" + p.id === key);
+    section = p ? key : "spot-all";
+    el.dataset.section = section;
+    cineDistance = p
+      ? Math.max(15, Math.max(p.r, p.d || 0) * 5)
+      : Math.max(layout.grid.rows, layout.grid.cols) * 1.78;
+    events.section?.(section);
+    return p;
+  }
+  function visitSpot(key, mode = "cine") {
+    const p = setSpot(key);
+    view = mode;
+    drift = false;
+    home();
+    const span = Math.max(p?.r ?? 0, p?.d ?? 0);
+    const aspect = el.clientWidth / Math.max(1, el.clientHeight);
+    const half =
+      mode === "cine"
+        ? Math.max((layout.grid.cols * 0.63) / aspect, layout.grid.rows * 0.52)
+        : Math.max(((layout.grid.cols + 1) * 0.5) / aspect, (layout.grid.rows + 1) * 0.5);
+    theta = p && view === "cine" ? 0.21 : 0;
+    phi = p ? (p.id === "C1" ? 0.454 : p.d ? 0.91 : 0.64) : 1.01;
+    if (p) {
+      panX = p.x;
+      panY = p.z - (view === "cine" ? 0.5 : 0);
+      panHeight = view === "plan" ? p.h : p.h + 0.9 - focusHeight;
+      zoom = Math.min(maxZoom, half / Math.max((span + 2.35) / aspect, span * 0.74 + 1.23));
+      if (events.editable) zoom *= 0.87;
+    } else if (events.editable) {
+      zoom = 0.77;
+      panY = layout.grid.rows * 0.091;
+    }
+    events.framing?.(view, roofs);
+    frame();
   }
   function command(action) {
     if (drag || spin) return;
     invalidate();
     steady();
+    if (realm) {
+      if (action.startsWith("spot-")) return visitSpot(action);
+      if (["plan", "cine", "scene"].includes(action)) return visitSpot(section, action);
+      if (action === "home") return visitSpot("spot-all", view);
+    }
     if (house) {
       if (Object.hasOwn(rooms, action)) return visitRoom(action);
       if (["plan", "cine", "scene"].includes(action)) return visitRoom(section, action);
@@ -765,15 +811,17 @@ export function createBoard(el, payload, events, layout) {
     if (layered) guide.show(taken, inView);
     invalidate();
     events.hint(
-      lift
-        ? house
-          ? "Пусни върху поле или върху етаж."
-          : "Постави фигурката на свободна точка. Можеш да я оставиш и във водата."
-        : layered
-          ? natural
-            ? "Пусни върху камък или дънер, за да се качиш."
-            : "Влачи до светла точка. При застъпване смени нивото с Tab, колелото или задържане."
-          : "Пусни фигурата върху картата."
+      realm
+        ? "Пусни върху свободно поле или в кутийката."
+        : lift
+          ? house
+            ? "Пусни върху поле или върху етаж."
+            : "Постави фигурката на свободна точка. Можеш да я оставиш и във водата."
+          : layered
+            ? natural
+              ? "Пусни върху камък или дънер, за да се качиш."
+              : "Влачи до светла точка. При застъпване смени нивото с Tab, колелото или задържане."
+            : "Пусни фигурата върху картата."
     );
   }
   function aim(x, y, delta = 0) {
@@ -785,7 +833,7 @@ export function createBoard(el, payload, events, layout) {
     d.moved = true;
     invalidate();
     d.landing = null;
-    if (house || lake) {
+    if (events.editable && !d.boxed) {
       const over = document.elementFromPoint(x, y)?.closest("[data-threshold]");
       const target = over && el.parentElement.contains(over) ? over : null;
       if (d.over !== target) {
@@ -851,6 +899,14 @@ export function createBoard(el, payload, events, layout) {
     clearTimeout(drag?.hold);
     if (drag?.over) delete drag.over.dataset.hover;
     if (drag?.moved) renderer.shadowMap.needsUpdate = true;
+    if (drag?.boxed) {
+      const temp = actors.get(drag.id);
+      if (temp) {
+        scene.remove(temp.piece);
+        temp.dispose();
+        actors.delete(drag.id);
+      }
+    }
     drag = spin = null;
     guide.clear();
     el.style.cursor = "grab";
@@ -870,6 +926,14 @@ export function createBoard(el, payload, events, layout) {
     cancel();
     if (version !== d.version) return;
     const gate = d.over?.dataset.threshold;
+    if (d.boxed) {
+      if (d.landing && d.moved) events.transfer?.(d.id, d.version, d.landing);
+      return;
+    }
+    if (gate === "case" && d.moved) {
+      events.transfer?.(d.id, d.version);
+      return;
+    }
     if (gate && d.moved) {
       if (house && Object.hasOwn(rooms, gate)) {
         const [floor] = rooms[gate];
@@ -1005,19 +1069,39 @@ export function createBoard(el, payload, events, layout) {
     release(scene, ...(world?.templates ?? []));
     renderer.dispose();
   }
-  const loaded = house
-    ? import("./downfall/cottage.js").then(({ cottageWorld }) =>
-        cottageWorld(scene, layout, signal, invalidate)
+  const baseWorld = realm
+    ? import("./witchlight/world.js").then(({ journeyWorld }) =>
+        journeyWorld(scene, layout, signal, invalidate)
       )
-    : lift
-      ? import("./downfall/world.js").then(({ downfallWorld }) =>
-          downfallWorld(scene, layout, signal, invalidate)
+    : house
+      ? import("./downfall/cottage.js").then(({ cottageWorld }) =>
+          cottageWorld(scene, layout, signal, invalidate)
         )
-      : layout
-        ? atlasWorld(scene, payload, layout, clock, signal, invalidate)
-        : layered
-          ? courtyard(scene, clock, signal, invalidate)
-          : tabletop(scene, payload, unit, invalidate, signal);
+      : lift
+        ? import("./downfall/world.js").then(({ downfallWorld }) =>
+            downfallWorld(scene, layout, signal, invalidate)
+          )
+        : layout
+          ? atlasWorld(scene, payload, layout, clock, signal, invalidate)
+          : layered
+            ? courtyard(scene, clock, signal, invalidate)
+            : tabletop(scene, payload, unit, invalidate, signal);
+  // Any table can receive a carved piece from the campaign case.
+  const loaded = lift
+    ? baseWorld
+    : Promise.all([
+        baseWorld,
+        import("./downfall/pieces.js"),
+        loadGeometry("reeds", signal, "/terrain/downfall-v1/")
+      ]).then(([result, { figurine }, doll]) => {
+        result.templates.push(doll.scene);
+        result.create = figurine(
+          { create: result.create },
+          doll.scene,
+          layered ? navigation.grid.pxPerCell : 1 / unit
+        );
+        return result;
+      });
   loaded
     .then((result) => {
       world = result;
@@ -1027,7 +1111,8 @@ export function createBoard(el, payload, events, layout) {
       }
       prepareLights(scene);
       if (lake) focus(section);
-      if (house) visitRoom(events.demo ? "south" : "F1");
+      if (realm) visitSpot(layout.id === "witch-carnival-v1" ? "spot-C1" : "spot-all");
+      else if (house) visitRoom(events.demo ? "south" : "F1");
       else home();
       if (events.editable && events.initialSection) command(events.initialSection);
       if (!events.editable && !events.demo && el.closest(".player-map"))
@@ -1043,6 +1128,27 @@ export function createBoard(el, payload, events, layout) {
   return {
     sync,
     begin,
+    unpack(t, e) {
+      if (
+        !world ||
+        !events.editable ||
+        !camera ||
+        !version ||
+        actors.has(t.id) ||
+        drag ||
+        spin ||
+        e.button !== 0
+      )
+        return;
+      const a = { ...world.create(t), token: t, cell: -1 };
+      a.piece.visible = false;
+      a.piece.rotation.y = -T.MathUtils.degToRad(t.rotation);
+      prepareLights(a.piece);
+      scene.add(a.piece);
+      actors.set(t.id, a);
+      begin(t.id, e);
+      drag.boxed = true;
+    },
     command(action) {
       command(action);
       if (action !== "play" && action !== "drift") projection?.publish();

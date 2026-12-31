@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "categoryKey": "journey.pass",
+  "grid": {
+    "cols": 29,
+    "rows": 21,
+    "type": "square",
+    "feetPerCell": 5,
+    "pxPerCell": 40,
+    "offsetX": 0,
+    "offsetY": 0
+  },
+  "assets": [
+    {
+      "id": "witchlight.pass",
+      "file": "pass.webp"
+    }
+  ]
+}

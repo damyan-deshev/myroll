@@ -1,3 +1,4 @@
+import { carve, journeyRoles } from "../witchlight/carve.js";
 import * as T from "three";
 import { Batch, bucket, random, tau } from "./craft.js";
 import { tree } from "./lake.js";
@@ -448,6 +449,7 @@ export function figurine(kit, scarecrow, unit) {
     const role = token.miniature;
     if (
       ![
+        ...journeyRoles,
         ...lakeRoles,
         ...houseRoles,
         "clapperclaw",
@@ -478,7 +480,8 @@ export function figurine(kit, scarecrow, unit) {
     } else {
       const b = new Batch();
       cork(b, r);
-      if (houseRoles.includes(role)) housePiece(b, r, role);
+      if (journeyRoles.includes(role)) carve(b, r, role, token.style.color);
+      else if (houseRoles.includes(role)) housePiece(b, r, role);
       else if (lakeRoles.includes(role)) lakePiece(b, r, role);
       else if (role === "snoodle") snoodle(b);
       else if (role === "ember") {

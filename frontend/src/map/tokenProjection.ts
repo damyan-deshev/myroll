@@ -1,3 +1,4 @@
+import {figureName} from "./living/witchlight/words";
 import type { SceneMapToken, PublicMapToken } from "../types";
 
 export function renderTokensFromSceneTokens(tokens: SceneMapToken[] = []): PublicMapToken[] {
@@ -8,7 +9,7 @@ export function renderTokensFromSceneTokens(tokens: SceneMapToken[] = []): Publi
     entity_id: token.entity_id,
     asset_id: token.asset_id,
     asset_url: token.asset_url,
-    name: token.label_visibility === "hidden" ? null : token.name,
+    name: token.label_visibility === "hidden" ? null : figureName(token),
     x: token.x,
     y: token.y,
     width: token.width,

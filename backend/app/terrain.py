@@ -10,13 +10,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.app import bavlorna, downfall, downfall_lake
+from backend.app import bavlorna, downfall, downfall_lake, witchlight
 from backend.app.api.errors import api_error
 from backend.app.atlas import compile_board
 from backend.app.db.models import CampaignMap, SceneMapToken
 from backend.app.relief import compile_relief
 
 Miniature = Literal[
+    "ape", "bard", "can", "cat", "child", "flower", "goblin", "guard",
+    "hag", "hand", "harengon", "horse", "light", "lion", "mask", "mime",
+    "miner", "owl", "queen", "seer", "siren", "snail", "snake", "soldier",
+    "stag", "swan", "treefolk", "unicorn", "watch", "witch", "wyrm",
     "azure", "red", "wolf", "chest", "ickrind", "ember", "clapperclaw", "old-king",
     "gullop", "knight", "harpist", "courtier", "snoodle",
     "mender", "toad", "boulder", "merrow", "merchant", "sentry", "barkless", "sprite", "elf",
@@ -45,6 +49,8 @@ RELIEF_PLANS = json.loads((ROOT / "atlas-v1" / "relief.json").read_text())
 RELIEF_IDS = {key: key.replace("rise-", "relief-", 1) for key in RELIEF_PLANS}
 RELIEFS = {RELIEF_IDS[k]: compile_relief(p, PLANS[k]) for k, p in RELIEF_PLANS.items()}
 DOWNFALL = {board.KIND: board for board in (downfall, downfall_lake, bavlorna)}
+JOURNEY = {board.KIND: board for board in witchlight.load()}
+DOWNFALL.update(JOURNEY)
 for key, board in DOWNFALL.items():
     BY_IMAGE[board.BOARD["source"], board.ART["image"]["width"], board.ART["image"]["height"]] = key
 # Existing campaigns keep the artwork they imported and share the current 3D board.

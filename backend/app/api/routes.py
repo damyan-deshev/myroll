@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from backend.app import bavlorna, downfall_lake, map_search, terrain
+from backend.app import bavlorna, downfall_lake, map_search, npc_sheets, terrain, witchlight
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
 from backend.app.bundled_assets import BundledAssetPackError, BundledMap, find_bundled_map, load_bundled_packs
@@ -691,6 +691,8 @@ class FogOperationResultOut(BaseModel):
 
 
 class TokenOut(BaseModel):
+    cast_key: str | None = None
+    nickname: str | None = None
     surface: str | None
     miniature: terrain.Miniature | None
     id: str
@@ -980,6 +982,7 @@ class ShowPartyIn(BaseModel):
 
 
 class CombatantOut(BaseModel):
+    cast_key: str | None = None
     id: str
     campaign_id: str
     encounter_id: str
@@ -1050,6 +1053,7 @@ class CombatEncounterPatch(BaseModel):
 
 
 class CombatantCreate(BaseModel):
+    cast_key: str | None = None
     entity_id: UUID | None = None
     token_id: UUID | None = None
     name: str | None = Field(default=None, max_length=160)
@@ -1072,6 +1076,7 @@ class CombatantCreate(BaseModel):
 
 
 class CombatantPatch(BaseModel):
+    cast_key: str | None = None
     entity_id: UUID | None = None
     token_id: UUID | None = None
     name: str | None = Field(default=None, min_length=1, max_length=160)
@@ -1702,7 +1707,7 @@ def _require_fog_mask(db: Session, fog_mask_id: UUID | str) -> SceneMapFogMask:
 
 def _require_token(db: Session, token_id: UUID | str) -> SceneMapToken:
     token = db.get(SceneMapToken, str(token_id))
-    if token is None:
+    if token is None or token.boxed_unit is not None:
         raise api_error(404, "token_not_found", "Token not found")
     return token
 
@@ -5407,8 +5412,9 @@ def _combatant_out(db: Session, combatant: Combatant) -> CombatantOut:
         campaign_id=combatant.campaign_id,
         encounter_id=combatant.encounter_id,
         entity_id=combatant.entity_id,
+        cast_key=combatant.cast_key,
         token_id=combatant.token_id,
-        name=combatant.name,
+        name=_initiative_name(db, combatant),
         disposition=combatant.disposition,
         initiative=combatant.initiative,
         order_index=combatant.order_index,
@@ -5457,7 +5463,14 @@ def _combat_encounters_response(db: Session, campaign_id: str) -> CombatEncounte
 
 
 def _apply_combatant_patch_data(db: Session, combatant: Combatant, data: dict[str, object]) -> None:
-    if "entity_id" in data or "token_id" in data:
+    if "cast_key" in data:
+        combatant.cast_key = _check_character(data["cast_key"])
+    if data.get("token_id") and str(data["token_id"]) == combatant.token_id:
+        # A boxed combatant is still in this encounter.
+        if "entity_id" in data:
+            entity = _validate_entity_reference(db, combatant.campaign_id, str(data["entity_id"]) if data["entity_id"] else None)
+            combatant.entity_id = entity.id if entity else None
+    elif "entity_id" in data or "token_id" in data:
         entity, token = _validate_combatant_refs(
             db,
             combatant.campaign_id,
@@ -5528,7 +5541,7 @@ def _create_public_initiative_payload(db: Session, encounter: CombatEncounter) -
         public_combatants.append(
             {
                 "id": combatant.id,
-                "name": combatant.name,
+                "name": _initiative_name(db, combatant),
                 "disposition": combatant.disposition,
                 "initiative": combatant.initiative,
                 "is_active": combatant.id == encounter.active_combatant_id,
@@ -5600,6 +5613,8 @@ def _token_out(db: Session, token: SceneMapToken) -> TokenOut:
         asset_visibility=asset.visibility if asset else None,
         asset_url=_token_asset_url(token.asset_id) if asset else None,
         name=token.name,
+        cast_key=token.cast_key,
+        nickname=_nickname(db, token),
         x=token.x,
         y=token.y,
         width=token.width,
@@ -5622,7 +5637,7 @@ def _tokens_response(db: Session, scene_map_id: str) -> TokensOut:
     tokens = list(
         db.scalars(
             select(SceneMapToken)
-            .where(SceneMapToken.scene_map_id == scene_map_id)
+            .where(SceneMapToken.scene_map_id == scene_map_id, SceneMapToken.boxed_unit.is_(None))
             .order_by(SceneMapToken.z_index, SceneMapToken.name, SceneMapToken.id)
         )
     )
@@ -5812,7 +5827,7 @@ def _tokens_for_scene_map(db: Session, scene_map_id: str) -> list[SceneMapToken]
     return list(
         db.scalars(
             select(SceneMapToken)
-            .where(SceneMapToken.scene_map_id == scene_map_id)
+            .where(SceneMapToken.scene_map_id == scene_map_id, SceneMapToken.boxed_unit.is_(None))
             .order_by(SceneMapToken.z_index, SceneMapToken.name, SceneMapToken.id)
         )
     )
@@ -5943,7 +5958,7 @@ def _public_token_payload(
     map_width: int,
     map_height: int,
 ) -> dict[str, object] | None:
-    if token.visibility == "gm_only":
+    if token.boxed_unit is not None or token.visibility == "gm_only":
         return None
     # Cast miniatures are part of the encounter. Only explicit public markers
     # (e.g. a party pin) can stay on top of a covered region.
@@ -5954,7 +5969,8 @@ def _public_token_payload(
     payload: dict[str, object] = {
         "id": token.id,
         "entity_id": token.entity_id,
-        "name": token.name if token.label_visibility == "player_visible" else None,
+        "name": (_nickname(db, token) or (_cast_display_name(token.name) if token.cast_key else token.name))
+        if token.label_visibility == "player_visible" else None,
         "x": token.x,
         "y": token.y,
         "width": token.width,
@@ -7190,6 +7206,7 @@ def create_combatant(encounter_id: UUID, payload: CombatantCreate, db: DbSession
         combatants = _combatants_for_encounter(db, encounter.id)
         now = utc_now_z()
         combatant = Combatant(
+            cast_key=_check_character(payload.cast_key),
             id=_new_id(),
             campaign_id=encounter.campaign_id,
             encounter_id=encounter.id,
@@ -8555,12 +8572,220 @@ def _place_downfall_cast(db: Session, scene_map: SceneMap, now: str, kind: str) 
         db.add(SceneMapToken(
             id=_new_id(), scene_map_id=scene_map.id, campaign_id=scene_map.campaign_id,
             scene_id=scene_map.scene_id, name=piece["name"], color=piece["color"],
+            cast_key=witchlight.BY_FIGURE.get((piece["name"], piece["miniature"])),
             miniature=piece["miniature"], x=x, y=y, rotation=piece["rotation"], z_index=order,
             width=size, height=size, surface=downfall.BOARD["cells"][index]["on"],
             visibility="gm_only" if piece.get("hidden") else "player_visible",
             label_visibility="gm_only", created_at=now, updated_at=now,
         ))
     db.flush()
+
+
+def _check_character(actor):
+    if actor is not None and actor not in witchlight.CHARACTERS:
+        raise api_error(404, "unknown_actor", "Непознат персонаж.")
+    return actor
+
+
+@router.get("/api/campaigns/{campaign_id}/npc-sheets/{actor}")
+def npc_sheet(campaign_id: UUID, actor: str, request: Request, db: DbSession, lang: str = "bg"):
+    _require_gm_request(request)
+    return npc_sheets.profile(db, _require_campaign(db, campaign_id), _check_character(actor), lang)
+
+
+@router.put("/api/campaigns/{campaign_id}/npc-sheets/{actor}")
+def save_npc_sheet(campaign_id: UUID, actor: str, payload: npc_sheets.ProfilePatch,
+                   request: Request, db: DbSession, lang: str = "bg"):
+    _require_gm_request(request)
+    _check_character(actor)
+    with db.begin():
+        db.execute(text("BEGIN IMMEDIATE"))
+        campaign = _require_campaign(db, campaign_id)
+        sheets = json.loads(campaign.npc_profiles_json)
+        if sheets.get(actor, {}).get("version", 0) != payload.version:
+            raise api_error(409, "stats_changed", "Данните са променени в друг прозорец.")
+        sheets[actor] = {"version": payload.version + 1, "overrides": payload.overrides}
+        campaign.npc_profiles_json = json.dumps(sheets, ensure_ascii=False)
+        campaign.updated_at = utc_now_z()
+        db.flush()
+        return npc_sheets.profile(db, campaign, actor, lang)
+
+
+class PartyName(BaseModel):
+    name: str | None = Field(max_length=100)
+    version: int = Field(ge=0)
+
+
+class PartyNamesOut(BaseModel):
+    names: dict[str, list[str | None]]
+    player_display: PlayerDisplayOut | None = None
+
+
+def _party_names(db: Session, campaign: Campaign) -> dict[str, list[str | None]]:
+    # Keep one decoded cast per request, including large tables and boxed figures.
+    return db.info.setdefault("cast_cache", {}).setdefault(campaign.id, _parse_json_object(campaign.npc_names_json))
+
+
+def _nickname(db: Session, piece: SceneMapToken) -> str | None:
+    if not piece.cast_key:
+        return None
+    cache = db.info.setdefault("cast_cache", {})
+    if piece.campaign_id not in cache:
+        _party_names(db, _require_campaign(db, piece.campaign_id))
+    return cache[piece.campaign_id].get(piece.cast_key, [None])[-1]
+
+
+def _cast_display_name(name: str) -> str:
+    return re.sub(r"^(?:[DB]\d+|\d+) · ", "", witchlight.BG.get(name, name))
+
+
+def _initiative_name(db: Session, combatant: Combatant) -> str:
+    if combatant.cast_key in witchlight.CHARACTERS:
+        k = combatant.cast_key
+        alias = _party_names(db, _require_campaign(db, combatant.campaign_id)).get(k, [None])[-1]
+        name = witchlight.CHARACTERS[k]["label"]
+        return alias or _cast_display_name(name)
+    token = db.get(SceneMapToken, combatant.token_id) if combatant.token_id else None
+    if token and token.cast_key and token.name == combatant.name:
+        return _nickname(db, token) or _cast_display_name(token.name)
+    return combatant.name
+
+
+@router.get("/api/campaigns/{campaign_id}/party-names", response_model=PartyNamesOut)
+def campaign_names(campaign_id: UUID, request: Request, db: DbSession) -> PartyNamesOut:
+    _require_gm_request(request)
+    return PartyNamesOut(names=_party_names(db, _require_campaign(db, campaign_id)))
+
+
+@router.put("/api/campaigns/{campaign_id}/party-names/{actor}", response_model=PartyNamesOut)
+def name_character(campaign_id: UUID, actor: str, payload: PartyName, request: Request, db: DbSession) -> PartyNamesOut:
+    _require_gm_request(request)
+    if actor not in witchlight.CHARACTERS:
+        raise api_error(404, "unknown_actor", "Непознат персонаж.")
+    new = " ".join(payload.name.split()) if payload.name is not None else None
+    if new == "":
+        raise api_error(422, "missing_name", "Напиши име.")
+    with db.begin():
+        db.execute(text("BEGIN IMMEDIATE"))
+        campaign = _require_campaign(db, campaign_id)
+        names = _party_names(db, campaign)
+        history = names.get(actor, [])
+        if payload.version != len(history):
+            raise api_error(409, "name_changed", "Името вече е сменено. Виж новото име.")
+        if (history[-1] if history else None) == new:
+            return PartyNamesOut(names=names)
+        runtime = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
+        public = _parse_json_object(runtime.payload_json) if runtime and runtime.mode == "map" else {}
+        table = db.get(SceneMap, public["scene_map_id"]) if public.get("scene_map_id") else None
+        if table and table.campaign_id != campaign.id:
+            table = None
+        settings = request.app.state.settings
+        before = _public_payload_before_token_mutation(db, settings, table) if table else None
+        names[actor] = [*history, new]
+        campaign.npc_names_json = json.dumps(names, ensure_ascii=False)
+        campaign.updated_at = utc_now_z()
+        db.flush()
+        display = _republish_scene_map_if_public_payload_changed(db, settings, table, before) if table else None
+        if runtime and runtime.mode == "initiative" and runtime.active_campaign_id == campaign.id:
+            # Touch only the already-published name. Preserve the GM's row and status snapshot.
+            snapshot = _parse_json_object(runtime.payload_json)
+            for row in snapshot.get("combatants", []):
+                person = db.get(Combatant, row.get("id"))
+                if not person or person.campaign_id != campaign.id:
+                    continue
+                linked = db.get(SceneMapToken, person.token_id) if person.token_id else None
+                if person.cast_key == actor or (linked and not person.cast_key and linked.cast_key == actor):
+                    row["name"] = _initiative_name(db, person)
+            if snapshot != _parse_json_object(runtime.payload_json):
+                runtime.payload_json = json.dumps(snapshot)
+                runtime.revision += 1
+                runtime.updated_at = utc_now_z()
+                display = _player_display_response(db)
+        return PartyNamesOut(names=names, player_display=display)
+
+
+class CaseChange(terrain.Move):
+    updated_at: str
+    store: bool
+
+
+class CaseResult(TerrainResult):
+    stored: list[TokenOut]
+
+
+def _in_case(db: Session, campaign_id: str) -> list[TokenOut]:
+    pieces = db.scalars(select(SceneMapToken).where(
+        SceneMapToken.campaign_id == campaign_id,
+        SceneMapToken.boxed_unit.is_not(None),
+    ).order_by(SceneMapToken.updated_at.desc(), SceneMapToken.id))
+    return [_token_out(db, t) for t in pieces]
+
+
+@router.get("/api/campaigns/{campaign_id}/figure-case", response_model=list[TokenOut])
+def figure_case(campaign_id: UUID, request: Request, db: DbSession) -> list[TokenOut]:
+    _require_gm_request(request)
+    _require_campaign(db, campaign_id)
+    return _in_case(db, str(campaign_id))
+
+
+@router.post("/api/scene-maps/{scene_map_id}/figure-case", response_model=CaseResult)
+def change_case(scene_map_id: UUID, payload: CaseChange, request: Request, db: DbSession) -> CaseResult:
+    _require_gm_request(request)
+    settings = request.app.state.settings
+    with db.begin():
+        db.execute(text("BEGIN IMMEDIATE"))
+        link = _require_scene_map(db, scene_map_id)
+        board = _require_map(db, link.map_id)
+        tokens = _tokens_for_scene_map(db, link.id)
+        piece = db.get(SceneMapToken, str(payload.token_id))
+        if not piece or piece.campaign_id != link.campaign_id:
+            raise api_error(404, "token_not_found", "Фигурката липсва.")
+        if (terrain.version(tokens) != payload.version or piece.updated_at != payload.updated_at
+                or link.view_relief != payload.relief):
+            raise api_error(409, "board_changed", "Позициите са променени. Опитай пак.")
+        kind = _map_out(db, board).terrain
+        if link.view_relief:
+            kind = terrain.RELIEF_IDS[kind]
+        layout = terrain.LAYOUTS.get(kind)
+        unit = layout["grid"]["pxPerCell"] if layout else board.grid_size_px
+        before = _public_payload_before_token_mutation(db, settings, link)
+        if payload.store:
+            if piece.boxed_unit is not None or piece.scene_map_id != link.id:
+                raise api_error(409, "not_on_table", "Фигурката не е на тази карта.")
+            # Keep the existing primary key and all references, including portraits and combat.
+            piece.boxed_unit = unit
+        else:
+            if piece.boxed_unit is None:
+                raise api_error(409, "not_in_case", "Фигурката вече е на масата.")
+            move = payload
+            if not link.view_3d and layout:
+                if move.cell is not None or move.x is None or move.y is None:
+                    raise api_error(422, "invalid_landing", "Избери място на картата.")
+                col, row = int(move.x // unit), int(move.y // unit)
+                x = col + .5 - layout["grid"]["cols"] / 2
+                y = layout["grid"]["rows"] / 2 - row - .5
+                options = [i for i,c in enumerate(layout["cells"]) if c["x"] == x and c["y"] == y]
+                if not options:
+                    raise api_error(422, "invalid_landing", "Избери свободно поле.")
+                move = terrain.Move(version=payload.version, token_id=payload.token_id,
+                                    cell=max(options, key=lambda i: layout["cells"][i]["z"]))
+            scale = unit / piece.boxed_unit
+            if max(piece.width, piece.height) * scale > 1000:
+                raise api_error(422, "oversize_token", "Фигурката е твърде голяма за тази карта.")
+            terrain.move(piece, move, tokens, kind, board)
+            if not layout:
+                piece.surface = None
+            piece.width *= scale
+            piece.height *= scale
+            piece.scene_map_id = link.id
+            piece.scene_id = link.scene_id
+            piece.boxed_unit = None
+        piece.updated_at = utc_now_z()
+        db.flush()
+        display = _republish_scene_map_if_public_payload_changed(db, settings, link, before)
+        return CaseResult(board=_tokens_response(db, link.id), route=[], player_display=display,
+                          stored=_in_case(db, link.campaign_id))
+
 
 
 @router.post("/api/scene-maps/{scene_map_id}/terrain/cross", response_model=CrossingOut)
@@ -8633,7 +8858,9 @@ def add_miniatures(scene_map_id: UUID, payload: terrain.BoardRequest, request: R
     settings = request.app.state.settings
     with db.begin():
         scene_map, _, kind, tokens = _terrain_turn(db, scene_map_id, payload)
-        if kind not in terrain.LAYOUTS or tokens:
+        if kind not in terrain.LAYOUTS or tokens or db.scalar(
+            select(SceneMapToken.id).where(SceneMapToken.scene_map_id == scene_map.id).limit(1)
+        ):
             raise api_error(409, "empty_court_required", "За комплекта е нужна празна карта с нива.")
         before = _public_payload_before_token_mutation(db, settings, scene_map)
         now = utc_now_z()

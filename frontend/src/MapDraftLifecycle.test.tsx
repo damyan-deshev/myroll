@@ -59,6 +59,7 @@ beforeEach(() => {
   vi.spyOn(api, "maps").mockResolvedValue([firstMap, secondMap]);
   vi.spyOn(api, "sceneMaps").mockResolvedValue([firstSceneMap, secondSceneMap]);
   vi.spyOn(api, "bundledAssetPacks").mockResolvedValue([]);
+  vi.spyOn(api, "figureCase").mockResolvedValue([]);
   vi.spyOn(api, "sceneMapFog").mockResolvedValue(null);
   vi.spyOn(api, "sceneMapTokens").mockImplementation(async (id) => ({ tokens: id === secondSceneMap.id ? [otherSceneToken] : [firstToken, secondToken], updated_at: timestamp }));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({

@@ -1,0 +1,231 @@
+.case-portrait {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border-bottom: 2px solid;
+  background: radial-gradient(ellipse at 50% 87%, #705c39, #273334 73%);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.case-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+  filter: drop-shadow(0 2px 2px #1119);
+}
+.case-portrait b {
+  display: grid;
+  place-items: center;
+  width: 70%;
+  height: 70%;
+  color: white;
+  border-radius: 50%;
+}
+.case-drawer {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  max-height: min(350px, 48cqh);
+  width: min(510px, 94cqw);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  pointer-events: auto;
+  background: #182426fa;
+  color: #f5ebd7;
+  border: 1px solid #657067;
+  box-shadow: 0 10px 24px #080f1399;
+  border-radius: 13px;
+  z-index: 4;
+}
+.case-drawer header,
+.case-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.case-tools {
+  justify-content: space-between;
+  font-size: 12px;
+  color: #c5d5cf;
+}
+.case-tools input {
+  max-width: 38%;
+  padding: 5px;
+  font: inherit;
+}
+.case-drawer header button:last-child {
+  margin-left: auto;
+}
+.case-drawer header button[aria-pressed="true"] {
+  color: #ffe19d;
+  background: #385553;
+}
+.case-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.case-shelf p {
+  grid-column: 1/-1;
+  font-size: 13px;
+}
+.case-shelf button[data-figure] {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding: 5px 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  gap: 4px;
+  color: #ddd9cd;
+  align-items: center;
+  justify-content: flex-start;
+  background: #111c20;
+  border-radius: 8px;
+  font-size: 12px;
+  border: 1px solid #394541;
+  min-height: 112px;
+  height: auto;
+}
+.living-roster .case-shelf button[data-figure] span:last-of-type {
+  overflow: visible;
+  max-width: 100%;
+  flex-shrink: 0;
+  white-space: normal;
+  line-height: 1.24;
+}
+.case-shelf button[data-figure]:hover {
+  border-color: #dbaa6a;
+  background: #283d3b;
+}
+.case-shelf .case-portrait {
+  width: 58px;
+  height: 58px;
+}
+.case-shelf small {
+  position: absolute;
+  left: 4px;
+  top: 3px;
+  color: #ffe4a3;
+  background: #152323cc;
+  padding: 1px 3px;
+}
+.case-lift {
+  touch-action: none;
+  cursor: grab;
+}
+.case-button,
+.living-board .case-button {
+  background: #304845;
+  color: #ffe0a6;
+  pointer-events: auto;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.case-error {
+  color: #ffd2bc;
+  font-size: 13px;
+  background: #401913;
+  border-radius: 6px;
+  padding: 5px;
+}
+.living-gm:has(.case-drawer) {
+  container-type: size;
+}
+.living-roster .case-button {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  box-shadow: 3px 0 6px #10181d;
+}
+.living-roster:has(.case-button) select {
+  position: static;
+  max-width: 180px;
+}
+.case-flat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  container-type: inline-size;
+}
+.case-flat {
+  flex-wrap: wrap;
+}
+.case-flat .case-drawer {
+  position: static;
+  flex: 0 0 100%;
+  width: auto;
+  scroll-margin-top: 185px;
+  top: auto;
+  bottom: 100%;
+  max-height: min(370px, 60vh);
+}
+.case-flat button {
+  font-size: 13px;
+}
+.case-flat .case-button {
+  padding: 7px 10px;
+}
+
+.sculptures {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  min-width: 0;
+}
+.sculptures label {
+  flex: 1;
+  min-width: 0;
+}
+.sculptures .sculpture-open {
+  width: 42px;
+  height: 40px;
+  padding: 2px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.sculpture-open img {
+  height: 36px;
+  width: 36px;
+  object-fit: contain;
+}
+.sculpture-picker {
+  background: #182426;
+  color: #f5ebd7;
+  border-radius: 12px;
+  border: 1px solid #766b54;
+  padding: 14px;
+  width: min(680px, 92vw);
+}
+.sculpture-picker::backdrop {
+  background: #0b141cc9;
+}
+.sculpture-picker header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  gap: 6px;
+}
+.sculpture-picker header input {
+  max-width: 45%;
+}
+.sculpture-picker .case-shelf {
+  max-height: 62vh;
+}
+.sculpture-picker .case-shelf button[aria-pressed="true"] {
+  border-color: #f6cb79;
+  background: #324544;
+}

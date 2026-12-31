@@ -1,0 +1,1269 @@
+{
+  "Duke Ickrind": {
+    "sculpt": "ickrind",
+    "label": "Duke Ickrind",
+    "places": [
+      "downfall-lake"
+    ],
+    "also": [
+      "Икринд",
+      "Ickrind",
+      "херцог Икринд"
+    ]
+  },
+  "Clapperclaw": {
+    "sculpt": "clapperclaw",
+    "label": "Clapperclaw",
+    "places": [
+      "downfall-lake"
+    ],
+    "also": [
+      "Щракоклещ",
+      "Кратунчо"
+    ]
+  },
+  "Gullop XIX": {
+    "sculpt": "gullop",
+    "label": "Gullop XIX",
+    "places": [
+      "downfall-lake"
+    ],
+    "also": [
+      "Гълток",
+      "Gullop"
+    ]
+  },
+  "Snoodle": {
+    "sculpt": "snoodle",
+    "label": "Snoodle",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Morgort": {
+    "sculpt": "knight",
+    "label": "D8 · Morgort",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Trinket": {
+    "sculpt": "merchant",
+    "label": "D10 · Trinket",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Bauble": {
+    "sculpt": "merchant",
+    "label": "D10 · Bauble",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Big Barkless": {
+    "sculpt": "barkless",
+    "label": "D13 · Big Barkless",
+    "places": [
+      "downfall-lake"
+    ],
+    "also": [
+      "Големия Безкорко"
+    ]
+  },
+  "Bitzi": {
+    "sculpt": "sprite",
+    "label": "D13 · Bitzi",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Dandy": {
+    "sculpt": "sprite",
+    "label": "D13 · Dandy",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Mintleaf": {
+    "sculpt": "sprite",
+    "label": "D13 · Mintleaf",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Timpella": {
+    "sculpt": "sprite",
+    "label": "D13 · Timpella",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Octavian Meliamne": {
+    "sculpt": "elf",
+    "label": "D14 · Octavian Meliamne",
+    "places": [
+      "downfall-lake"
+    ],
+    "also": [
+      "Октавиан",
+      "Octavian"
+    ]
+  },
+  "Illig": {
+    "sculpt": "knight",
+    "label": "D16 · Illig",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Glorig": {
+    "sculpt": "sentry",
+    "label": "D16 · Glorig",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Grundelkrantz": {
+    "sculpt": "courtier",
+    "label": "D16 · Grundelkrantz",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Gullibek": {
+    "sculpt": "courtier",
+    "label": "D16 · Gullibek",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Voolp": {
+    "sculpt": "courtier",
+    "label": "D16 · Voolp",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Vlonk": {
+    "sculpt": "courtier",
+    "label": "D17 · Vlonk",
+    "places": [
+      "downfall-lake"
+    ]
+  },
+  "Bavlorna Blightstraw": {
+    "sculpt": "bavlorna",
+    "label": "B10 · Bavlorna Blightstraw",
+    "places": [
+      "bavlorna"
+    ],
+    "also": [
+      "Bavlorna",
+      "Бавлорна"
+    ]
+  },
+  "Charm": {
+    "sculpt": "charm",
+    "label": "B10 · Charm",
+    "places": [
+      "bavlorna"
+    ]
+  },
+  "Gloam": {
+    "sculpt": "gloam",
+    "label": "B10 · Gloam",
+    "places": [
+      "bavlorna"
+    ]
+  },
+  "Bloody Toes": {
+    "sculpt": "chef",
+    "label": "B13 · Bloody Toes",
+    "places": [
+      "bavlorna"
+    ]
+  },
+  "Vansel": {
+    "sculpt": "satyr",
+    "label": "B14 · Vansel",
+    "places": [
+      "bavlorna"
+    ]
+  },
+  "Nikolas Midnight": {
+    "sculpt": "goblin",
+    "label": "Nikolas Midnight",
+    "places": [
+      "carnival"
+    ],
+    "also": [
+      "Никълас",
+      "Nikolas"
+    ]
+  },
+  "Treaclewise": {
+    "sculpt": "goblin",
+    "label": "Treaclewise",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Ernest": {
+    "sculpt": "ape",
+    "label": "Ernest",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Diana Cloppington": {
+    "sculpt": "horse",
+    "label": "Diana Cloppington",
+    "places": [
+      "carnival"
+    ],
+    "also": [
+      "Даяна",
+      "Diana"
+    ]
+  },
+  "Northwind": {
+    "sculpt": "barkless",
+    "label": "Northwind",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Red": {
+    "sculpt": "ape",
+    "label": "Red",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Kettlesteam": {
+    "sculpt": "bird",
+    "label": "Kettlesteam",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Ellywick Tumblestrum": {
+    "sculpt": "bard",
+    "label": "Ellywick Tumblestrum",
+    "places": [
+      "carnival"
+    ],
+    "also": [
+      "Елиуик",
+      "Ellywick"
+    ]
+  },
+  "Feathereen": {
+    "sculpt": "swan",
+    "label": "Feathereen",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Candlefoot": {
+    "sculpt": "mime",
+    "label": "Candlefoot",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Rubin Sugarwood": {
+    "sculpt": "hand",
+    "label": "Rubin Sugarwood",
+    "places": [
+      "carnival"
+    ],
+    "also": [
+      "Рубин",
+      "Rubin"
+    ]
+  },
+  "Ween Sundapple": {
+    "sculpt": "child",
+    "label": "Ween Sundapple",
+    "places": [
+      "carnival"
+    ],
+    "also": [
+      "Уийн",
+      "Ween"
+    ]
+  },
+  "Sowpig": {
+    "sculpt": "mask",
+    "label": "Sowpig",
+    "places": [
+      "carnival",
+      "loom"
+    ],
+    "also": [
+      "Соупиг"
+    ]
+  },
+  "Dirlagraun": {
+    "sculpt": "cat",
+    "label": "Dirlagraun",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Viro": {
+    "sculpt": "child",
+    "label": "Viro",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Allowin": {
+    "sculpt": "child",
+    "label": "Allowin",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Jeremy": {
+    "sculpt": "sprite",
+    "label": "Jeremy",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Starbug": {
+    "sculpt": "sprite",
+    "label": "Starbug",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Biscuit": {
+    "sculpt": "ape",
+    "label": "Biscuit",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Beatrice": {
+    "sculpt": "bird",
+    "label": "Beatrice",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Zephixo": {
+    "sculpt": "miner",
+    "label": "Zephixo",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Palasha": {
+    "sculpt": "siren",
+    "label": "Palasha",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Shellymoo": {
+    "sculpt": "snail",
+    "label": "1 · Shellymoo",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Nimblefoot": {
+    "sculpt": "snail",
+    "label": "2 · Nimblefoot",
+    "places": [
+      "carnival"
+    ]
+  },
+  "High Road": {
+    "sculpt": "snail",
+    "label": "3 · High Road",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Quickleaf": {
+    "sculpt": "snail",
+    "label": "4 · Quickleaf",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Flowerflash": {
+    "sculpt": "snail",
+    "label": "5 · Flowerflash",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Whizzy": {
+    "sculpt": "snail",
+    "label": "6 · Whizzy",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Breakneck": {
+    "sculpt": "snail",
+    "label": "7 · Breakneck",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Queen’s Majesty": {
+    "sculpt": "snail",
+    "label": "8 · Queen’s Majesty",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Mister Witch": {
+    "sculpt": "watch",
+    "label": "Mister Witch",
+    "places": [
+      "carnival"
+    ],
+    "also": [
+      "Мистър Уич",
+      "мистър Уич",
+      "Уич"
+    ]
+  },
+  "Mister Light": {
+    "sculpt": "light",
+    "label": "Mister Light",
+    "places": [
+      "carnival"
+    ],
+    "also": [
+      "Мистър Лайт",
+      "мистър Лайт",
+      "Лайт"
+    ]
+  },
+  "Burly": {
+    "sculpt": "guard",
+    "label": "Burly",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Thaco": {
+    "sculpt": "mime",
+    "label": "Thaco",
+    "places": [
+      "carnival"
+    ]
+  },
+  "Jebbek": {
+    "sculpt": "harengon",
+    "label": "Jebbek",
+    "places": [
+      "way"
+    ]
+  },
+  "Sir Talavar": {
+    "sculpt": "dragon",
+    "label": "Sir Talavar",
+    "places": [
+      "tower"
+    ],
+    "also": [
+      "Талавар",
+      "Talavar",
+      "сър Талавар"
+    ]
+  },
+  "Jingle Jangle": {
+    "sculpt": "goblin",
+    "label": "Jingle Jangle",
+    "places": [
+      "telemy"
+    ],
+    "also": [
+      "Джингъл Джангъл"
+    ]
+  },
+  "Agdon Longscarf": {
+    "sculpt": "harengon",
+    "label": "Agdon Longscarf",
+    "places": [
+      "toll"
+    ],
+    "also": [
+      "Agdon",
+      "Агдон"
+    ]
+  },
+  "Nib": {
+    "sculpt": "miner",
+    "label": "Ауреон · Nib",
+    "places": [
+      "cave"
+    ],
+    "also": [
+      "Ауреон",
+      "Ниб"
+    ]
+  },
+  "Will of the Feywild": {
+    "sculpt": "child",
+    "label": "Will of the Feywild",
+    "places": [
+      "oak"
+    ],
+    "also": [
+      "Уил",
+      "Уил от Феерия"
+    ]
+  },
+  "Bobi": {
+    "sculpt": "child",
+    "label": "Bobi",
+    "places": [
+      "oak"
+    ]
+  },
+  "Sloane": {
+    "sculpt": "child",
+    "label": "Sloane",
+    "places": [
+      "oak"
+    ]
+  },
+  "Zennor": {
+    "sculpt": "child",
+    "label": "Zennor",
+    "places": [
+      "oak"
+    ]
+  },
+  "Star": {
+    "sculpt": "cat",
+    "label": "Star",
+    "places": [
+      "oak"
+    ]
+  },
+  "Squirt": {
+    "sculpt": "can",
+    "label": "Squirt",
+    "places": [
+      "oak"
+    ]
+  },
+  "Lamorna": {
+    "sculpt": "unicorn",
+    "label": "Lamorna",
+    "places": [
+      "pool"
+    ]
+  },
+  "Zarak": {
+    "sculpt": "guard",
+    "label": "Zarak",
+    "places": [
+      "pool"
+    ]
+  },
+  "Chucklehead": {
+    "sculpt": "goblin",
+    "label": "Chucklehead",
+    "places": [
+      "loom"
+    ]
+  },
+  "Naal": {
+    "sculpt": "child",
+    "label": "Naal",
+    "places": [
+      "loom"
+    ]
+  },
+  "Sung": {
+    "sculpt": "child",
+    "label": "Sung",
+    "places": [
+      "loom"
+    ]
+  },
+  "Philomena": {
+    "sculpt": "child",
+    "label": "Philomena",
+    "places": [
+      "loom"
+    ]
+  },
+  "Essaveth": {
+    "sculpt": "treefolk",
+    "label": "Essaveth",
+    "places": [
+      "loom"
+    ]
+  },
+  "Jahassi": {
+    "sculpt": "treefolk",
+    "label": "Jahassi",
+    "places": [
+      "loom"
+    ]
+  },
+  "Sinius": {
+    "sculpt": "treefolk",
+    "label": "Sinius",
+    "places": [
+      "loom"
+    ]
+  },
+  "Elidon": {
+    "sculpt": "horse",
+    "label": "Elidon",
+    "places": [
+      "loom"
+    ]
+  },
+  "Brottor": {
+    "sculpt": "child",
+    "label": "Brottor",
+    "places": [
+      "loom"
+    ]
+  },
+  "Pud": {
+    "sculpt": "child",
+    "label": "Pud",
+    "places": [
+      "loom"
+    ]
+  },
+  "Pincushion": {
+    "sculpt": "mask",
+    "label": "Pincushion",
+    "places": [
+      "loom"
+    ]
+  },
+  "Wendel": {
+    "sculpt": "child",
+    "label": "Wendel",
+    "places": [
+      "loom"
+    ]
+  },
+  "Roff": {
+    "sculpt": "child",
+    "label": "Roff",
+    "places": [
+      "loom"
+    ]
+  },
+  "Yevelda": {
+    "sculpt": "child",
+    "label": "Yevelda",
+    "places": [
+      "loom"
+    ]
+  },
+  "Callybon": {
+    "sculpt": "child",
+    "label": "Callybon",
+    "places": [
+      "loom"
+    ]
+  },
+  "Pogo": {
+    "sculpt": "child",
+    "label": "Pogo",
+    "places": [
+      "loom"
+    ]
+  },
+  "Skabatha Nightshade": {
+    "sculpt": "hag",
+    "label": "Skabatha Nightshade",
+    "places": [
+      "loom"
+    ],
+    "also": [
+      "Skabatha",
+      "Скабата"
+    ]
+  },
+  "Mishka": {
+    "sculpt": "child",
+    "label": "Mishka",
+    "places": [
+      "loom"
+    ]
+  },
+  "Elkhorn": {
+    "sculpt": "guard",
+    "label": "Elkhorn",
+    "places": [
+      "loom"
+    ]
+  },
+  "Cradlefall": {
+    "sculpt": "dragon",
+    "label": "Cradlefall",
+    "places": [
+      "loom"
+    ]
+  },
+  "Glyff": {
+    "sculpt": "bird",
+    "label": "Glyff",
+    "places": [
+      "loom"
+    ]
+  },
+  "Zwee": {
+    "sculpt": "bird",
+    "label": "Zwee",
+    "places": [
+      "loom"
+    ]
+  },
+  "Amidor": {
+    "sculpt": "flower",
+    "label": "Amidor",
+    "places": [
+      "pass"
+    ]
+  },
+  "Pollenella": {
+    "sculpt": "sprite",
+    "label": "Pollenella",
+    "places": [
+      "pass"
+    ]
+  },
+  "Gleam": {
+    "sculpt": "mime",
+    "label": "Gleam",
+    "places": [
+      "pass"
+    ]
+  },
+  "Queen Argantle": {
+    "sculpt": "miner",
+    "label": "Queen Argantle",
+    "places": [
+      "henge"
+    ],
+    "also": [
+      "Аргантъл",
+      "Argantle"
+    ]
+  },
+  "Jagu": {
+    "sculpt": "miner",
+    "label": "Jagu",
+    "places": [
+      "henge"
+    ]
+  },
+  "Alagarthas": {
+    "sculpt": "elf",
+    "label": "Alagarthas",
+    "places": [
+      "fires"
+    ]
+  },
+  "Archillus": {
+    "sculpt": "vulture",
+    "label": "Archillus",
+    "places": [
+      "fires"
+    ]
+  },
+  "Mortia": {
+    "sculpt": "vulture",
+    "label": "Mortia",
+    "places": [
+      "fires"
+    ]
+  },
+  "Verna": {
+    "sculpt": "vulture",
+    "label": "Verna",
+    "places": [
+      "fires"
+    ]
+  },
+  "Mauldower": {
+    "sculpt": "vulture",
+    "label": "Mauldower",
+    "places": [
+      "fires"
+    ]
+  },
+  "Angara": {
+    "sculpt": "vulture",
+    "label": "Angara",
+    "places": [
+      "fires"
+    ]
+  },
+  "Gorgenal": {
+    "sculpt": "vulture",
+    "label": "Gorgenal",
+    "places": [
+      "fires"
+    ]
+  },
+  "Carthasar": {
+    "sculpt": "vulture",
+    "label": "Carthasar",
+    "places": [
+      "fires"
+    ]
+  },
+  "Thornelia": {
+    "sculpt": "vulture",
+    "label": "Thornelia",
+    "places": [
+      "fires"
+    ]
+  },
+  "Molliver": {
+    "sculpt": "guard",
+    "label": "Molliver",
+    "places": [
+      "mine"
+    ]
+  },
+  "Zarli": {
+    "sculpt": "miner",
+    "label": "Zarli",
+    "places": [
+      "mine"
+    ]
+  },
+  "Oyla": {
+    "sculpt": "miner",
+    "label": "Oyla",
+    "places": [
+      "mine"
+    ]
+  },
+  "Ajak": {
+    "sculpt": "miner",
+    "label": "Ajak",
+    "places": [
+      "mine"
+    ]
+  },
+  "Obud": {
+    "sculpt": "miner",
+    "label": "Obud",
+    "places": [
+      "mine"
+    ]
+  },
+  "Keg": {
+    "sculpt": "horse",
+    "label": "Keg",
+    "places": [
+      "mine"
+    ]
+  },
+  "Stagefright": {
+    "sculpt": "mime",
+    "label": "Stagefright",
+    "places": [
+      "horn"
+    ]
+  },
+  "Elanys": {
+    "sculpt": "elf",
+    "label": "Elanys",
+    "places": [
+      "horn"
+    ]
+  },
+  "Granam": {
+    "sculpt": "goblin",
+    "label": "Granam",
+    "places": [
+      "horn"
+    ]
+  },
+  "Helgelar Sunlost": {
+    "sculpt": "miner",
+    "label": "Helgelar Sunlost",
+    "places": [
+      "horn"
+    ]
+  },
+  "Specklenose": {
+    "sculpt": "goblin",
+    "label": "Specklenose",
+    "places": [
+      "horn"
+    ]
+  },
+  "Zolt": {
+    "sculpt": "goblin",
+    "label": "Zolt",
+    "places": [
+      "horn"
+    ]
+  },
+  "Hurly": {
+    "sculpt": "guard",
+    "label": "Hurly",
+    "places": [
+      "horn"
+    ]
+  },
+  "Elemic the Excellent": {
+    "sculpt": "hand",
+    "label": "Elemic the Excellent",
+    "places": [
+      "horn"
+    ]
+  },
+  "Diamanda Mistriddle": {
+    "sculpt": "hand",
+    "label": "Diamanda Mistriddle",
+    "places": [
+      "horn"
+    ]
+  },
+  "Puff Rivernoggin-Lemonseed": {
+    "sculpt": "hand",
+    "label": "Puff Rivernoggin-Lemonseed",
+    "places": [
+      "horn"
+    ],
+    "also": [
+      "Пъф"
+    ]
+  },
+  "Elegy": {
+    "sculpt": "hand",
+    "label": "Elegy",
+    "places": [
+      "horn"
+    ]
+  },
+  "Klee Westerly": {
+    "sculpt": "hand",
+    "label": "Klee Westerly",
+    "places": [
+      "horn"
+    ]
+  },
+  "Vig": {
+    "sculpt": "goblin",
+    "label": "Vig",
+    "places": [
+      "horn"
+    ]
+  },
+  "Skylla · Charmay": {
+    "sculpt": "witch",
+    "label": "Skylla · Charmay",
+    "places": [
+      "horn"
+    ],
+    "also": [
+      "Скила",
+      "Шармей",
+      "Skylla",
+      "Charmay"
+    ]
+  },
+  "Golmo": {
+    "sculpt": "miner",
+    "label": "Golmo",
+    "places": [
+      "horn"
+    ]
+  },
+  "Break-a-leg": {
+    "sculpt": "hand",
+    "label": "Break-a-leg",
+    "places": [
+      "horn"
+    ]
+  },
+  "Kizz": {
+    "sculpt": "goblin",
+    "label": "Kizz",
+    "places": [
+      "horn"
+    ]
+  },
+  "Glister": {
+    "sculpt": "mime",
+    "label": "Glister",
+    "places": [
+      "horn"
+    ]
+  },
+  "Endelyn Moongrave": {
+    "sculpt": "seer",
+    "label": "Endelyn Moongrave",
+    "places": [
+      "horn"
+    ],
+    "also": [
+      "Endelyn",
+      "Енделин"
+    ]
+  },
+  "Sumai": {
+    "sculpt": "hand",
+    "label": "Sumai",
+    "places": [
+      "palace"
+    ]
+  },
+  "Yamzu": {
+    "sculpt": "campestri",
+    "label": "Yamzu",
+    "places": [
+      "palace"
+    ]
+  },
+  "Lord Eld": {
+    "sculpt": "elf",
+    "label": "Lord Eld",
+    "places": [
+      "palace"
+    ]
+  },
+  "Obal Obb": {
+    "sculpt": "miner",
+    "label": "Obal Obb",
+    "places": [
+      "palace"
+    ]
+  },
+  "Bodger": {
+    "sculpt": "lion",
+    "label": "Bodger",
+    "places": [
+      "palace"
+    ]
+  },
+  "Majera d’Valzey": {
+    "sculpt": "hand",
+    "label": "Majera d’Valzey",
+    "places": [
+      "palace"
+    ]
+  },
+  "Xinipax": {
+    "sculpt": "satyr",
+    "label": "Xinipax",
+    "places": [
+      "palace"
+    ]
+  },
+  "Envy": {
+    "sculpt": "lion",
+    "label": "Envy",
+    "places": [
+      "palace"
+    ]
+  },
+  "Wrath": {
+    "sculpt": "stag",
+    "label": "Wrath",
+    "places": [
+      "palace"
+    ]
+  },
+  "Strongheart": {
+    "sculpt": "guard",
+    "label": "Strongheart",
+    "places": [
+      "palace"
+    ]
+  },
+  "Thinnings": {
+    "sculpt": "hand",
+    "label": "Thinnings",
+    "places": [
+      "palace"
+    ]
+  },
+  "Dubhforgail": {
+    "sculpt": "guard",
+    "label": "Dubhforgail",
+    "places": [
+      "palace"
+    ]
+  },
+  "Demitasse": {
+    "sculpt": "hand",
+    "label": "Demitasse",
+    "places": [
+      "palace"
+    ]
+  },
+  "Bloodybeak": {
+    "sculpt": "owl",
+    "label": "Bloodybeak",
+    "places": [
+      "palace"
+    ]
+  },
+  "Kalimanzaros": {
+    "sculpt": "witch",
+    "label": "Kalimanzaros",
+    "places": [
+      "palace"
+    ]
+  },
+  "Zybilna": {
+    "sculpt": "queen",
+    "label": "Zybilna",
+    "places": [
+      "palace"
+    ],
+    "also": [
+      "Зибилна",
+      "Таша",
+      "Игвилв",
+      "Iggwilv",
+      "Tasha",
+      "Игуилв"
+    ]
+  },
+  "Mercion": {
+    "sculpt": "guard",
+    "label": "Mercion",
+    "places": [
+      "palace"
+    ]
+  },
+  "Jabberwock": {
+    "sculpt": "wyrm",
+    "label": "Jabberwock",
+    "places": [
+      "palace"
+    ]
+  },
+  "Ringlerun": {
+    "sculpt": "witch",
+    "label": "Ringlerun",
+    "places": [
+      "palace"
+    ]
+  },
+  "Shon": {
+    "sculpt": "hand",
+    "label": "Shon",
+    "places": [
+      "palace"
+    ]
+  },
+  "Gray": {
+    "sculpt": "snake",
+    "label": "Gray",
+    "places": [
+      "palace"
+    ]
+  },
+  "Zargash": {
+    "sculpt": "witch",
+    "label": "Zargash",
+    "places": [
+      "palace"
+    ]
+  },
+  "Nizran": {
+    "sculpt": "elf",
+    "label": "Nizran",
+    "places": [
+      "palace"
+    ]
+  },
+  "Kelek": {
+    "sculpt": "witch",
+    "label": "Kelek",
+    "places": [
+      "palace"
+    ]
+  },
+  "Warduke": {
+    "sculpt": "guard",
+    "label": "Warduke",
+    "places": [
+      "palace"
+    ]
+  },
+  "Raezil Uthemar": {
+    "sculpt": "elf",
+    "label": "Raezil Uthemar",
+    "places": [
+      "palace"
+    ]
+  },
+  "Nemesatra": {
+    "sculpt": "siren",
+    "label": "Nemesatra",
+    "places": [
+      "spire"
+    ]
+  },
+  "Trizzian": {
+    "sculpt": "siren",
+    "label": "Trizzian",
+    "places": [
+      "spire"
+    ]
+  },
+  "Iggrik": {
+    "sculpt": "toad",
+    "label": "Iggrik",
+    "places": [
+      "spire"
+    ]
+  },
+  "Madryck Roslof": {
+    "sculpt": "azure",
+    "label": "Madryck Roslof",
+    "places": [
+      "carnival"
+    ],
+    "also": [
+      "Мадрик",
+      "Madryck",
+      "Рослоф"
+    ]
+  },
+  "Isolde": {
+    "sculpt": "guard",
+    "label": "Isolde",
+    "places": [
+      "midnight"
+    ]
+  },
+  "Wigglewog": {
+    "sculpt": "toad",
+    "label": "Wigglewog",
+    "places": [
+      "tower"
+    ]
+  },
+  "Baba Yaga": {
+    "sculpt": "hag",
+    "label": "Baba Yaga",
+    "places": [
+      "palace"
+    ]
+  }
+}

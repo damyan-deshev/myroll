@@ -146,6 +146,8 @@ export type TerrainResult = {
 };
 
 export type SceneMapToken = {
+  cast_key?: string | null;
+  nickname?: string | null;
   surface?: string | null;
   miniature?: Miniature | null;
   id: string;
@@ -1088,7 +1090,9 @@ export type PublicPartyCard = {
 export type CombatEncounterStatus = "active" | "paused" | "ended";
 export type CombatantDisposition = "pc" | "ally" | "neutral" | "enemy" | "hazard" | "other";
 
+export type NpcProfile = {base:Record<string,string>;overrides:Record<string,string>;version:number;section:string|null};
 export type CombatantRecord = {
+  cast_key?: string|null;
   id: string;
   campaign_id: string;
   encounter_id: string;

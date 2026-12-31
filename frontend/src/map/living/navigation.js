@@ -1,3 +1,4 @@
+import { word } from "./witchlight/words";
 import * as T from "three";
 import original from "../../../../bundled/terrain/obsidian-v1/board.json";
 
@@ -31,13 +32,13 @@ export function createNavigation(board = original) {
     const x = Math.floor(c.x + grid.cols / 2);
     const column = (x >= 26 ? String.fromCharCode(64 + Math.floor(x / 26)) : "") + String.fromCharCode(65 + (x % 26));
     return (
-      labels[c.on] +
+      (board.realm ? word(labels[c.on]) : labels[c.on]) +
       " · " +
       column +
       Math.ceil(grid.rows / 2 - c.y) +
       " · " +
       (h ? "+" + Math.round(h * 10) / 10 : 0) +
-      " ft"
+      (board.realm || board.placement === "lift" ? " фута" : " ft")
     );
   }
   // A solid but unusable tile blocks drops onto the floor underneath by default.

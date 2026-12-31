@@ -784,9 +784,16 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload)
     }),
+  npcSheet:(campaign:string,key:string,lang:string)=>request<import("./types").NpcProfile>(
+    `/api/campaigns/${campaign}/npc-sheets/${encodeURIComponent(key)}?lang=${lang}`),
+  saveNpcSheet:(campaign:string,key:string,version:number,overrides:Record<string,string>,lang:string)=>
+    request<import("./types").NpcProfile>(`/api/campaigns/${campaign}/npc-sheets/${encodeURIComponent(key)}?lang=${lang}`,{
+      method:"PUT",body:JSON.stringify({version,overrides})
+    }),
   createCombatant: (
     encounterId: string,
     payload: {
+      cast_key?:string|null;
       entity_id?: string | null;
       token_id?: string | null;
       name?: string | null;
@@ -933,6 +940,18 @@ export const api = {
     request<TerrainResult>(`/api/scene-maps/${sceneMapId}/terrain/company`, {
       method: "POST",
       body: JSON.stringify({ version, relief })
+    }),
+  partyNames: (campaignId: string) =>
+    request<{names: Record<string,(string|null)[]>}>(`/api/campaigns/${campaignId}/party-names`),
+  nameCharacter: (campaignId: string, key: string, name: string | null, version: number) =>
+    request<{names: Record<string,(string|null)[]>; player_display:PlayerDisplayState|null}>(
+      `/api/campaigns/${campaignId}/party-names/${encodeURIComponent(key)}`,
+      {method:"PUT",body:JSON.stringify({name,version})}),
+  figureCase: (campaignId: string) => request<SceneMapToken[]>(`/api/campaigns/${campaignId}/figure-case`),
+  changeCase: (mapId: string, version: string, piece: SceneMapToken, relief: boolean, landing?: Landing) =>
+    request<TerrainResult & {stored: SceneMapToken[]}>(`/api/scene-maps/${mapId}/figure-case`, {
+      method: "POST",
+      body: JSON.stringify({version, token_id:piece.id, updated_at:piece.updated_at, relief, store: !landing, ...landing})
     }),
   sceneMapTokens: (sceneMapId: string) => request<TokensResponse>(`/api/scene-maps/${sceneMapId}/tokens`),
   createSceneMapToken: (

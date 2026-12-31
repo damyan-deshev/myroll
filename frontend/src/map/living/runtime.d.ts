@@ -1,6 +1,7 @@
 import type { Landing, MapRenderPayload } from "../../types";
 export type View = "cine" | "scene" | "plan";
 export type Action =
+  | `spot-${string}`
   | View
   | `F${number}`
   | `B${number}`
@@ -31,6 +32,7 @@ export type Action =
 export type Board = {
   sync(payload: MapRenderPayload, version?: string): void;
   begin(id: string, event: PointerEvent): void;
+  unpack(token: import("../../types").PublicMapToken, event: PointerEvent): void;
   command(action: Action): void;
   dispose(): void;
 };
@@ -42,6 +44,7 @@ export function createBoard(
     demo?: boolean;
     ready(): void;
     initialSection?: Action;
+    transfer?(id: string, version: string, target?: Landing): void;
     passage?(id: string, key: string, version: string): void;
     section?(key: string): void;
     framing?(view: View, roofs: boolean): void;
