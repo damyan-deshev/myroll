@@ -184,7 +184,7 @@
       [
         "Q2",
         "Падащият балон",
-        76,
+        77,
         "tower"
       ],
       [
@@ -733,7 +733,7 @@
       [
         "M4b",
         "Prop Storage",
-        183,
+        184,
         ""
       ],
       [
@@ -1308,6 +1308,31 @@
         "Обратният път",
         0,
         "palace.P22"
+      ]
+    ]
+  },
+  "farm": {
+    "title": "Madryck’s Farm",
+    "page": 22,
+    "overview": false,
+    "places": [
+      [
+        "Q1",
+        "Madryck’s Farmhouse",
+        22,
+        ""
+      ],
+      [
+        "Q2",
+        "Giant Pumpkins",
+        22,
+        ""
+      ],
+      [
+        "Q3",
+        "Road to the Carnival",
+        22,
+        "carnival.C1"
       ]
     ]
   }

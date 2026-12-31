@@ -17,7 +17,7 @@ from backend.app.db.models import CampaignMap, SceneMapToken
 from backend.app.relief import compile_relief
 
 Miniature = Literal[
-    "ape", "bard", "can", "cat", "child", "flower", "goblin", "guard",
+    "elder", "mouse", "ape", "bard", "can", "cat", "child", "flower", "goblin", "guard",
     "hag", "hand", "harengon", "horse", "light", "lion", "mask", "mime",
     "miner", "owl", "queen", "seer", "siren", "snail", "snake", "soldier",
     "stag", "swan", "treefolk", "unicorn", "watch", "witch", "wyrm",

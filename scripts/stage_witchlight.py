@@ -60,7 +60,7 @@ def attach_translation(client, campaign_id, file):
     print(BG[BOOK], result["source"]["section_count"], flush=True)
 
 
-def stage(client, name, book=None, notes=None, translation=None):
+def stage(client, name, book=None, notes=None, translation=None, *, start="carnival"):
     def write(path, method="POST", **kwargs):
         response = client.request(method, "/api/" + path, **kwargs)
         response.raise_for_status()
@@ -82,11 +82,12 @@ def stage(client, name, book=None, notes=None, translation=None):
             print(title, result["source"]["section_count"], flush=True)
     if translation:
         attach_translation(client, campaign["id"], translation)
-    write(base + "/sessions", json={"title": "01 · " + BG["Witchlight Carnival"]})
+    opening = "Madryck’s Farm" if start == "farm" else "Witchlight Carnival"
+    write(base + "/sessions", json={"title": "01 · " + BG[opening]})
     scene = write(base + "/scenes", json={"title": "Призмир"})
     record = write(
         base + "/bundled-maps",
-        json={"pack_id": "witchlight-journey-v1", "asset_id": "witchlight.carnival"},
+        json={"pack_id": "witchlight-journey-v1", "asset_id": "witchlight." + start},
     )["map"]
     link = write(
         base + "/scenes/" + scene["id"] + "/maps",
@@ -95,8 +96,8 @@ def stage(client, name, book=None, notes=None, translation=None):
     scene_map = write(
         "scene-maps/" + link["id"], method="PATCH", json={"view_3d": True}
     )
-    assert scene_map["map"]["terrain"] == "witch-carnival-v1"
-    print("Witchlight Carnival", scene_map["id"])
+    assert scene_map["map"]["terrain"] == f"witch-{start}-v1"
+    print(BG[opening], scene_map["id"])
     return campaign, scene, scene_map
 
 
@@ -111,8 +112,11 @@ if __name__ == "__main__":
     p.add_argument("--notes", type=Path)
     p.add_argument("--translation", type=Path)
     p.add_argument("--attach-to", help="Existing campaign ID for a parallel edition")
+    p.add_argument("--start", choices=("carnival", "farm"))
     args = p.parse_args()
-    if args.attach_to and (not args.translation or args.book or args.notes):
+    if args.attach_to and (
+        not args.translation or args.book or args.notes or args.start
+    ):
         p.error("--attach-to expects only --translation")
     if args.translation and not (args.attach_to or args.book):
         p.error("--translation needs --book or --attach-to")
@@ -120,4 +124,11 @@ if __name__ == "__main__":
         if args.attach_to:
             attach_translation(api, args.attach_to, args.translation)
         else:
-            stage(api, args.name, args.book, args.notes, args.translation)
+            stage(
+                api,
+                args.name,
+                args.book,
+                args.notes,
+                args.translation,
+                start=args.start or "carnival",
+            )

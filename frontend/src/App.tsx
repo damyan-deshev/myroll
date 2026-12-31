@@ -7860,6 +7860,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
             <span>Карнавалът „Вещерска светлина“ <small>Билетна каса · Призмир · Петте глави</small></span>
           </button>
         )}
+        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-journey-v1") && (
+          <button type="button" className="downfall-feature" disabled={chooseMap.isPending}
+            onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-journey-v1", assetId: "witchlight.farm", living: true })}>
+            <img src="/terrain/witchlight/witch-farm-v1.jpg" alt="" />
+            <span><strong>Стопанството на Мадрик</strong><small>Поръчението на вещера · Завръщане за наградата</small></span>
+          </button>
+        )}
         {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
           <button type="button" className="downfall-feature" disabled={chooseMap.isPending}
             onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-v1", assetId: "witchlight.downfall.d4-d6", living: true })}>
@@ -8005,9 +8012,9 @@ function MapScopeWidget(props: SharedWidgetProps) {
             tray, campaignId: selectedSceneMap.campaign_id,
             initialSection: arrival?.id===selectedSceneMap.id ? arrival.section : undefined,
             visit: (key, spot) => startMapChoice({
-              kind: "bundled", packId: key === "lake" ? "witchlight-v1" : "witchlight-journey-v1",
-              assetId: key === "lake" ? "witchlight.downfall.lake" : "witchlight." + key,
-              section: key === "lake" ? spot : "spot-" + spot, living: true
+              kind: "bundled", packId: key === "lake" || key === "house" ? "witchlight-v1" : "witchlight-journey-v1",
+              assetId: key === "lake" ? "witchlight.downfall.lake" : key === "house" ? "witchlight.downfall.cottage" : "witchlight." + key,
+              section: key === "lake" || key === "house" ? spot : "spot-" + spot, living: true
             }),
             threshold, setThreshold,
             cross: async (version,passage,tokenId) => {
@@ -8553,7 +8560,7 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
   const error = resume.error ?? blackout.error ?? intermission.error ?? sceneTitle.error ?? identify.error ?? displayQuery.error;
   const heartbeatAge = heartbeat ? Math.max(0, Math.round((now - Date.parse(heartbeat.sentAt)) / 1000)) : null;
   const busy = resume.isPending || blackout.isPending || intermission.isPending || sceneTitle.isPending || identify.isPending;
-  const showAgain = hidden && target ? <button disabled={busy} onClick={() => resume.mutate()} title={target.map.name}><Eye size={14} />Покажи картата</button> : null;
+  const showAgain = hidden && target ? <button disabled={busy} onClick={() => resume.mutate()} title={word(target.map.name)}><Eye size={14} />Покажи картата</button> : null;
 
   if (!advancedInterface) {
     const display = displayQuery.data;
@@ -8564,10 +8571,10 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
         {display ? <div className="flow-player-preview-stage" style={{ transform: `scale(${previewWidth / 1280})` }}><PlayerDisplaySurface remote={remote} state={display} now={now} reconnecting={displayQuery.isError} /></div> : <p>Зареждане…</p>}
       </div>
       <div className="projection-host" ref={setRemote} />
-      {showAgain && <small>{target?.map.name}</small>}
+      {showAgain && target && <small>{word(target.map.name)}</small>}
       {display?.mode === "map" && !!display.payload.terrain
         ? <small>Влачи за завъртане · Shift за местене · Скрол за мащаб</small>
-        : display?.mode !== "blackout" && display?.mode !== "intermission" && display?.title ? <small>{display.title}</small> : null}
+        : display?.mode !== "blackout" && display?.mode !== "intermission" && display?.title ? <small>{display.mode === "map" ? word(display.title) : display.title}</small> : null}
       <div className="flow-actions flow-display-actions"><button aria-label="Отвори екрана" onClick={openPlayer}><ExternalLink size={14} />Отвори</button>{display?.mode === "blackout" && showAgain ? showAgain : <button disabled={busy || !display || display.mode === "blackout"} onClick={() => blackout.mutate()}><EyeOff size={14} />Скрий</button>}{display?.mode === "intermission" && showAgain ? showAgain : <button disabled={busy || !display} onClick={() => intermission.mutate()}>Пауза</button>}</div>
       <details><summary>Още за екрана</summary><button disabled={busy || !display} onClick={() => identify.mutate()}>Разпознай екрана</button></details>
       {openError ? <p role="alert">{openError}</p> : null}

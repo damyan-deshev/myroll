@@ -6,11 +6,13 @@ import { miniatures, loadGeometry } from "../scenery.js";
 import { figurine } from "../downfall/pieces.js";
 import { weather } from "../downfall/patina.js";
 import { festival } from "./fair.js";
+import { homestead, farmLife } from "./farm.js";
 import { countryside, oak } from "./country.js";
 import { room } from "./interiors.js";
 const { sin, cos, hypot } = Math;
 // Sky, ground, trail, reflecting water, practical light.
 const colors = {
+  farm: [0x36536a, 0x214f50, 0xaf8055, 0x442f2b, 0xffaf52],
   fair: [0x1b253e, 0x405e4f, 0xae7850, 0x214959, 0xffbb60],
   night: [0x171429, 0x252336, 0x57405b, 0x1b2842, 0xf17e65],
   world: [0x7d859a, 0x476253, 0x98846f, 0x354962, 0xffdf8d],
@@ -38,7 +40,8 @@ export async function journeyWorld(scene, layout, signal, invalidate) {
   const { b, fire, motionList, r, sky, glow, wood, fair, palace } = journeyScenery(scene, layout);
   const { points, style } = layout.realm,
     { cols: W, rows: H } = layout.grid;
-  atmosphere(scene, layout, motionList);
+  if (style === "farm") farmLife(scene, motionList);
+  else atmosphere(scene, layout, motionList);
   const terrain = weather(b.mesh(), style === "bog" ? 0.86 : wood ? 0.51 : palace ? 0.16 : 0.26),
     lamps = fire.pos.length ? fire.mesh({ emissive: glow, emissiveIntensity: 2 }) : null;
   scene.add(terrain);
@@ -135,8 +138,8 @@ export function journeyScenery(scene, layout, onRim) {
     if (!light.isDirectionalLight) continue;
     if (light.castShadow) {
       light.position.set(-23, 39, -22);
-      light.intensity = fair ? 1.26 : 2.73;
-      light.color.setHex(wood ? 0xffdda8 : 0xb8ceff);
+      light.intensity = fair ? 1.26 : style === "farm" ? 1.96 : 2.73;
+      light.color.setHex(wood || style === "farm" ? 0xffdda8 : 0xb8ceff);
       Object.assign(light.shadow.camera, {
         left: -relief,
         right: relief,
@@ -161,7 +164,7 @@ export function journeyScenery(scene, layout, onRim) {
   };
   const near = (x, z, s) => points.some((p) => hypot(x - p.x, z - p.z) < Math.max(p.r, p.d || 0) + s);
   const trails = [];
-  for (const sequence of paths) {
+  for (const sequence of style === "farm" ? [] : paths) {
     const chain = sequence.split("-").map((id) => pads.get(id));
     for (let i = 1; i < chain.length; i++) {
       const a = chain[i - 1],
@@ -217,6 +220,10 @@ export function journeyScenery(scene, layout, onRim) {
   b.box(water, 0, -0.565, 0, W, 1.02, H);
   for (let j = 0; j < 4; j++)
     b.box([0x362336, 0x755339, 0xcd9554, 0x413122][j], 0, -0.86 + j * 0.155, 0, W + 0.14, 0.147, H + 0.14);
+  if (style === "farm") {
+    homestead(b, fire, r, W, H, earth, path);
+    return { b, fire, motionList, r, sky, glow, wood, fair, palace };
+  }
   // Tile detail follows the same elevations the server uses to seat the figures.
   if (style === "world") prismeer(b, points);
   else

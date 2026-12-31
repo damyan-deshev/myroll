@@ -69,3 +69,91 @@
 .journey-route button:first-child {
   color: #ffdc94;
 }
+.journey-line {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.journey-line select {
+  flex: 1 1 50%;
+}
+.journey-page .journey-back {
+  white-space: nowrap;
+  color: #f5cf90;
+  padding: 0 6px;
+  font-size: 13px;
+}
+.journey-pdf {
+  white-space: nowrap;
+  color: #c5cfbc;
+  font-size: 12px;
+  margin-left: auto;
+  margin-right: 6px;
+}
+.journey-page article blockquote {
+  margin: 8px 0;
+  border-left: 2px solid #e8c279;
+  padding: 8px 12px;
+  background: #243c3c;
+}
+.journey-page article table {
+  border-collapse: collapse;
+  font-size: 14px;
+  min-width: 100%;
+}
+.journey-page article td,
+.journey-page article th {
+  padding: 5px 7px;
+  border-bottom: 1px solid #48625d;
+  vertical-align: top;
+  min-width: 2.5em;
+}
+.journey-page article th {
+  color: #ffd992;
+  text-align: left;
+}
+.journey-page article tr:nth-child(even) {
+  background: #223a3b;
+}
+.journey-page .found-room {
+  color: #ffdc94;
+  background: #624527;
+}
+.journey-page select:focus-visible,
+.journey-page input:focus-visible {
+  outline: 1px solid #ebc78a;
+}
+.journey-page .journey-links button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #37504d;
+  border-radius: 0;
+  padding: 8px;
+  height: auto;
+  font-size: 14px;
+  text-align: left;
+  white-space: normal;
+}
+.journey-page .journey-links button:hover {
+  background: #294644;
+}
+.story-tracker textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 225px;
+  resize: vertical;
+  background: #102124;
+  color: #fff9ed;
+  padding: 10px;
+  border: 1px solid #72807d;
+  border-radius: 6px;
+  font: inherit;
+}
+.journey-page .story-tracker button {
+  background: #2e514d;
+  color: #f9dfae;
+  padding: 5px 9px;
+  font-size: 14px;
+  margin-bottom: 6px;
+}

@@ -53,7 +53,6 @@ def test_staging_and_bookmarks_are_consistent():
     }
     assert SOURCES.keys() <= keys
     assert witchlight.CHARACTERS.keys() - keys == {
-        "Madryck Roslof",
         "Baba Yaga",
         "Wigglewog",
     }

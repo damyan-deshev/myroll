@@ -151,7 +151,7 @@ def compile_board(key, b, art):
                     "size": 1.48
                     if role in ("wyrm", "owl")
                     else 0.61
-                    if role in ("child", "sprite")
+                    if role in ("child", "sprite", "mouse")
                     else 0.81,
                     "cell": cell,
                     "hidden": spec.startswith("!"),

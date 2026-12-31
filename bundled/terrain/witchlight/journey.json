@@ -402,7 +402,7 @@
         "x": 8,
         "z": -6,
         "prop": "balloon",
-        "page": 76,
+        "page": 77,
         "r": 2.5,
         "h": 0.0,
         "link": "tower"
@@ -1576,7 +1576,7 @@
         "x": 0,
         "z": -7,
         "prop": "crates",
-        "page": 183,
+        "page": 184,
         "r": 3,
         "h": 0.85,
         "d": 1
@@ -2810,6 +2810,59 @@
         "r": 3.0,
         "h": 0.0,
         "link": "palace.P22"
+      }
+    ]
+  },
+  "farm": {
+    "title": "Madryck’s Farm",
+    "style": "farm",
+    "page": 22,
+    "cols": 33,
+    "rows": 25,
+    "overview": false,
+    "paths": [
+      "Q2-Q1-Q3"
+    ],
+    "points": [
+      {
+        "id": "Q1",
+        "label": "Madryck’s Farmhouse",
+        "x": 0,
+        "z": -3,
+        "prop": "farmhouse",
+        "page": 22,
+        "r": 5,
+        "h": 0.0,
+        "d": 4,
+        "cast": [
+          "elder:Madryck Roslof",
+          "mouse:Полска мишка"
+        ]
+      },
+      {
+        "id": "Q2",
+        "label": "Giant Pumpkins",
+        "x": -10,
+        "z": 4,
+        "prop": "pumpkins",
+        "page": 22,
+        "r": 4,
+        "h": 0.0,
+        "cast": [
+          "sprite:Пикси",
+          "mouse:Сънливец"
+        ]
+      },
+      {
+        "id": "Q3",
+        "label": "Road to the Carnival",
+        "x": 10,
+        "z": 5,
+        "prop": "lane",
+        "page": 22,
+        "r": 3,
+        "h": 0.0,
+        "link": "carnival.C1"
       }
     ]
   }

@@ -1,3 +1,4 @@
+import { rooms, sites } from "./witchlight/guide";
 import { word, figureName } from "./witchlight/words";
 import { createPortal } from "react-dom";
 import { atlasEntry, DOWNFALL, LAKE, HOUSE, downfallPieces, isJourney, journey } from "./catalog";
@@ -25,8 +26,8 @@ const entries: Record<string, string> = {
   north: "Басейн · B1",
   guest: "Гостна · B8",
   study: "Кабинет · B10",
-  yon: "Балкон Yon · B11",
-  thither: "Балкон Thither · B11",
+  yon: "Балкон Йон · B11",
+  thither: "Балкон Титър · B11",
   cages: "Клетки · B14",
   dining: "Трапезария · B16",
   still: "Казан · B17",
@@ -35,27 +36,6 @@ const entries: Record<string, string> = {
   bedroom: "Спалня · B18",
   hoard: "Прозорец · B19"
 };
-const rooms = [
-  "Басейн",
-  "Работилница",
-  "Платове",
-  "Външни стълби",
-  "Шкаф",
-  "Балкон",
-  "Коридор",
-  "Гостна",
-  "Таен проход",
-  "Кабинет",
-  "Волиера",
-  "Ледник",
-  "Кухня",
-  "Клетки",
-  "Килер",
-  "Трапезария",
-  "Дестилерия",
-  "Спалня",
-  "Съкровищница"
-];
 const vignettes = {
   cistern: "Басейнът",
   specimens: "Масата в работилницата",
@@ -82,27 +62,6 @@ type Edit = {
   commit(result: TerrainResult): void;
   refresh(): void;
 };
-const sites = [
-  "Проток",
-  "Балон",
-  "Камъни",
-  "Фабрика",
-  "Мост",
-  "Двор",
-  "Езеро",
-  "Килии",
-  "Арена",
-  "Сергия",
-  "Дворец",
-  "Колиба",
-  "Дърво",
-  "Гъби",
-  "Хижа",
-  "Заговорници",
-  "Кралска жаба",
-  "Котел",
-  "Кула"
-];
 type Props = {
   remote?: HTMLElement | null;
   payload: MapRenderPayload;
@@ -515,7 +474,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
               )}
               {(book || lake || house) && edit.visit && edit.campaignId && (
                 <Journey
-                  key={section}
+                  key={edit.campaignId + entry?.id}
                   area={area || (lake ? "lake" : "house")}
                   campaignId={edit.campaignId}
                   section={section}

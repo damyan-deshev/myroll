@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "packId": "witchlight-journey-v1",
   "title": "Witchlight · От карнавала до двореца",
-  "assetCount": 22,
+  "assetCount": 23,
   "categories": [
     {
       "categoryKey": "journey.carnival",
@@ -112,6 +112,11 @@
     {
       "categoryKey": "journey.midnight",
       "categoryPath": "journey/midnight",
+      "acceptedCount": 1
+    },
+    {
+      "categoryKey": "journey.farm",
+      "categoryPath": "journey/farm",
       "acceptedCount": 1
     }
   ],
@@ -967,6 +972,39 @@
       ],
       "checksum": {
         "sha256": "7797521caf64b1ccba8b7cf4101d3282a3961c07cb8ed2ae3356fd012c05fba2"
+      }
+    },
+    {
+      "id": "witchlight.farm",
+      "title": "Madryck’s Farm",
+      "collection": "Witchlight",
+      "categoryKey": "journey.farm",
+      "categoryLabel": "Madryck’s Farm",
+      "categoryPath": "journey/farm",
+      "file": "journey/farm/farm.webp",
+      "grid": {
+        "cols": 33,
+        "rows": 25,
+        "type": "square",
+        "feetPerCell": 5,
+        "pxPerCell": 40,
+        "offsetX": 0,
+        "offsetY": 0
+      },
+      "image": {
+        "gridless": true,
+        "width": 1320,
+        "height": 1000
+      },
+      "tags": [
+        "Witchlight",
+        "Madryck’s Farm",
+        "Madryck’s Farmhouse",
+        "Giant Pumpkins",
+        "Road to the Carnival"
+      ],
+      "checksum": {
+        "sha256": "02a0cf17810d54cdab6c44296e4cb2229a595a4963d746611e2c89223cab7dd6"
       }
     }
   ]

@@ -92,6 +92,10 @@
             {
               "categoryKey": "journey.midnight",
               "path": "journey/midnight"
+            },
+            {
+              "categoryKey": "journey.farm",
+              "path": "journey/farm"
             }
           ]
         }

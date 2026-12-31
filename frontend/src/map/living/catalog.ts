@@ -47,6 +47,8 @@ export const lakePieces = {
   elf: "Octavian"
 };
 export const journeyPieces = {
+  elder: "Старият вещер",
+  mouse: "Полска мишка",
   ape: "Маймунка",
   bard: "Бард",
   can: "Масльонка",

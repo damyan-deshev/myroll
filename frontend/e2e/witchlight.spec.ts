@@ -98,6 +98,12 @@ test("Carnival through the mirror and every board, with an independent audience"
   await expect(gm.getByText("Никълас Полунощ", { exact: true })).toHaveCount(0);
   await button.click();
   await ready("spot-Q1");
+  for (const [code] of journey.way.places) {
+    await spot.selectOption("spot-" + code);
+    await ready("spot-" + code);
+  }
+  await spot.selectOption("spot-Q1");
+  await ready("spot-Q1");
   await tray.click();
   const tile = gm.locator(".case-shelf [data-figure]").filter({ hasText: "Никълас" });
   await expect(tile).toBeVisible();
@@ -119,6 +125,10 @@ test("Carnival through the mirror and every board, with an independent audience"
     await next.selectOption(key);
     await button.click();
     await ready("spot-" + (board.overview ? "all" : board.places[0][0]));
+    if (key === "farm") {
+      await expect(gm.locator('[data-piece="elder"]')).toContainText("Мадрик Рослоф");
+      await expect(gm.locator('[data-piece="mouse"]')).toHaveCount(2);
+    }
     for (const [code] of board.places) {
       await spot.selectOption("spot-" + code);
       await ready("spot-" + code);
@@ -128,8 +138,22 @@ test("Carnival through the mirror and every board, with an independent audience"
     await gm.screenshot({ path: info.outputPath(key + ".jpg") });
   }
   await next.selectOption("lake");
+  const entry = gm.getByLabel("Вход на следващата карта");
+  await entry.selectOption("D5");
   await button.click();
-  await ready("D1");
+  await ready("D5");
+  for (let i = 1; i <= 19; i++) {
+    await gm.getByLabel("Локация в Даунфол").selectOption("D" + i);
+    await ready("D" + i);
+  }
+  await next.selectOption("house");
+  await entry.selectOption("B2");
+  await button.click();
+  await ready("B2");
+  for (let i = 1; i <= 19; i++) {
+    await gm.getByLabel("Колибата на Бавлорна", { exact: true }).selectOption("B" + i);
+    await ready("B" + i);
+  }
   await next.selectOption("carnival");
   await button.click();
   await ready("spot-C1");
