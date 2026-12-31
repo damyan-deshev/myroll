@@ -57,6 +57,7 @@ for (const stage of ["court", "house", "lake", "downfall", "carnival"]) {
       await enter.click();
       const pick = dialog.getByLabel("Фигурка за зрение");
       const name = stage === "court" ? "Маг" : stage === "house" ? "Бавлорна" : "Кратунчо";
+      await expect(pick).toBeVisible();
       const options = await pick.locator("option").allTextContents();
       expect(options.length).toBeGreaterThan(0);
       await pick.selectOption({
@@ -155,13 +156,55 @@ for (const stage of ["court", "house", "lake", "downfall", "carnival"]) {
       }
       await page.getByRole("button", { name: "2D карта", exact: true }).click();
       await expect(gm).toHaveCount(0);
+      let bridge;
+      if (stage === "court") {
+        // The GM is on the plan while the audience still sees the 3D board.
+        await enter.click();
+        await dialog.getByRole("button", { name: "Един герой" }).click();
+        await pick.selectOption({ label: "Страж" });
+        await dialog.getByLabel("Запомни изследваните места").uncheck();
+        await dialog.getByRole("button", { name: "Светло", exact: true }).click();
+        await dialog.getByLabel("Предел на видимостта · фута").fill("10");
+        await expect(dialog.locator("footer")).toContainText("3D · Наблюдатели · 1");
+        await expect(dialog.locator("footer")).toContainText("Видими фигурки · 1");
+        const guard = await pick.inputValue();
+        const saving = page.waitForResponse(
+          (r) => r.request().method() === "PUT" && r.url().endsWith("/vision")
+        );
+        await dialog.getByRole("button", { name: "Приложи" }).click();
+        bridge = (await (await saving).json()).player_display.payload;
+        expect(bridge.tokens.map((t: { id: string }) => t.id)).toEqual([guard]);
+      }
       const flat = await publish();
+      if (bridge) expect(flat.fog.sight).toEqual(bridge.fog.sight);
       await player.bringToFront();
       await expect(player.locator("canvas[data-fog]")).toHaveAttribute(
         "data-fog",
         String(flat.fog.revision),
         { timeout: 15000 }
       );
+      if (bridge) {
+        const color = await player
+          .locator("canvas[data-fog]")
+          .evaluate((c: HTMLCanvasElement) =>
+            Array.from(c.getContext("2d")!.getImageData(800, 544, 1, 1).data)
+          );
+        expect(color).toEqual([115, 124, 128, 255]);
+        await page.bringToFront();
+        const rail = page.locator(".flow-play-rail");
+        await rail.getByRole("button", { name: "Скрий", exact: true }).click();
+        await expect(player.locator(".player-blackout")).toBeVisible();
+        const resumed = page.waitForResponse((r) => r.url().endsWith("/player-display/show-map"));
+        await rail.getByRole("button", { name: "Покажи картата", exact: true }).click();
+        const response = await resumed;
+        expect(response.request().postDataJSON().resume_terrain).toBe(`2d:${flat.fog.sight.layout}`);
+        expect((await response.json()).payload).toEqual(flat);
+        await player.bringToFront();
+        await expect(player.locator("canvas[data-fog]")).toHaveAttribute(
+          "data-fog",
+          String(flat.fog.revision)
+        );
+      }
       await player.screenshot({ path: info.outputPath("plan.png") });
       expect(errors).toEqual([]);
     }

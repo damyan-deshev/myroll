@@ -28,7 +28,7 @@ test("a visible bridge does not disclose the plan underneath", () => {
     2,
     1
   );
-  expect([...data.slice(0, 4)]).toEqual([5, 10, 15, 255]);
+  expect([...data.slice(0, 4)]).toEqual([115, 124, 128, 255]);
   expect(data[4]).toEqual(data[6]);
   expect(data[4]).toBeGreaterThan(15);
 });

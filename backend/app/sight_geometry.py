@@ -127,7 +127,6 @@ class Space:
             )
         self.single = kind in terrain.OUTDOOR_CELLS
         self.plan = flat
-        self.flat = flat and not self.single and kind != terrain.TABLE
         self.width = board.width
         self.height = board.height
         self.count = n = g.cols * g.rows
@@ -146,13 +145,30 @@ class Space:
             row = int(g.rows / 2 - c["y"])
             p = row * g.cols + col
             z = c["z"]
-            if self.flat and c["on"] != "court":
-                continue
             floors[p][z] = i
             if c["on"] in veil_by_surface:
                 self.veils[veil_by_surface[c["on"]]][1].add(p)
             if not self.single and z > 0:
                 self.slabs.setdefault(z, set()).add((col, row))
+        # Navigation also has solid patches on which a token cannot stand
+        # (railings, occupied tiles). Keep those in the field and the deck
+        # without inventing walkable cells or filling actual openings.
+        if not self.single:
+            for surface in layout.get("surfaces", []):
+                z = surface["z"]
+                if z <= 0:
+                    continue
+                west, south, east, north = surface["bounds"]
+                for row in range(
+                    max(0, round(g.rows / 2 - north)),
+                    min(g.rows, round(g.rows / 2 - south)),
+                ):
+                    for col in range(
+                        max(0, round(g.cols / 2 + west)),
+                        min(g.cols, round(g.cols / 2 + east)),
+                    ):
+                        floors[row * g.cols + col].setdefault(z, None)
+                        self.slabs.setdefault(z, set()).add((col, row))
         for x, y, z in details.get("floor_fill", []):
             p = y * g.cols + x
             if not floors[p]:
@@ -234,14 +250,17 @@ class Space:
 
     def at(self, x, y, layer=0):
         p = self.grid.index(x, y)
-        return self.points.get(p + layer * self.count, self.points[p])
+        surface = self.points.get(p + layer * self.count)
+        if surface is None:
+            return None
+        return Point(*self.grid.xy(x, y), surface.z, surface.storey)
 
     def token_index(self, token):
         if not (0 <= token.x <= self.width and 0 <= token.y <= self.height):
             return None
         if self.kind == terrain.TABLE or (self.plan and self.single):
             return self.grid.index(token.x, token.y)
-        if self.flat and (token.surface or "court") == "court":
+        if self.plan and token.surface is None:
             return self.grid.index(token.x, token.y)
         return self.keys.get(terrain.cell_of(token, self.kind))
 

@@ -39,6 +39,7 @@ export type Draft = {
     ambient: "day" | "dim" | "dark";
     feet: number;
     memory: boolean;
+    horizon: number;
     open_veils: string[];
     opened: string[];
     walls: Panel[];
@@ -49,6 +50,7 @@ export type Draft = {
 export type VisionEditor = Draft & {
   grid: Grid;
   kind: string;
+  flat: boolean;
   edges: Panel[];
   veils: { key: string; label: string; distance: number }[];
 };
@@ -89,6 +91,14 @@ export function decodeField(s: Sight, width: number, height: number) {
 // samples the bitmap. Higher floors never unmask the underlying art.
 export function gradePlan(ctx: CanvasRenderingContext2D, s: Sight, w: number, h: number) {
   const packed = decodeField(s, w, h);
+  // An elevated observer can see a platform without seeing the raster
+  // underneath. Use a neutral raised tile and keep all lower pixels private.
+  const cells = s.rows * s.cols;
+  const upper = new Uint8Array(cells);
+  for (let i = cells; i < cells * s.depth; i++) {
+    const p = i % cells;
+    upper[p] = Math.max(upper[p], packed[2 * i]);
+  }
   const image = ctx.getImageData(0, 0, w, h),
     rgba = image.data;
   const xs = Array.from({ length: w }, (_, x) => Math.floor((x + 0.5 - s.left) / s.size));
@@ -98,7 +108,16 @@ export function gradePlan(ctx: CanvasRenderingContext2D, s: Sight, w: number, h:
       const tone = packed[2 * (row + xs[x])] ?? 0;
       if (tone === 5) continue;
       const l = 0.27 * rgba[i] + 0.65 * rgba[i + 1] + 0.08 * rgba[i + 2];
-      if (tone < 2) {
+      const above = upper[row + xs[x]];
+      if (tone < 2 && above > tone) {
+        const u = (x + 0.5 - s.left) % s.size,
+          v = (y + 0.5 - s.top) % s.size;
+        const edge = Math.min(u, v, s.size - u, s.size - v) < s.size * 0.035;
+        const shade = [0, 25, 40, 70, 83, 115][above] * (edge ? 0.67 : 1);
+        rgba[i] = shade;
+        rgba[i + 1] = shade + (above === 3 ? 0 : 9);
+        rgba[i + 2] = shade + (above === 3 ? 0 : 13);
+      } else if (tone < 2) {
         const shade = tone ? l * 0.21 + 9 : 0;
         rgba[i] = 5 + shade;
         rgba[i + 1] = 10 + shade;

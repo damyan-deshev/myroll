@@ -7068,6 +7068,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       const next = index === -1 ? [...tokens, token] : tokens.map((item) => (item.id === token.id ? token : item));
       return { ...response, version: undefined, tokens: next.sort((a, b) => a.z_index - b.z_index || a.name.localeCompare(b.name)), updated_at: token.updated_at };
     });
+    void queryClient.invalidateQueries({ queryKey: ["vision", token.scene_map_id] });
   }
 
   function applyPlayerDisplayResult(state: PlayerDisplayState | null) {
@@ -7259,6 +7260,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       }
       queryClient.setQueryData<{ tokens: SceneMapToken[]; updated_at: string }>(["scene-map-tokens", submitted.sceneMapId], (old) =>
         old ? { ...old, version: undefined, tokens: old.tokens.filter((token) => token.id !== result.deleted_token_id) } : old);
+      void queryClient.invalidateQueries({ queryKey: ["vision", submitted.sceneMapId] });
       applyPlayerDisplayResult(result.player_display);
     },
     onError: (_error, submitted) => {
@@ -8033,7 +8035,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
         {placingPiece&&<button type="button" onClick={()=>setDrawing(undefined)}>{figureName(placingPiece)} · Отказ</button>}
       </div>}
       {previewPayload && selectedSceneMap && <Vision ref={visionRef} figureName={figureName} key={selectedSceneMap.id}
-        payload={previewPayload} view={selectedSceneMap.view_3d ? relief ? "relief" : "3d" : "2d"}
+        payload={previewPayload} view={[selectedSceneMap.view_3d, relief, showingMap ? display.payload.terrain ?? "2d" : "private"].join("/")}
         tokens={tokensQuery.data?.tokens ?? []} revision={tokensQuery.data?.version ?? tokensQuery.data?.updated_at}
         apply={applyPlayerDisplayResult} />}
       <details className="map-context-details" open={advancedInterface || undefined}>
@@ -8485,8 +8487,10 @@ export function PlayerDisplayWidget({ advancedInterface = false }: { advancedInt
   async function cover(action: () => Promise<PlayerDisplayState>) {
     const state = await action();
     const id = current?.payload.scene_map_id;
+    const layout = (current?.payload.fog as { sight?: { layout?: string } } | undefined)?.sight?.layout;
+    const projection = String(current?.payload.terrain ?? (layout ? `2d:${layout}` : "2d"));
     const remembered = current?.mode === "map" && typeof id === "string" && current.active_campaign_id && current.active_scene_id
-      ? { map: id, campaign: current.active_campaign_id, scene: current.active_scene_id, terrain: String(current.payload.terrain ?? "2d") }
+      ? { map: id, campaign: current.active_campaign_id, scene: current.active_scene_id, terrain: projection }
       : previous;
     if (remembered && current && state.revision === current.revision + 1) {
       const entry = { ...remembered, revision: state.revision };

@@ -6072,16 +6072,13 @@ def _create_public_map_payload(
         public_payload["fog"] = fog_payload
     # Keep the published view when an edit changes only the mask or cast.
     kind = terrain.terrain_id(asset.checksum, campaign_map.width, campaign_map.height)
-    relief = terrain.RELIEF_IDS.get(kind)
-    if published is None and scene_map.view_3d:
-        public_payload["terrain"] = relief if relief and scene_map.view_relief else kind
-    elif published and published.get("terrain") in (kind, relief) and published.get("terrain"):
-        public_payload["terrain"] = published["terrain"]
+    projected, flat = vision.display_layout(scene_map, kind, published)
+    if not flat:
+        public_payload["terrain"] = projected
     sight = None
     if vision.Settings.model_validate_json(scene_map.vision_json).mode != "manual":
-        projected = public_payload.get("terrain") or kind
         fog = _fog_for_scene_map(db, scene_map.id)
-        sight = vision.projection(scene_map, campaign_map, projected, "terrain" not in public_payload,
+        sight = vision.projection(scene_map, campaign_map, projected, flat,
             _tokens_for_scene_map(db, scene_map.id), _vision_mask(settings, fog, campaign_map), commit=True)
         field = sight.wire()
         # A self-contained revision: the next mask and tokens travel together.
@@ -8440,7 +8437,10 @@ def _vision_table(db: Session, scene: SceneMap):
     board = _require_map(db, scene.map_id)
     asset = _require_asset(db, board.asset_id)
     kind = terrain.terrain_id(asset.checksum, board.width, board.height)
-    return (board, kind, _tokens_for_scene_map(db, scene.id), _fog_for_scene_map(db, scene.id))
+    display = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
+    pinned = _parse_json_object(display.payload_json) if display and display.mode == "map" else {}
+    projected, flat = vision.display_layout(scene, kind, pinned if pinned.get("scene_map_id") == scene.id else None)
+    return (board, projected, _tokens_for_scene_map(db, scene.id), _fog_for_scene_map(db, scene.id), flat)
 
 
 def _vision_mask(settings, fog, board):
@@ -8451,8 +8451,8 @@ def _vision_mask(settings, fog, board):
 
 
 def _check_vision_edit(scene, table, change):
-    board, kind, tokens, fog = table
-    version = vision.revision(scene, board, vision.selected_kind(kind, scene), tokens, fog)
+    board, kind, tokens, fog, flat = table
+    version = vision.revision(scene, *table)
     if version != change.version or set(change.actors) != {t.id for t in tokens}:
         raise api_error(409, "vision_changed", "Картата е променена. Зареди отново зрението.")
     for z in [*change.config.zones, *change.config.walls]:
@@ -8475,20 +8475,19 @@ def preview_vision(scene_map_id: UUID, request: Request, db: DbSession,
     _require_gm_request(request)
     scene = _require_scene_map(db, scene_map_id)
     table = _vision_table(db, scene)
-    board, kind, tokens, fog = table
+    board, kind, tokens, fog, flat = table
     if draft:
         _check_vision_edit(scene, table, draft)
     elif vision.Settings.model_validate_json(scene.vision_json).mode == "manual":
         return None
-    result = vision.projection(scene, board, vision.selected_kind(kind, scene), not scene.view_3d,
-        tokens, _vision_mask(request.app.state.settings, fog, board), draft=draft, look=look)
+    source = vision.selected_kind(_map_out(db, board).terrain, scene) if look else None
+    result = vision.projection(scene, board, kind, flat,
+        tokens, _vision_mask(request.app.state.settings, fog, board), draft=draft, look=look, source=source)
     target = None
     if look:
         space = result.space
         g = space.grid
-        idx = space.keys.get(look.cell) if look.cell is not None else (
-            g.index(look.x, look.y) if look.x is not None and look.y is not None else None
-        )
+        idx = vision.landing(space, look, source)
         if idx is not None:
             pt = space.points[idx]
             target = {"x": g.left + pt.x*g.size, "y": g.top + pt.y*g.size, "layer": idx//space.count}
@@ -8503,12 +8502,12 @@ def set_vision(scene_map_id: UUID, change: vision.Change, request: Request, db: 
         scene = _require_scene_map(db, scene_map_id)
         table = _vision_table(db, scene)
         _check_vision_edit(scene, table, change)
-        board, kind, tokens, fog = table
+        board, kind, tokens, fog, flat = table
         if change.config.mode != "manual":
-            vision.Space(board, vision.selected_kind(kind, scene), change.config, not scene.view_3d)
+            vision.Space(board, kind, change.config, flat)
         for t in tokens:
             t.senses_json = change.actors[t.id].model_dump_json(exclude_defaults=True)
-        if change.clear_memory or not change.config.memory:
+        if change.clear_memory:
             scene.explored_json = "{}"
         scene.vision_json = change.config.model_dump_json(exclude_defaults=True)
         scene.updated_at = utc_now_z()

@@ -175,8 +175,9 @@ export const Vision = forwardRef<VisionHandle, Props>(function Vision(props, ref
       <button
         type="button"
         onClick={() => {
-          if (q.data) open(q.data);
-          else void q.refetch().then((r) => open(r.data));
+          void q.refetch().then((r) => {
+            if (r.isSuccess) open(r.data);
+          });
         }}
       >
         <Eye size={16} /> Зрение и светлина
@@ -392,7 +393,18 @@ function Editor({
         ]
       });
       mark(undefined);
-    } else cfg({ zones: [...c.zones, { ...effect, ...p, layer }] });
+    } else {
+      const field = result?.field;
+      if (layer > 0 && field) {
+        const index = Math.floor((p.y - g.top) / g.size) * g.cols + Math.floor((p.x - g.left) / g.size);
+        if (!decodeField(field, w, h)[2 * (index + layer * g.rows * g.cols) + 1]) {
+          warn("Няма опора на избраната височина. Избери друго поле или опора.");
+          return;
+        }
+      }
+      warn("");
+      cfg({ zones: [...c.zones, { ...effect, ...p, layer }] });
+    }
   }
   const opened = new Set(c.opened);
   const edges = [
@@ -638,11 +650,26 @@ function Editor({
                 </button>
               ))}
             </div>
+            <Value
+              label="Предел на видимостта · фута"
+              max={5000000}
+              n={c.horizon}
+              on={(horizon) => cfg({ horizon })}
+            />
+            {!c.horizon &&
+              auto &&
+              !edges.some((e) => e.kind === "wall" || (e.kind === "door" && !opened.has(e.key))) && (
+                <small>Без зададени стени. За ограничен поглед задай разстояние или начертай прегради.</small>
+              )}
             {editor.kind === "table-v1" && (
               <Value label="Фута в клетка" n={feet} min={1} max={500} on={(feet) => cfg({ feet })} />
             )}
             <label>
-              <input type="checkbox" checked={c.memory} onChange={() => cfg({ memory: !c.memory })} />
+              <input
+                type="checkbox"
+                checked={c.memory}
+                onChange={() => set({ ...draft, clear_memory: false, config: { ...c, memory: !c.memory } })}
+              />
               Запомни изследваните места
             </label>
             {c.memory && (
@@ -785,7 +812,8 @@ function Editor({
             previewError ||
             (auto
               ? viewers.length
-                ? "Наблюдатели · " +
+                ? (editor.flat ? "2D" : "3D") +
+                  " · Наблюдатели · " +
                   viewers.length +
                   "    Видими фигурки · " +
                   (result?.current.length ?? "…")

@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 from dataclasses import asdict, dataclass
+from types import SimpleNamespace
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -77,6 +78,8 @@ class Settings(Model):
     focus: str = Field(default="", max_length=64)
     ambient: Literal["day", "dim", "dark"] = "day"
     feet: float = Field(default=5, ge=1, le=500)
+    # Optional GM limit for weather or an uncharted board. 0 = open horizon.
+    horizon: float = Field(default=0, ge=0, le=5000000)
     memory: bool = True
     open_veils: list[str] = Field(default_factory=list, max_length=512)
     opened: list[str] = Field(default_factory=list, max_length=512)
@@ -123,6 +126,7 @@ class FieldOfView:
             depth=self.space.depth,
             data=base64.b64encode(packed).decode(),
             veils=self.veils,
+            layout=self.space.kind,
         )
 
 
@@ -180,6 +184,7 @@ def calculate(space, config, actors, seen=None, manual=None):
     memory = bytearray(seen) if seen and len(seen) == n else bytearray(n)
     allow = permitted(space, manual)
     feet = space.grid.feet
+    horizon2 = (config.horizon / feet) ** 2 if config.horizon else math.inf
     ambient = {"day": 2, "dim": 1, "dark": 0}[config.ambient]
     viewers = []
     sources = []
@@ -196,7 +201,9 @@ def calculate(space, config, actors, seen=None, manual=None):
         ):
             viewers.append((pos, s))
     for z in config.zones:
-        sources.append((eye(space.at(z.x, z.y, z.layer), space.eye), z))
+        anchor = space.at(z.x, z.y, z.layer)
+        if anchor is not None:
+            sources.append((eye(anchor, space.eye), z))
     lamps = []
     zones = []
     volumes = []
@@ -256,16 +263,22 @@ def calculate(space, config, actors, seen=None, manual=None):
     gates = {}
     signals = []
     for j, (distance, footprint) in enumerate(space.veils):
-        state = 2 if space.veil_keys[j] in config.open_veils else 0
+        opened = space.veil_keys[j] in config.open_veils
+        eligible = []
+        silhouette = False
         for a, s in viewers:
-            if state == 2 or s.blind:
+            if opened:
+                eligible.append((a, s))
                 continue
+            if s.blind:
+                continue
+            state = 0
             for i in footprint:
                 c = space.points[i]
                 if (
                     a.storey != c.storey
                     or (a.x - c.x) ** 2 + (a.y - c.y) ** 2
-                    > (distance / feet) ** 2 + EPS
+                    > min(horizon2, (distance / feet) ** 2) + EPS
                 ):
                     continue
                 q = Point(c.x, c.y, a.z, c.storey)
@@ -276,9 +289,15 @@ def calculate(space, config, actors, seen=None, manual=None):
                     and score(a, q, s, level, volumes, space) >= MONO
                 ):
                     state = max(state, 2 if a.z >= c.z else 1)
-        signals.append(state)
+            if state == 2:
+                eligible.append((a, s))
+            elif state == 1:
+                silhouette = True
+        # The renderer can use the best silhouette, but a viewer on the
+        # upper deck cannot lend their vantage point to a viewer below.
+        signals.append(2 if opened or eligible else int(silhouette))
         for i in footprint:
-            gates[i] = (j, state)
+            gates[i] = (j, eligible, OUTLINE if silhouette else HIDDEN)
     for idx, pt in space.points.items():
         col = idx % space.count
         if allow is not None and col not in allow:
@@ -288,17 +307,15 @@ def calculate(space, config, actors, seen=None, manual=None):
         if hidden:
             continue
         gate = gates.get(col)
-        if gate and gate[1] < 2 and not forced:
-            if gate[1]:
-                states[idx] = OUTLINE
-            continue
         if forced:
             if gate:
                 signals[gate[0]] = 2
             value = BRIGHT
         else:
-            value = HIDDEN
-            for a, s in viewers:
+            value = gate[2] if gate else HIDDEN
+            for a, s in gate[1] if gate else viewers:
+                if config.horizon and distance2(a, q) > horizon2 + EPS:
+                    continue
                 value = max(value, score(a, q, s, level, volumes, space))
                 if value == BRIGHT:
                     break
@@ -311,17 +328,37 @@ def calculate(space, config, actors, seen=None, manual=None):
 
 
 def selected_kind(kind, scene_map):
-    if scene_map.view_3d and scene_map.view_relief:
+    if scene_map.view_relief:
         return terrain.RELIEF_IDS.get(kind, kind)
     return kind
 
 
-def revision(scene, board, kind, tokens, fog):
+def display_layout(scene, kind, published):
+    """Editor previews and publication must use the exact same pinned layout."""
+    selected = selected_kind(kind, scene)
+    if published is None:
+        return selected, not scene.view_3d
+    # Resume may supply a bare "2d" from an older tab or the exact plan
+    # ("2d:<layout>"). Only an actual terrain ID belongs to the 3D view.
+    choices = (kind, terrain.RELIEF_IDS.get(kind))
+    projected = published.get("terrain")
+    if projected and projected in choices:
+        return projected, False
+    stored = (published.get("fog") or {}).get("sight", {}).get("layout")
+    if isinstance(projected, str) and projected.startswith("2d:"):
+        stored = projected[3:]
+    if stored and stored in choices:
+        selected = stored
+    return selected, True
+
+
+def revision(scene, board, kind, tokens, fog, flat):
     key = (
         scene.vision_json,
         scene.view_3d,
         scene.view_relief,
         kind,
+        flat,
         board.grid_size_px,
         board.grid_offset_x,
         board.grid_offset_y,
@@ -332,14 +369,14 @@ def revision(scene, board, kind, tokens, fog):
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()
 
 
-def editor(scene, board, kind, tokens, fog):
+def editor(scene, board, kind, tokens, fog, flat):
     cfg = Settings.model_validate_json(scene.vision_json)
-    kind = selected_kind(kind, scene)
     g = Grid.create(board, kind, cfg.feet)
 
     return {
         "config": cfg,
-        "version": revision(scene, board, kind, tokens, fog),
+        "version": revision(scene, board, kind, tokens, fog, flat),
+        "flat": flat,
         "grid": asdict(g),
         "kind": kind,
         "edges": [w._asdict() for w in architecture(kind)],
@@ -348,15 +385,44 @@ def editor(scene, board, kind, tokens, fog):
     }
 
 
+def landing(space, look, source):
+    # A 2D drag explicitly returns to ground. A 3D drag carries an authored
+    # surface. Interpret the resulting position in the audience's layout.
+    if look.cell is not None:
+        cells = terrain.LAYOUTS.get(source, {}).get("cells", [])
+        if look.cell >= len(cells):
+            raise api_error(422, "vision_cell", "Липсва опора.")
+        x, y = terrain.pixels(look.cell, source)
+        surface = cells[look.cell]["on"]
+    elif look.x is not None and look.y is not None:
+        x, y, surface = look.x, look.y, None
+    else:
+        raise api_error(422, "vision_cell", "Избери позиция.")
+    return space.token_index(SimpleNamespace(x=x, y=y, surface=surface))
+
+
 def projection(
-    scene, board, kind, flat, tokens, mask, *, draft=None, look=None, commit=False
+    scene,
+    board,
+    kind,
+    flat,
+    tokens,
+    mask,
+    *,
+    draft=None,
+    look=None,
+    source=None,
+    commit=False,
 ):
     cfg = draft.config if draft else Settings.model_validate_json(scene.vision_json)
     space = Space(board, kind, cfg, flat)
     # Different layouts can have unrelated floors at the same image coordinates.
-    key = json.dumps([kind, asdict(space.grid), space.flat], sort_keys=True)
+    key = json.dumps([kind, asdict(space.grid)], sort_keys=True)
     records = json.loads(scene.explored_json)
-    old = records.get(key)
+    # The first revision stored the same 3D field under a third view flag.
+    old = records.get(key) or records.get(
+        json.dumps([kind, asdict(space.grid), False], sort_keys=True)
+    )
     seen = base64.b64decode(old) if old and not (draft and draft.clear_memory) else None
     people = {}
     for t in tokens:
@@ -364,22 +430,16 @@ def projection(
             continue
         index = space.token_index(t)
         if look and t.id == look.token_id:
-            if look.cell is not None:
-                if look.cell not in space.keys:
-                    raise api_error(422, "vision_cell", "Липсва опора.")
-                index = space.keys[look.cell]
-            elif look.x is not None and look.y is not None:
-                index = space.grid.index(look.x, look.y)
+            index = landing(space, look, source or kind)
         people[t.id] = (
             index,
             draft.actors[t.id] if draft else Senses.model_validate_json(t.senses_json),
         )
     result = calculate(space, cfg, people, seen, mask)
     if cfg.memory and commit:
-        # Keep one most recent grid per projection type. Never reuse shifted memory.
-        records = {
-            k: v for k, v in records.items() if json.loads(k)[::2] != [kind, space.flat]
-        }
+        # View changes keep all support layers. A different grid or relief
+        # layout must never inherit discoveries by pixel position alone.
+        records = {k: v for k, v in records.items() if json.loads(k)[0] != kind}
         records[key] = base64.b64encode(result.seen).decode()
         scene.explored_json = json.dumps(records)
     return result
