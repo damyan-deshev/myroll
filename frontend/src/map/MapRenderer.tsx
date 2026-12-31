@@ -1,3 +1,4 @@
+import { HeroFigure } from "./living/HeroFigure";
 import { gradePlan } from "./sight";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
@@ -151,7 +152,7 @@ function TokenMarker({ token, mapWidth, mapHeight }: { token: PublicMapToken; ma
       }}
       data-token-id={token.id}
     >
-      {token.style.shape === "portrait" && token.asset_url && !assetFailed ? (
+      {token.carving ? <HeroFigure design={token.carving}/> : token.style.shape === "portrait" && token.asset_url && !assetFailed ? (
         <div className="map-token-portrait-frame">
           <img src={token.asset_url} alt={token.name ?? "Token portrait"} onError={() => setAssetFailed(true)} />
         </div>

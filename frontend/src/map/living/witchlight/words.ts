@@ -14,7 +14,7 @@ export function word(key: string, lang = language) {
   if (lang === "en") return key.replace(/^[А-Яа-я][^·]+ · (?=[A-Z])/u, "");
   return Object.hasOwn(bg, key) ? bg[key] : key;
 }
-export function figureName(token: SceneMapToken) {
+export function figureName(token: Pick<SceneMapToken, "name" | "nickname" | "miniature">) {
   return token.nickname || (token.miniature ? word(token.name) : token.name);
 }
 const simple = (label: string) => label.replace(/^(?:[DB]\d+|\d+) · /, "");

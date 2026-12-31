@@ -8,6 +8,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
+from backend.app import character_figures
 from backend.app.db.models import CustomFieldDefinition, CustomFieldValue, Entity
 
 Distance = Annotated[float, Field(ge=0, le=5000, allow_inf_nan=False, strict=True)]
@@ -19,6 +20,7 @@ class CharacterSheet(BaseModel):
         extra="forbid", str_strip_whitespace=True, coerce_numbers_to_str=True
     )
     name: str | None = Field(default=None, min_length=1, max_length=160)
+    appearance: str | None = None
     species: str | None = None
     classes: str | None = None
     level: str | None = None
@@ -62,16 +64,26 @@ class CharacterSheet(BaseModel):
 class Reviewed(BaseModel):
     model_config = ConfigDict(extra="forbid")
     sheet: CharacterSheet
+    figure: character_figures.Design | None = None
     version: str | None = None
 
 
-def view(entity: Entity):
+def view(entity: Entity, db):
+    figure, location = character_figures.state(db, entity)
     values = json.loads(entity.sheet_json)
     sheet = {"name": entity.name, **values}
     version = hashlib.sha256(
-        json.dumps([entity.id, entity.kind, sheet], sort_keys=True).encode()
+        json.dumps(
+            [entity.id, entity.kind, sheet, figure, location], sort_keys=True
+        ).encode()
     ).hexdigest()
-    return {"sheet": sheet, "version": version, "has_sheet": bool(values)}
+    return {
+        "sheet": sheet,
+        "version": version,
+        "has_sheet": bool(values),
+        "figure": figure,
+        "figure_location": location,
+    }
 
 
 def store(entity: Entity, sheet: CharacterSheet):

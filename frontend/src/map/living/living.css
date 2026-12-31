@@ -20,7 +20,7 @@
   height: 100vh;
   border-radius: 0;
 }
-.living-board canvas,
+.living-board > canvas,
 .living-cover {
   position: absolute;
   inset: 0;

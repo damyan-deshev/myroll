@@ -98,6 +98,16 @@ Resolve senses separately for each linked PC. A manual override wins, including 
 
 Regression coverage lives in `backend/tests/test_character_sheets.py` and `frontend/e2e/character-sheets.spec.ts`. Use a synthetic filled sheet for live provider checks. The browser test stubs model output and exercises the real sheet editor, token link, overrides, re-import and reload.
 
+#### Personal miniatures
+
+On first import the sheet reader asks the selected model for a miniature in the same request. A separate portrait goes last and takes precedence over older art on the pages. A figure-only read uses the GM's editable brief and selected portrait. Only appearance and a proposed design may come back from that read. Re-importing stats keeps the existing piece by default.
+
+Keep the visual vocabulary in sync across `backend/app/character_figures.py`, `HeroFigure.tsx` and `hero.js`. Small wooden figures have unpainted faces, a cork base, a readable outline and a few dyed details. Build one mesh with the shared sculptor for the sheet, case, 2D portrait and 3D table. The preview renders on demand. The public projection accepts enumerated cuts and four colours, subject to the same visibility rules as the piece. Portrait inputs and sheet descriptions stay out of it.
+
+The campaign case can hold an approved design before the first scene. A first successful drop creates a map token with the same ID in the placement transaction. Subsequent trips use the regular case. Preserve the PC link and any vision overrides. Recolouring or resculpting updates that one piece in place. A temporary alternative in the token picker keeps the personal design available.
+
+Exercise the workflow with `backend/tests/test_character_figures.py`, `frontend/src/map/living/HeroFigure.test.ts` and `frontend/e2e/hero-figures.spec.ts`. For a live model check, include a different older picture among the pages, a current portrait and a written colour change. Check the original stats and both player views after placement.
+
 ### Measuring visibility
 
 Use the terrain grid or the upload's configured size and offset. Distances are Euclidean in three dimensions between cell centres, eyes four feet above support. Intersect closed wall panels and solid platform faces, including grazing corners. The rectangular bounds in `surfaces` include solid tiles that cannot hold figures. Add those to the deck and its shading without adding a movement target. Sight and lighting are independent. Distinguish visibility of a lit target across an unlit interval from a cloud that intersects the ray. The optional scene horizon caps each observer in feet. Switching between 3D and its plan retains observers on all supports. An upper floor alone shows a neutral footprint over unseen ground. Manual concealment, GM hide, force reveal, observer vision and memory are evaluated in that order. Memory stores one bit of knowledge per surface and never stores actors. The display receives just the aggregate field and filtered tokens. In automatic mode this applies to plain markers too. A missing renderer fails closed. The map artwork remains a shared display asset.

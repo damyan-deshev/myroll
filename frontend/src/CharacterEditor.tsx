@@ -3,7 +3,15 @@ import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Check, FileUp, LoaderCircle, RotateCcw, ScanText, X } from "lucide-react";
 import { api, ApiError } from "./api";
-import type { CharacterSheet, EntityRecord, Session } from "./types";
+import { MiniatureEditor } from "./map/living/HeroFigure";
+import type {
+  CharacterSheet,
+  CharacterSheetRecord,
+  Carving,
+  SheetPreview,
+  EntityRecord,
+  Session
+} from "./types";
 import { useUnsavedChanges } from "./unsavedChanges";
 import "./character-editor.css";
 
@@ -75,6 +83,7 @@ type Props = {
   campaign: string;
   session?: Session;
   entityId?: string;
+  portraitId?: string | null;
   close: () => void;
   saved: (e: EntityRecord) => void;
 };
@@ -83,13 +92,21 @@ type Choice = { id: string; label: string; revision?: string };
 function Reader({
   campaign,
   session,
+  portraitId,
+  figureOnly,
+  existing,
+  brief,
   done,
   busy,
   reading
 }: {
   campaign: string;
   session?: Session;
-  done: (s: CharacterSheet) => void;
+  portraitId?: string | null;
+  figureOnly: boolean;
+  existing: boolean;
+  brief: string;
+  done: (s: SheetPreview) => void;
   busy: boolean;
   reading: (next: boolean) => void;
 }) {
@@ -105,7 +122,17 @@ function Reader({
     enabled: !pinned
   });
   const [choice, choose] = useState("");
-  const [text, write] = useState("");
+  const [text, write] = useState(figureOnly ? brief : "");
+  const [makeFigure, make] = useState(figureOnly || !existing);
+  const [portrait, attachPortrait] = useState<File>();
+  const [savedPortrait, include] = useState(false);
+  const [photo, displayPhoto] = useState("");
+  useEffect(() => {
+    if (!portrait) return;
+    const url = URL.createObjectURL(portrait);
+    displayPhoto(url);
+    return () => URL.revokeObjectURL(url);
+  }, [portrait]);
   const [files, attach] = useState<File[]>([]);
   const [error, warn] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -140,14 +167,25 @@ function Reader({
     if (active.revision) data.set("provider_revision", active.revision);
     if (session) data.set("session_id", session.id);
     data.set("text_input", text);
+    data.set("make_figure", String(makeFigure));
+    data.set("figure_only", String(figureOnly));
     for (const file of files) data.append("files", file);
     const ac = new AbortController();
     controller.current = ac;
     warn("");
     reading(true);
     try {
+      if (makeFigure) {
+        if (portrait) data.append("portrait", portrait);
+        else if (portraitId && savedPortrait) {
+          const res = await fetch(api.characterPortrait(portraitId), { signal: ac.signal });
+          if (!res.ok)
+            throw new ApiError(res.status, "missing_portrait", "Портретът не се зареди. Избери файл.");
+          data.append("portrait", await res.blob(), "portrait");
+        }
+      }
       const result = await api.readCharacterSheet(campaign, data, ac.signal);
-      if (!ac.signal.aborted) done(result.sheet);
+      if (!ac.signal.aborted) done(result);
     } catch (e) {
       if (!ac.signal.aborted) warn(feedback(e));
     } finally {
@@ -159,29 +197,31 @@ function Reader({
   }
   return (
     <div className="pc-reader">
-      <label
-        className="pc-drop"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          if (!busy) attach([...e.dataTransfer.files]);
-        }}
-      >
-        <FileUp size={26} />
-        <span>
-          <b>Избери или пусни файл тук</b>
-          <small>PDF, снимки на страниците, TXT, Markdown или JSON</small>
-        </span>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          aria-label="Страници на листа"
-          disabled={busy}
-          accept=".pdf,.png,.jpg,.jpeg,.webp,.md,.txt,.json"
-          onChange={(e) => attach(Array.from(e.target.files ?? []))}
-        />
-      </label>
+      {!figureOnly && (
+        <label
+          className="pc-drop"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (!busy) attach([...e.dataTransfer.files]);
+          }}
+        >
+          <FileUp size={26} />
+          <span>
+            <b>Избери или пусни файл тук</b>
+            <small>PDF, снимки на страниците, TXT, Markdown или JSON</small>
+          </span>
+          <input
+            ref={input}
+            type="file"
+            multiple
+            aria-label="Страници на листа"
+            disabled={busy}
+            accept=".pdf,.png,.jpg,.jpeg,.webp,.md,.txt,.json"
+            onChange={(e) => attach(Array.from(e.target.files ?? []))}
+          />
+        </label>
+      )}
       {!!files.length && (
         <div className="pc-files">
           <span>{files.map((f) => f.name).join(" · ")}</span>
@@ -198,7 +238,7 @@ function Reader({
         </div>
       )}
       <label>
-        Текст от листа
+        {figureOnly ? "Описание на героя" : "Текст от листа"}
         <textarea
           value={text}
           onChange={(e) => write(e.target.value)}
@@ -207,6 +247,59 @@ function Reader({
           disabled={busy}
         />
       </label>
+      <div className="pc-art-input">
+        {!figureOnly && (
+          <label className="pc-tick">
+            <input
+              type="checkbox"
+              checked={makeFigure}
+              onChange={(e) => make(e.target.checked)}
+              disabled={busy}
+            />
+            {existing ? "Предложи нов облик на фигурката" : "Изработи фигурка за кутийката"}
+          </label>
+        )}
+        {makeFigure && (
+          <>
+            <div className="pc-photo-row">
+              <label className="pc-photo">
+                {portrait && photo ? <img src={photo} alt="" width="44" height="44" /> : <FileUp size={18} />}
+                <span>{portrait?.name ?? "Добави отделен портрет"}</span>
+                <input
+                  key={portrait ? "attached" : "empty"}
+                  type="file"
+                  aria-label="Портрет в отделен файл"
+                  accept=".jpg,.jpeg,.png,.webp"
+                  disabled={busy}
+                  onChange={(e) => attachPortrait(e.target.files?.[0])}
+                />
+              </label>
+              {portrait && (
+                <button
+                  type="button"
+                  aria-label="Махни портрета"
+                  disabled={busy}
+                  onClick={() => attachPortrait(undefined)}
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+            {portraitId && !portrait && (
+              <label className="pc-tick">
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={savedPortrait}
+                  onChange={(e) => include(e.target.checked)}
+                />
+                <img src={api.characterPortrait(portraitId)} width="32" height="32" alt="" />
+                Използвай запазения портрет
+              </label>
+            )}
+          </>
+        )}
+      </div>
       <div className="pc-model">
         <label>
           {pinned ? "Модел на сесията" : "Модел за прочит"}
@@ -225,27 +318,35 @@ function Reader({
         </label>
         <button
           className="pc-main"
-          disabled={busy || !active || loading || (!text.trim() && !files.length)}
+          disabled={
+            busy ||
+            !active ||
+            loading ||
+            (!text.trim() && !files.length && !(figureOnly && (portrait || savedPortrait)))
+          }
           onClick={read}
         >
           {busy ? <LoaderCircle className="pc-spin" size={16} /> : <ScanText size={17} />}
-          {busy ? "Разчитам…" : "Разчети листа"}
+          {busy ? "Разчитам…" : figureOnly ? "Изработи фигурка" : "Разчети листа"}
         </button>
       </div>
       <small>
         {!choices.length && !loading
           ? "Избери модел от „Настройки и още → AI настройки“."
-          : "Моделът ще получи избраните страници и въведения текст."}
+          : "Моделът ще получи избраните файлове и въведения текст."}
       </small>
       {error && <p role="alert">{error}</p>}
     </div>
   );
 }
 
-export function CharacterEditor({ campaign, session, entityId, close, saved }: Props) {
+export function CharacterEditor({ campaign, session, entityId, portraitId, close, saved }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const [record, load] = useState<{ sheet: CharacterSheet; version?: string }>();
+  const [record, load] = useState<Partial<CharacterSheetRecord> & SheetPreview>();
+  const [figure, sculpt] = useState<Carving>();
+  const [oldFigure, rememberFigure] = useState<Carving>();
+  const [figureOnly, solo] = useState(false);
   const [data, set] = useState<CharacterSheet>({});
   const [previous, remember] = useState<CharacterSheet>();
   const [sourceName, identified] = useState("");
@@ -253,7 +354,10 @@ export function CharacterEditor({ campaign, session, entityId, close, saved }: P
   const [importing, show] = useState(!entityId);
   const [saving, save] = useState(false);
   const [error, warn] = useState("");
-  const dirty = !!record && JSON.stringify(record.sheet) !== JSON.stringify(data);
+  const dirty =
+    !!record &&
+    (JSON.stringify(record.sheet) !== JSON.stringify(data) ||
+      JSON.stringify(record.figure ?? null) !== JSON.stringify(figure ?? null));
   useUnsavedChanges(dirty, "лист на героя");
   useEffect(() => {
     let stopped = false;
@@ -266,6 +370,7 @@ export function CharacterEditor({ campaign, session, entityId, close, saved }: P
           if (!stopped) {
             load(r);
             set(r.sheet);
+            sculpt(r.figure ?? undefined);
           }
         })
         .catch((e) => {
@@ -287,8 +392,11 @@ export function CharacterEditor({ campaign, session, entityId, close, saved }: P
     else next[k] = v;
     set(next);
   }
-  function review(sheet: CharacterSheet) {
+  function review({ sheet, figure: proposed }: SheetPreview) {
     const next = { ...data, ...sheet };
+    if (figureOnly && data.appearance) next.appearance = data.appearance;
+    rememberFigure(figure);
+    if (proposed) sculpt(proposed);
     if (entityId && data.name) next.name = data.name;
     identified(String(sheet.name ?? ""));
     remember(data);
@@ -301,7 +409,7 @@ export function CharacterEditor({ campaign, session, entityId, close, saved }: P
     warn("");
     save(true);
     try {
-      const next = await api.saveCharacterSheet(campaign, data, entityId, record.version);
+      const next = await api.saveCharacterSheet(campaign, data, entityId, record.version, figure);
       saved(next.entity);
     } catch (e) {
       warn(feedback(e));
@@ -383,7 +491,20 @@ export function CharacterEditor({ campaign, session, entityId, close, saved }: P
       <div ref={scroll} className="pc-scroll">
         {record ? (
           importing ? (
-            <Reader campaign={campaign} session={session} done={review} busy={reading} reading={read} />
+            <Reader
+              campaign={campaign}
+              session={session}
+              portraitId={portraitId}
+              figureOnly={figureOnly}
+              brief={["name", "species", "classes", "appearance", "equipment"]
+                .map((k) => data[k])
+                .filter(Boolean)
+                .join("\n")}
+              existing={!!figure}
+              done={review}
+              busy={reading}
+              reading={read}
+            />
           ) : (
             <form
               id="pc-review"
@@ -400,6 +521,7 @@ export function CharacterEditor({ campaign, session, entityId, close, saved }: P
                     type="button"
                     onClick={() => {
                       set(previous);
+                      sculpt(oldFigure);
                       remember(undefined);
                     }}
                   >
@@ -410,6 +532,22 @@ export function CharacterEditor({ campaign, session, entityId, close, saved }: P
               <fieldset disabled={saving}>
                 <legend>Герой</legend>
                 <div className="pc-identity">{fields(identity)}</div>
+                {figure && <MiniatureEditor design={figure} set={sculpt} location={record.figure_location} />}
+                <div className="pc-appearance">
+                  {fields({ appearance: "Външен вид" }, true)}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      solo(true);
+                      show(true);
+                      warn("");
+                      if (scroll.current) scroll.current.scrollTop = 0;
+                    }}
+                  >
+                    <ScanText size={16} />
+                    {figure ? "Нов облик по описание и портрет" : "Направи фигурка по описание и портрет"}
+                  </button>
+                </div>
                 <h3>Зрение · фута</h3>
                 <div className="pc-four">{fields(ranges)}</div>
                 <div className="pc-special">
@@ -454,13 +592,14 @@ export function CharacterEditor({ campaign, session, entityId, close, saved }: P
           type="button"
           disabled={saving || reading || !record}
           onClick={() => {
+            solo(false);
             show(!importing);
             warn("");
             if (scroll.current) scroll.current.scrollTop = 0;
           }}
         >
           {importing ? (
-            entityId || previous ? (
+            entityId || previous || figureOnly ? (
               "Към листа"
             ) : (
               "Попълни на ръка"

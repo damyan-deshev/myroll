@@ -1,3 +1,4 @@
+import { parseCarving } from "../map/living/HeroFigure";
 import { isAtlas, isDownfallPiece } from "../map/living/catalog";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -56,11 +57,13 @@ function tokenPayloadFromUnknown(value: unknown): PublicMapToken | null {
   const safeShape = shape === "square" || shape === "portrait" || shape === "marker" || shape === "circle" ? shape : "circle";
   if (!id || x === null || y === null || width === null || height === null) return null;
   const model = raw.miniature;
+  const carving = parseCarving(raw.carving);
   return {
     id,
     tone: payloadNumber(raw, "tone") ?? undefined,
     surface: payloadString(raw, "surface"),
-    miniature: model === "azure" || model === "red" || model === "wolf" || model === "chest" || isDownfallPiece(model) ? model : null,
+    carving,
+    miniature: carving ? "hero" : model === "azure" || model === "red" || model === "wolf" || model === "chest" || isDownfallPiece(model) ? model : null,
     entity_id: payloadString(raw, "entity_id"),
     asset_id: payloadString(raw, "asset_id"),
     asset_url: payloadString(raw, "asset_url"),

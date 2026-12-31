@@ -1,22 +1,25 @@
 import { word, figureName, terms } from "./witchlight/words";
+import { HeroFigure } from "./HeroFigure";
 import { downfallPieces } from "./catalog";
 import { useRef, useEffect, useState, type PointerEvent } from "react";
 import { Archive, X } from "lucide-react";
-import type { SceneMapToken, Landing } from "../../types";
+import type { CaseItem, SceneMapToken, Landing } from "../../types";
 import "./case.css";
 
 export type CaseControls = {
-  items: SceneMapToken[];
+  items: CaseItem[];
   table: SceneMapToken[];
   pending: boolean;
   error?: string;
-  transfer: (token: SceneMapToken, target?: Landing) => void;
+  transfer: (token: CaseItem, target?: Landing) => void;
 };
-export function Portrait({ token: t }: { token: SceneMapToken }) {
+export function Portrait({ token: t }: { token: CaseItem }) {
   const source = t.miniature ? "/terrain/case/" + t.miniature + ".webp" : t.asset_url;
   return (
     <span className="case-portrait" style={{ borderColor: t.color }}>
-      {source ? (
+      {t.miniature === "hero" && t.carving ? (
+        <HeroFigure design={t.carving} />
+      ) : source ? (
         <img src={source} alt="" draggable={false} />
       ) : (
         <b style={{ background: t.color }}>{t.name.slice(0, 1)}</b>
@@ -32,8 +35,8 @@ export function FigureCase({
 }: {
   tray: CaseControls;
   onOpen?: (open: boolean) => void;
-  drag?: (token: SceneMapToken, event: PointerEvent<HTMLButtonElement>) => void;
-  select?: (token: SceneMapToken) => void;
+  drag?: (token: CaseItem, event: PointerEvent<HTMLButtonElement>) => void;
+  select?: (token: CaseItem) => void;
 }) {
   const [open, setOpen] = useState(false);
   const shelf = useRef<HTMLElement>(null);
@@ -163,7 +166,15 @@ export function FigureCase({
 
 const sculpts = { azure: "Маг", red: "Страж с щит", wolf: "Вълк", chest: "Сандък", ...downfallPieces };
 type Sculpture = SceneMapToken["miniature"];
-export function SculpturePicker({ value, choose }: { value: Sculpture; choose: (s: Sculpture) => void }) {
+export function SculpturePicker({
+  value,
+  choose,
+  carving
+}: {
+  value: Sculpture;
+  choose: (s: Sculpture) => void;
+  carving?: SceneMapToken["carving"];
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [term, search] = useState("");
   const match = Object.entries(sculpts).filter(([id, name]) =>
@@ -175,6 +186,7 @@ export function SculpturePicker({ value, choose }: { value: Sculpture; choose: (
         <span>Фигура в 3D</span>
         <select value={value ?? ""} onChange={(e) => choose((e.target.value || null) as Sculpture)}>
           <option value="">Жетон</option>
+          {carving && <option value="hero">Лична фигурка</option>}
           {Object.entries(sculpts).map(([id, name]) => (
             <option key={id} value={id}>
               {word(name)}
@@ -192,7 +204,13 @@ export function SculpturePicker({ value, choose }: { value: Sculpture; choose: (
           dialog.current?.showModal();
         }}
       >
-        {value ? <img src={"/terrain/case/" + value + ".webp"} alt="" /> : <Archive size={16} />}
+        {value === "hero" && carving ? (
+          <HeroFigure design={carving} />
+        ) : value && value !== "hero" ? (
+          <img src={"/terrain/case/" + value + ".webp"} alt="" />
+        ) : (
+          <Archive size={16} />
+        )}
       </button>
       <dialog ref={dialog} aria-label="Избери фигурка" className="sculpture-picker">
         <header>

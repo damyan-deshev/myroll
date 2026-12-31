@@ -5707,11 +5707,14 @@ function ScopedPartyTrackerWidget(props: SharedWidgetProps) {
       {sheetTarget && <CharacterEditor key={sheetTarget} campaign={props.selectedCampaignId}
         session={props.sessions.find(s=>s.id===props.selectedSessionId)}
         entityId={sheetTarget==="new"?undefined:sheetTarget}
+        portraitId={entities.find(e=>e.id===sheetTarget)?.portrait_asset_id}
         close={()=>setSheetTarget(null)} saved={entity=>{
           loadedEntityId.current=null;
           loadedValuesId.current=null;
           setCreatingEntity(false);
           invalidatePartyData(entity);
+          void queryClient.invalidateQueries({queryKey:["figure-case",props.selectedCampaignId]});
+          void queryClient.invalidateQueries({queryKey:["scene-map-tokens"]});
           setSelectedEntityId(entity.id);
           setSheetTarget(null);
         }}/>}
@@ -7288,6 +7291,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       }
       queryClient.setQueryData<{ tokens: SceneMapToken[]; updated_at: string }>(["scene-map-tokens", submitted.sceneMapId], (old) =>
         old ? { ...old, version: undefined, tokens: old.tokens.filter((token) => token.id !== result.deleted_token_id) } : old);
+      void queryClient.invalidateQueries({ queryKey: ["figure-case", props.selectedCampaignId] });
       void queryClient.invalidateQueries({ queryKey: ["vision", submitted.sceneMapId] });
       applyPlayerDisplayResult(result.player_display);
     },
@@ -7301,7 +7305,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
     enabled:!!selectedSceneMap
   });
   const changeCase=useMutation({
-    mutationFn:({token,landing,link,version}:{token:SceneMapToken,landing?:import("./types").Landing,link:SceneMap,version:string})=>
+    mutationFn:({token,landing,link,version}:{token:import("./types").CaseItem,landing?:import("./types").Landing,link:SceneMap,version:string})=>
       api.changeCase(link.id,version,token,!!link.view_relief,landing),
     onSuccess:(result,{link})=>{
       queryClient.setQueryData(["figure-case",link.campaign_id],result.stored);
@@ -8176,7 +8180,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
               ))}
             </select>
           </label>
-          <SculpturePicker value={miniature} choose={setMiniature} />
+          <SculpturePicker value={miniature} choose={setMiniature} carving={selectedToken?.carving} />
           <label>
             <span>Име</span>
             {selectedToken?.cast_key && props.selectedCampaignId ? <Cast key={selectedToken.cast_key} campaign={props.selectedCampaignId} display={applyPlayerDisplayResult} actor={selectedToken.cast_key}/> : <input value={tokenName} onChange={(event) => setTokenName(event.target.value)} aria-label="Token name" />}
@@ -8239,6 +8243,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
               value={selectedTokenEntityId ?? ""}
               onChange={(event) => setSelectedTokenEntityId(event.target.value || null)}
               aria-label="Token entity"
+              disabled={!!selectedToken?.carving}
             >
               <option value="">Самостоятелна фигурка</option>
               {tokenEntities.map((entity) => (

@@ -653,7 +653,7 @@ export function createBoard(el, payload, events, layout) {
     }
     for (const t of tokens) {
       let a = actors.get(t.id);
-      const appearance = JSON.stringify([t.miniature, t.style, t.asset_url, t.width, t.height, t.tone]);
+      const appearance = JSON.stringify([t.miniature, t.carving, t.style, t.asset_url, t.width, t.height, t.tone]);
       if (a && a.appearance !== appearance) {
         scene.remove(a.piece);
         a.dispose();

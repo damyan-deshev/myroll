@@ -138,7 +138,11 @@ export type TokenStyle = {
 };
 
 export type Terrain = "obsidian-v1" | "table-v1" | import("./map/living/catalog").AtlasId;
-export type Miniature = keyof typeof import("./map/living/catalog").downfallPieces | "azure" | "red" | "wolf" | "chest";
+export type Carving = {
+  frame:string; head:string; hair:string; hat:string; coat:string; detail:string; hand:string; back:string;
+  cloth:string; accent:string; timber:string; hair_color:string;
+};
+export type Miniature = "hero" | keyof typeof import("./map/living/catalog").downfallPieces | "azure" | "red" | "wolf" | "chest";
 export type Landing = { cell: number } | { x: number; y: number };
 export type TerrainResult = {
   board: TokensResponse;
@@ -151,6 +155,7 @@ export type SceneMapToken = {
   nickname?: string | null;
   surface?: string | null;
   miniature?: Miniature | null;
+  carving?: Carving | null;
   id: string;
   campaign_id: string;
   scene_id: string;
@@ -178,6 +183,11 @@ export type SceneMapToken = {
   updated_at: string;
 };
 
+export type CaseItem = Omit<SceneMapToken, "scene_id" | "scene_map_id"> & {
+  scene_id: string | null;
+  scene_map_id: string | null;
+};
+
 export type TokensResponse = {
   version?: string;
   tokens: SceneMapToken[];
@@ -188,6 +198,7 @@ export type PublicMapToken = {
   tone?:number;
   surface?: string | null;
   miniature?: Miniature | null;
+  carving?: Carving | null;
   id: string;
   entity_id: string | null;
   asset_id: string | null;
@@ -1007,7 +1018,8 @@ export type CustomFieldType = "short_text" | "long_text" | "number" | "boolean" 
 export type PartyLayout = "compact" | "standard" | "wide";
 
 export type CharacterSheet = Record<string, string | number | boolean>;
-export type CharacterSheetRecord = {sheet:CharacterSheet; version:string; has_sheet:boolean};
+export type SheetPreview = { sheet: CharacterSheet; figure?: Carving | null };
+export type CharacterSheetRecord = SheetPreview & {version:string; has_sheet:boolean; figure_location?:"case"|"board"|null};
 
 export type EntityRecord = {
   id: string;

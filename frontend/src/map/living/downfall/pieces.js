@@ -1,3 +1,4 @@
+import { carveHero } from "../hero.js";
 import { carve, journeyRoles } from "../witchlight/carve.js";
 import * as T from "three";
 import { Batch, bucket, random, tau } from "./craft.js";
@@ -452,6 +453,7 @@ export function figurine(kit, scarecrow, unit) {
         ...journeyRoles,
         ...lakeRoles,
         ...houseRoles,
+        "hero",
         "clapperclaw",
         "snoodle",
         "ember",
@@ -467,7 +469,9 @@ export function figurine(kit, scarecrow, unit) {
     const piece = new T.Group(),
       r = random(token.id);
     let animate;
-    if (role === "clapperclaw") {
+    if (role === "hero" && token.carving) {
+      piece.add(carveHero(token.carving));
+    } else if (role === "clapperclaw") {
       const doll = scarecrow.clone(true);
       doll.scale.setScalar(1 / 0.0228);
       doll.traverse((m) => {

@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from backend.app import bavlorna, character_sheets, downfall_lake, map_search, npc_sheets, terrain, vision, witchlight
+from backend.app import bavlorna, character_figures, character_sheets, downfall_lake, map_search, npc_sheets, terrain, vision, witchlight
 from backend.app.sight_geometry import imported_plan
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
@@ -38,6 +38,7 @@ from backend.app.db.models import (
     Asset,
     Campaign,
     CampaignMap,
+    CharacterFigure,
     CombatEncounter,
     Combatant,
     CustomFieldDefinition,
@@ -692,10 +693,11 @@ class FogOperationResultOut(BaseModel):
 
 
 class TokenOut(BaseModel):
+    carving: character_figures.Design | None = None
     cast_key: str | None = None
     nickname: str | None = None
     surface: str | None
-    miniature: terrain.Miniature | None
+    miniature: terrain.Miniature | Literal["hero"] | None
     id: str
     campaign_id: str
     scene_id: str
@@ -721,6 +723,11 @@ class TokenOut(BaseModel):
     status: list[dict[str, object]]
     created_at: str
     updated_at: str
+
+
+class CaseItem(TokenOut):
+    scene_id: str | None
+    scene_map_id: str | None
 
 
 class TokensOut(BaseModel):
@@ -790,7 +797,7 @@ class TokenCreate(BaseModel):
 
 
 class TokenPatch(BaseModel):
-    miniature: terrain.Miniature | None = None
+    miniature: terrain.Miniature | Literal["hero"] | None = None
     name: str | None = Field(default=None, min_length=1, max_length=160)
     x: float | None = None
     y: float | None = None
@@ -5601,7 +5608,9 @@ def _token_asset_url(asset_id: str) -> str:
 
 def _token_out(db: Session, token: SceneMapToken) -> TokenOut:
     asset = db.get(Asset, token.asset_id) if token.asset_id else None
-    return TokenOut(
+    result = CaseItem if token.boxed_unit is not None else TokenOut
+    return result(
+        carving=character_figures.carving(db, token, include_alternate=True),
         surface=token.surface,
         miniature=token.miniature,
         id=token.id,
@@ -5991,6 +6000,9 @@ def _public_token_payload(
         },
         "status": _parse_json_list(token.status_json),
     }
+    carving = character_figures.carving(db, token)
+    if carving:
+        payload["carving"] = carving.model_dump()
     if sight is not None:
         payload["tone"] = sight.actors[token.id]
     asset = db.get(Asset, token.asset_id) if token.asset_id else None
@@ -6122,6 +6134,8 @@ def _apply_token_data(
 ) -> None:
     normalized = _normalize_token_payload(data, campaign_map)
     if "miniature" in data:
+        if data["miniature"] == "hero" and not db.get(CharacterFigure, token.id):
+            raise api_error(422, "unknown_figure", "Избери фигурката на героя от кутийката.")
         token.miniature = data["miniature"]
     if any(normalized.get(axis) is not None and normalized[axis] != getattr(token, axis) for axis in ("x", "y")):
         # Dragging on the source image is an explicit GM placement back on the ground.
@@ -6134,6 +6148,8 @@ def _apply_token_data(
         token.status_json = _status_json(normalized["status"])  # type: ignore[arg-type]
     if "entity_id" in normalized:
         entity_id = normalized["entity_id"] if normalized["entity_id"] is None else str(normalized["entity_id"])
+        if entity_id != token.entity_id and db.get(CharacterFigure, token.id):
+            raise api_error(422, "personal_figure", "Личната фигурка е свързана с героя от листа.")
         _validate_entity_reference(db, token.campaign_id, entity_id)
         vision.rebind(db, _require_campaign(db, token.campaign_id), token, entity_id)
     for key in (
@@ -6949,6 +6965,9 @@ def preview_character_sheet(
     session_id: Annotated[UUID | None, Form()] = None,
     text_input: Annotated[str, Form()] = "",
     files: Annotated[list[UploadFile] | None, File()] = None,
+    portrait: Annotated[UploadFile | None, File()] = None,
+    make_figure: Annotated[bool, Form()] = False,
+    figure_only: Annotated[bool, Form()] = False,
 ):
     from backend.app import sheet_import
 
@@ -6959,7 +6978,9 @@ def preview_character_sheet(
     )
     # Rendering and model I/O do not need a database transaction.
     db.rollback()
-    return {"sheet": sheet_import.extract(profile, text_input, files or [])}
+    return sheet_import.extract(
+        profile, text_input, files or [], make_figure=make_figure, figure_only=figure_only, portrait=portrait
+    )
 
 
 def _sheet_pc(db, campaign_id, entity_id):
@@ -6974,7 +6995,7 @@ def get_character_sheet(
     campaign_id: UUID, entity_id: UUID, request: Request, db: DbSession
 ):
     _require_gm_request(request)
-    return character_sheets.view(_sheet_pc(db, campaign_id, entity_id))
+    return character_sheets.view(_sheet_pc(db, campaign_id, entity_id), db)
 
 
 @router.post("/api/campaigns/{campaign_id}/character-sheets", status_code=201)
@@ -7001,7 +7022,9 @@ def create_character_sheet(
         )
         character_sheets.store(entity, payload.sheet)
         db.add(entity)
-    return {"entity": _entity_out(db, entity), **character_sheets.view(entity)}
+        db.flush()
+        character_figures.save(db, entity, payload.figure)
+    return {"entity": _entity_out(db, entity), **character_sheets.view(entity, db)}
 
 
 @router.put("/api/campaigns/{campaign_id}/character-sheets/{entity_id}")
@@ -7016,7 +7039,7 @@ def update_character_sheet(
     with db.begin():
         db.execute(text("BEGIN IMMEDIATE"))
         entity = _sheet_pc(db, campaign_id, entity_id)
-        if payload.version != character_sheets.view(entity)["version"]:
+        if payload.version != character_sheets.view(entity, db)["version"]:
             raise api_error(
                 409,
                 "sheet_changed",
@@ -7025,8 +7048,17 @@ def update_character_sheet(
         character_sheets.store(entity, payload.sheet)
         entity.updated_at = utc_now_z()
         db.flush()
-        _refresh_character_vision(db, request, entity.campaign_id, {entity.id})
-    return {"entity": _entity_out(db, entity), **character_sheets.view(entity)}
+        piece = character_figures.save(db, entity, payload.figure)
+        published = None
+        if piece is not None and piece.boxed_unit is None:
+            link = _require_scene_map(db, piece.scene_map_id)
+            settings = request.app.state.settings
+            published = _public_payload_before_token_mutation(db, settings, link)
+            if published is not None:
+                _republish_scene_map_if_public_payload_changed(db, settings, link, published)
+        if published is None:
+            _refresh_character_vision(db, request, entity.campaign_id, {entity.id})
+    return {"entity": _entity_out(db, entity), **character_sheets.view(entity, db)}
 
 
 @router.post("/api/campaigns/{campaign_id}/entities", response_model=EntityOut, status_code=status.HTTP_201_CREATED)
@@ -8994,19 +9026,19 @@ class CaseChange(terrain.Move):
 
 
 class CaseResult(TerrainResult):
-    stored: list[TokenOut]
+    stored: list[CaseItem]
 
 
-def _in_case(db: Session, campaign_id: str) -> list[TokenOut]:
+def _in_case(db: Session, campaign_id: str) -> list[CaseItem]:
     pieces = db.scalars(select(SceneMapToken).where(
         SceneMapToken.campaign_id == campaign_id,
         SceneMapToken.boxed_unit.is_not(None),
     ).order_by(SceneMapToken.updated_at.desc(), SceneMapToken.id))
-    return [_token_out(db, t) for t in pieces]
+    return [_token_out(db, t) for t in (*character_figures.unplaced(db, campaign_id), *pieces)]
 
 
-@router.get("/api/campaigns/{campaign_id}/figure-case", response_model=list[TokenOut])
-def figure_case(campaign_id: UUID, request: Request, db: DbSession) -> list[TokenOut]:
+@router.get("/api/campaigns/{campaign_id}/figure-case", response_model=list[CaseItem])
+def figure_case(campaign_id: UUID, request: Request, db: DbSession) -> list[CaseItem]:
     _require_gm_request(request)
     _require_campaign(db, campaign_id)
     return _in_case(db, str(campaign_id))
@@ -9022,6 +9054,8 @@ def change_case(scene_map_id: UUID, payload: CaseChange, request: Request, db: D
         board = _require_map(db, link.map_id)
         tokens = _tokens_for_scene_map(db, link.id)
         piece = db.get(SceneMapToken, str(payload.token_id))
+        if piece is None and not payload.store:
+            piece = next(character_figures.unplaced(db, link.campaign_id, str(payload.token_id)), None)
         if not piece or piece.campaign_id != link.campaign_id:
             raise api_error(404, "token_not_found", "Фигурката липсва.")
         if (terrain.version(tokens) != payload.version or piece.updated_at != payload.updated_at
@@ -9064,6 +9098,7 @@ def change_case(scene_map_id: UUID, payload: CaseChange, request: Request, db: D
             piece.scene_map_id = link.id
             piece.scene_id = link.scene_id
             piece.boxed_unit = None
+            db.add(piece)
         piece.updated_at = utc_now_z()
         db.flush()
         display = _republish_scene_map_if_public_payload_changed(db, settings, link, before)

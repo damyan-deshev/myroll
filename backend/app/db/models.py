@@ -357,6 +357,17 @@ class SceneMapToken(Base):
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class CharacterFigure(Base):
+    __tablename__ = "character_figures"
+
+    # The first drop materialises a SceneMapToken with this same ID.
+    id: Mapped[str] = mapped_column(primary_key=True)
+    entity_id: Mapped[str] = mapped_column(ForeignKey("entities.id", ondelete="CASCADE"), unique=True)
+    design_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str]
+    updated_at: Mapped[str]
+
+
 class Entity(Base):
     __tablename__ = "entities"
     sheet_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")

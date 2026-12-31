@@ -37,6 +37,7 @@ import type {
   DisplayFitMode,
   EntitiesResponse,
   CharacterSheet,
+  Carving, SheetPreview,
   CharacterSheetRecord,
   EntityRecord,
   EntityAlias,
@@ -89,6 +90,7 @@ import type {
   ProposalOption,
   ProposalSetDetail,
   ProposalSetsResponse,
+  CaseItem,
   SceneMapToken,
   RuntimeState,
   Scene,
@@ -717,11 +719,12 @@ export const api = {
       body: JSON.stringify(payload)
     }),
   characterSheet: (campaign:string,id:string) => request<CharacterSheetRecord>(`/api/campaigns/${campaign}/character-sheets/${id}`),
+  characterPortrait: (id:string) => `${API_BASE}/api/assets/${id}/blob`,
   readCharacterSheet: (campaign:string, body:FormData,signal:AbortSignal) =>
-    request<{sheet:CharacterSheet}>(`/api/campaigns/${campaign}/character-sheets/preview`, {method:"POST",body,signal}),
-  saveCharacterSheet: (campaign:string, sheet:CharacterSheet, id?:string, version?:string) =>
+    request<SheetPreview>(`/api/campaigns/${campaign}/character-sheets/preview`, {method:"POST",body,signal}),
+  saveCharacterSheet: (campaign:string, sheet:CharacterSheet, id?:string, version?:string, figure?:Carving) =>
     request<CharacterSheetRecord & {entity:EntityRecord}>(`/api/campaigns/${campaign}/character-sheets${id?"/"+id:""}`, {
-      method:id?"PUT":"POST", body:JSON.stringify({sheet, version})
+      method:id?"PUT":"POST", body:JSON.stringify({sheet, version, figure})
     }),
   entities: (campaignId: string) => request<EntitiesResponse>(`/api/campaigns/${campaignId}/entities`),
   createEntity: (
@@ -960,9 +963,9 @@ export const api = {
     request<import("./types").PartyNames & {player_display:PlayerDisplayState|null}>(
       `/api/campaigns/${campaignId}/party-names/${encodeURIComponent(key)}`,
       {method:"PUT",body:JSON.stringify({name,version})}),
-  figureCase: (campaignId: string) => request<SceneMapToken[]>(`/api/campaigns/${campaignId}/figure-case`),
-  changeCase: (mapId: string, version: string, piece: SceneMapToken, relief: boolean, landing?: Landing) =>
-    request<TerrainResult & {stored: SceneMapToken[]}>(`/api/scene-maps/${mapId}/figure-case`, {
+  figureCase: (campaignId: string) => request<CaseItem[]>(`/api/campaigns/${campaignId}/figure-case`),
+  changeCase: (mapId: string, version: string, piece: CaseItem, relief: boolean, landing?: Landing) =>
+    request<TerrainResult & {stored: CaseItem[]}>(`/api/scene-maps/${mapId}/figure-case`, {
       method: "POST",
       body: JSON.stringify({version, token_id:piece.id, updated_at:piece.updated_at, relief, store: !landing, ...landing})
     }),

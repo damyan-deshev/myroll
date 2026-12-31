@@ -1,10 +1,11 @@
 import {figureName} from "./living/witchlight/words";
-import type { SceneMapToken, PublicMapToken } from "../types";
+import type { CaseItem, PublicMapToken } from "../types";
 
-export function renderTokensFromSceneTokens(tokens: SceneMapToken[] = []): PublicMapToken[] {
+export function renderTokensFromSceneTokens(tokens: CaseItem[] = []): PublicMapToken[] {
   return tokens.map((token) => ({
     id: token.id,
     miniature: token.miniature,
+    carving: token.miniature === "hero" ? token.carving : undefined,
     surface: token.surface,
     entity_id: token.entity_id,
     asset_id: token.asset_id,
