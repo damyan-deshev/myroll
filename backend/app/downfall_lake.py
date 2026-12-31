@@ -135,6 +135,19 @@ def inside(x, z, polygon):
     return hit
 
 
+def lake_walls():
+    yield from downfall.factory_walls(GRID, OX, OZ)
+    dx, dy = GRID["cols"] / 2 - OX, GRID["rows"] / 2 - OZ
+    for x, y, r in HUTS:
+        yield from downfall.round_walls(
+            dx + x, dy + y, r, 1, 3.25, 54, f"hut-{x}-{y}", entrance=True
+        )
+    for x, y, h in [(36, 2, 5.1), (33, 8, 8.95)]:
+        yield from downfall.round_walls(
+            dx + x, dy + y, 0.11 * h, 0.28, 0.67 * h, 8, f"tree-{x}-{y}"
+        )
+
+
 def support(x, z):
     if -17 <= x <= 17 and -8 <= z <= 8:
         original = downfall.support(x, -z)
@@ -205,7 +218,7 @@ def layout():
         "grid": GRID,
         "cells": cells,
         "sight": {
-            "walls": list(downfall.factory_walls(GRID, OX, OZ)),
+            "walls": list(lake_walls()),
             "veils": [
                 {
                     "key": "d12",

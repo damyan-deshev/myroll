@@ -78,7 +78,7 @@ function masonry(scene, R, bump) {
   return { part, finish };
 }
 
-function bridges(tools) {
+export function bridges(tools) {
   const { layout, p, part, glow, feet, R } = tools;
   const { tile, base, trim, fire, wood, family, space } = p;
   const steel = family === "steel",
@@ -109,6 +109,7 @@ function bridges(tools) {
     const len = y - foot - 0.28;
     if (len < 0.52) return;
     const r = wood ? 0.17 : steel ? 0.22 : fort ? 0.37 : 0.29;
+    tools.onColumn?.(x, z, r, foot, foot + len);
     if (foot === 0) feet.push([x, z, r * 1.33]);
     part(wood ? "box" : "drum", "stone", base, x, foot + 0.088, z, r * 1.85, 0.176, r * 1.85);
     part(wood ? "box" : "shaft", "stone", base, x, foot + len / 2, z, r, len, r);
@@ -354,7 +355,7 @@ function bridges(tools) {
       }
     } else if (!nearStair) column(x, z, y, foot);
   }
-  return trimWork(tools, lamps);
+  if (!tools.onColumn) return trimWork(tools, lamps);
 }
 
 // Ornament follows the outer edges of the actual walks. The wind has one

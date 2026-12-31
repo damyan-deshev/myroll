@@ -30,12 +30,88 @@ function shift(b, start, x, y, z) {
   }
 }
 export async function journeyWorld(scene, layout, signal, invalidate) {
-  const { points, style, paths, overview } = layout.realm,
-    { cols: W, rows: H, pxPerCell: unit } = layout.grid;
+  const unit = layout.grid.pxPerCell;
   const [kit, doll] = await Promise.all([
     miniatures(signal, invalidate, undefined, 1 / unit),
     loadGeometry("reeds", signal, "/terrain/downfall-v1/")
   ]);
+  const { b, fire, motionList, r, sky, glow, wood, fair, palace } = journeyScenery(scene, layout);
+  const { points, style } = layout.realm,
+    { cols: W, rows: H } = layout.grid;
+  atmosphere(scene, layout, motionList);
+  const terrain = weather(b.mesh(), style === "bog" ? 0.86 : wood ? 0.51 : palace ? 0.16 : 0.26),
+    lamps = fire.pos.length ? fire.mesh({ emissive: glow, emissiveIntensity: 2 }) : null;
+  scene.add(terrain);
+  if (lamps) {
+    lamps.castShadow = false;
+    scene.add(lamps);
+  }
+  const lights = Array.from({ length: 3 }, () => {
+    const l = new T.PointLight(glow, 5, 7);
+    scene.add(l);
+    return l;
+  });
+  const dust = new T.BufferGeometry(),
+    dots = new Float32Array(3 * Math.floor((W * H * 2) / 3));
+  dust.setAttribute("position", new T.BufferAttribute(dots, 3));
+  const specks = new T.Points(
+    dust,
+    new T.PointsMaterial({
+      color: glow,
+      size: 0.047,
+      transparent: true,
+      opacity: 0.81,
+      depthWrite: false,
+      blending: T.AdditiveBlending
+    })
+  );
+  specks.frustumCulled = false;
+  scene.add(specks);
+  const starts = Array.from({ length: Math.floor(dots.length / 3) }, () => [
+    r() * W - W / 2,
+    r() * H - H / 2,
+    r() * tau,
+    0.08 + r() * 0.21
+  ]);
+  return {
+    statics: [terrain],
+    templates: [...Object.values(kit.pieces), doll.scene],
+    create: figurine(kit, doll.scene, unit),
+    sync(view, level, camera, aim) {
+      const sorted = [...points].sort(
+        (a, b) => hypot(a.x - aim.x, a.z - aim.z) - hypot(b.x - aim.x, b.z - aim.z)
+      );
+      lights.forEach((l, i) => {
+        const p = sorted[i];
+        l.position.set(p.x + 0.7, p.h + 1.9, p.z + 1.32);
+      });
+      const d = aim.distanceTo(camera.position);
+      const nearShot = d < 42 && view === "cine";
+      if (!scene.fog.isFog) scene.fog = new T.Fog(sky, 1, 2);
+      scene.fog.near = d + (nearShot ? 2.4 : 5);
+      scene.fog.far = d + (nearShot ? Math.max(14, d * 0.68) : Math.max(28, d * 0.62));
+    },
+    advance(t) {
+      motionList.forEach((f) => f(t));
+      lights.forEach(
+        (l, i) =>
+          (l.intensity = (fair ? 9 : 5) + 0.46 * sin(t * (2.9 + i) + i * 1.72) + 0.37 * sin(7.5 * t + i))
+      );
+      starts.forEach(([x, z, a, v], i) => {
+        const u = t * v + a;
+        dots[i * 3] = x + sin(u) * 0.86;
+        dots[i * 3 + 1] = 1.67 + 1.41 * sin(u * 1.72);
+        dots[i * 3 + 2] = z + cos(u * 0.91);
+      });
+      dust.attributes.position.needsUpdate = true;
+    }
+  };
+}
+
+// The offline sight baker calls this same builder without kit, textures or a GPU.
+export function journeyScenery(scene, layout, onRim) {
+  const { points, style, paths, overview } = layout.realm,
+    { cols: W, rows: H } = layout.grid;
   const r = random(layout.id),
     b = new Batch(),
     fire = new Batch(),
@@ -184,6 +260,8 @@ export async function journeyWorld(scene, layout, signal, invalidate) {
           [0, 1]
         ]) {
           if (col(dx, dz) === h || trails.some(([u, v]) => hypot(u - x, v - z) < 1.36)) continue;
+          // A cutaway wall is low on the near side to leave room for the camera.
+          onRim?.(x, z, h, dx, dz);
           const side = dz === 1 ? 0.26 : 0.67;
           b.box(
             shade(path, 0.76),
@@ -320,72 +398,5 @@ export async function journeyWorld(scene, layout, signal, invalidate) {
       }
     }
   }
-  atmosphere(scene, layout, motionList);
-  const terrain = weather(b.mesh(), style === "bog" ? 0.86 : wood ? 0.51 : palace ? 0.16 : 0.26),
-    lamps = fire.pos.length ? fire.mesh({ emissive: glow, emissiveIntensity: 2 }) : null;
-  scene.add(terrain);
-  if (lamps) {
-    lamps.castShadow = false;
-    scene.add(lamps);
-  }
-  const lights = Array.from({ length: 3 }, () => {
-    const l = new T.PointLight(glow, 5, 7);
-    scene.add(l);
-    return l;
-  });
-  const dust = new T.BufferGeometry(),
-    dots = new Float32Array(3 * Math.floor((W * H * 2) / 3));
-  dust.setAttribute("position", new T.BufferAttribute(dots, 3));
-  const specks = new T.Points(
-    dust,
-    new T.PointsMaterial({
-      color: glow,
-      size: 0.047,
-      transparent: true,
-      opacity: 0.81,
-      depthWrite: false,
-      blending: T.AdditiveBlending
-    })
-  );
-  specks.frustumCulled = false;
-  scene.add(specks);
-  const starts = Array.from({ length: Math.floor(dots.length / 3) }, () => [
-    r() * W - W / 2,
-    r() * H - H / 2,
-    r() * tau,
-    0.08 + r() * 0.21
-  ]);
-  return {
-    statics: [terrain],
-    templates: [...Object.values(kit.pieces), doll.scene],
-    create: figurine(kit, doll.scene, unit),
-    sync(view, level, camera, aim) {
-      const sorted = [...points].sort(
-        (a, b) => hypot(a.x - aim.x, a.z - aim.z) - hypot(b.x - aim.x, b.z - aim.z)
-      );
-      lights.forEach((l, i) => {
-        const p = sorted[i];
-        l.position.set(p.x + 0.7, p.h + 1.9, p.z + 1.32);
-      });
-      const d = aim.distanceTo(camera.position);
-      const nearShot = d < 42 && view === "cine";
-      if (!scene.fog.isFog) scene.fog = new T.Fog(sky, 1, 2);
-      scene.fog.near = d + (nearShot ? 2.4 : 5);
-      scene.fog.far = d + (nearShot ? Math.max(14, d * 0.68) : Math.max(28, d * 0.62));
-    },
-    advance(t) {
-      motionList.forEach((f) => f(t));
-      lights.forEach(
-        (l, i) =>
-          (l.intensity = (fair ? 9 : 5) + 0.46 * sin(t * (2.9 + i) + i * 1.72) + 0.37 * sin(7.5 * t + i))
-      );
-      starts.forEach(([x, z, a, v], i) => {
-        const u = t * v + a;
-        dots[i * 3] = x + sin(u) * 0.86;
-        dots[i * 3 + 1] = 1.67 + 1.41 * sin(u * 1.72);
-        dots[i * 3 + 2] = z + cos(u * 0.91);
-      });
-      dust.attributes.position.needsUpdate = true;
-    }
-  };
+  return { b, fire, motionList, r, sky, glow, wood, fair, palace };
 }

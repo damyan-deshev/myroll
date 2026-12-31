@@ -336,12 +336,18 @@ function Editor({
       ""
   );
   const s = draft.actors[id];
+  const character = editor.characters?.[id];
+  const [lines, showLines] = useState(true);
   function select(id: string) {
     pick(id);
     if (c.mode === "single") cfg({ focus: id });
   }
   function sense(diff: Partial<Senses>) {
-    set({ ...draft, actors: { ...draft.actors, [id]: { ...s, ...diff } } });
+    const actors = { ...draft.actors, [id]: { ...s, ...diff } };
+    if (character)
+      for (const [other, key] of Object.entries(editor.characters))
+        if (key === character) actors[other] = actors[id];
+    set({ ...draft, actors });
   }
   const { result, error: previewError } = usePreview(map.scene_map_id, draft);
   useEffect(() => {
@@ -407,20 +413,45 @@ function Editor({
     }
   }
   const opened = new Set(c.opened);
-  const edges = [
-    ...editor.edges.map((e) => ({
-      ...e,
-      x: g.left + e.x * g.size,
-      y: g.top + e.y * g.size,
-      end_x: g.left + e.end_x * g.size,
-      end_y: g.top + e.end_y * g.size
-    })),
+  const removed = new Set(c.removed);
+  const converted = new Set(c.converted);
+  const inferred = (p: Panel) => p.key.startsWith("art:");
+  const convertible = (p: Panel) => inferred(p) || p.key.startsWith("mesh:");
+  const automatic = (p: Panel) => convertible(p) || p.key.startsWith("solid:");
+  const known = new Set(editor.edges.filter(automatic).map((e) => e.key));
+  const edits = [...removed, ...converted].filter((key) => known.has(key));
+  const presetEdges = editor.edges.filter(
+    (e) => !removed.has(e.key) && (c.tracing !== false || !inferred(e))
+  );
+  const edges: Panel[] = [
+    ...presetEdges.map(
+      (e): Panel => ({
+        ...e,
+        kind: converted.has(e.key) ? "door" : e.kind,
+        x: g.left + e.x * g.size,
+        y: g.top + e.y * g.size,
+        end_x: g.left + e.end_x * g.size,
+        end_y: g.top + e.end_y * g.size
+      })
+    ),
     ...c.walls
   ];
-  function wall(e: Panel) {
-    if (tool === "erase") {
+  function wall(e: Panel, original: boolean) {
+    if (tool === "door" && original && convertible(e)) {
+      if (converted.has(e.key)) converted.delete(e.key);
+      else converted.add(e.key);
       opened.delete(e.key);
-      cfg({ walls: c.walls.filter((a) => a.key !== e.key), opened: [...opened] });
+      cfg({ converted: [...converted], opened: [...opened] });
+    } else if (tool === "erase") {
+      opened.delete(e.key);
+      converted.delete(e.key);
+      if (original) removed.add(e.key);
+      cfg({
+        walls: c.walls.filter((a) => a.key !== e.key),
+        opened: [...opened],
+        removed: [...removed],
+        converted: [...converted]
+      });
     } else if (tool === "inspect" && e.kind === "door") {
       if (opened.has(e.key)) opened.delete(e.key);
       else opened.add(e.key);
@@ -469,6 +500,7 @@ function Editor({
               onChange={(e) => {
                 const t = e.target.value as Tool;
                 choose(t);
+                if (["erase", "wall", "door", "window"].includes(t)) showLines(true);
                 mark(undefined);
                 if (t in effects) change(preset(t as Source["kind"]));
               }}
@@ -489,6 +521,12 @@ function Editor({
               </select>
             )}
             <span>{feet} фута / поле</span>
+            {!!edges.length && (
+              <label title="Линиите се виждат само в този преглед">
+                <input type="checkbox" checked={lines} onChange={() => showLines(!lines)} />
+                Покажи линиите
+              </label>
+            )}
             <button aria-label="Намали плана" onClick={() => scale(Math.max(1, zoom - 1))}>
               <Minus size={15} />
             </button>
@@ -557,52 +595,65 @@ function Editor({
                       </title>
                     </g>
                   ))}
-                  {edges.map((e, i) => {
-                    const door = e.kind === "door",
-                      open = opened.has(e.key);
-                    return (
-                      <g
-                        key={i}
-                        pointerEvents={
-                          (tool === "inspect" && door) || (tool === "erase" && i >= editor.edges.length)
-                            ? "stroke"
-                            : "none"
-                        }
-                        style={{ cursor: "pointer" }}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          wall(e);
-                        }}
-                      >
-                        <title>{door ? (open ? "Затвори врата" : "Отвори врата") : tools[e.kind]}</title>
-                        <line
-                          x1={e.x}
-                          y1={e.y}
-                          x2={e.end_x}
-                          y2={e.end_y}
-                          stroke="transparent"
-                          strokeWidth={g.size * 0.76}
-                        />
-                        <line
-                          x1={e.x}
-                          y1={e.y}
-                          x2={e.end_x}
-                          y2={e.end_y}
-                          stroke={
-                            door
-                              ? open
-                                ? "#62ffcb"
-                                : "#ff9348"
-                              : e.kind === "window"
-                                ? "#86dbff"
-                                : "#fff7dd"
+                  {lines &&
+                    edges.map((e, i) => {
+                      const original = i < presetEdges.length;
+                      const generated = original && automatic(e);
+                      const door = e.kind === "door",
+                        open = opened.has(e.key);
+                      return (
+                        <g
+                          key={i}
+                          data-origin={
+                            generated ? (inferred(e) ? "art" : "model") : original ? "plan" : "manual"
                           }
-                          strokeWidth={g.size * (door ? 0.25 : 0.085)}
-                          strokeDasharray={open ? g.size * 0.18 : undefined}
-                        />
-                      </g>
-                    );
-                  })}
+                          pointerEvents={
+                            (tool === "inspect" && door) ||
+                            (tool === "erase" && (!original || generated)) ||
+                            (tool === "door" && !start && generated && convertible(e))
+                              ? "stroke"
+                              : "none"
+                          }
+                          style={{ cursor: "pointer" }}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            wall(e, original);
+                          }}
+                        >
+                          <title>{door ? (open ? "Затвори врата" : "Отвори врата") : tools[e.kind]}</title>
+                          <line
+                            x1={e.x}
+                            y1={e.y}
+                            x2={e.end_x}
+                            y2={e.end_y}
+                            stroke="transparent"
+                            strokeWidth={g.size * (door || !generated ? 0.76 : 0.35)}
+                          />
+                          <line
+                            x1={e.x}
+                            y1={e.y}
+                            x2={e.end_x}
+                            y2={e.end_y}
+                            stroke={
+                              door
+                                ? open
+                                  ? "#62ffcb"
+                                  : "#ff9348"
+                                : e.kind === "window"
+                                  ? "#86dbff"
+                                  : generated
+                                    ? inferred(e)
+                                      ? "#ffd078"
+                                      : "#8ce2d9"
+                                    : "#fff7dd"
+                            }
+                            strokeOpacity={generated && !door ? 0.85 : 1}
+                            strokeWidth={g.size * (door ? 0.25 : generated ? 0.055 : 0.085)}
+                            strokeDasharray={open ? g.size * 0.18 : undefined}
+                          />
+                        </g>
+                      );
+                    })}
                   {people.map((t) => (
                     <circle
                       key={t.id}
@@ -631,11 +682,13 @@ function Editor({
             {structural
               ? start
                 ? "Посочи края."
-                : "Посочи два края върху мрежата."
+                : tool === "door" && presetEdges.some(convertible)
+                  ? "Натисни готова линия за врата или посочи два края на мрежата."
+                  : "Посочи два края върху мрежата."
               : tool === "inspect"
                 ? "Избери фигурка или натисни врата. Оранжева е затворена, зелена е отворена."
                 : tool === "erase"
-                  ? "Натисни добавена зона или преграда."
+                  ? "Натисни зона или преграда, за да я махнеш от тази сцена."
                   : "Натисни върху плана за център на зоната."}
           </small>
         </section>
@@ -699,6 +752,42 @@ function Editor({
               </label>
             ))}
           </div>
+          {!!known.size && (
+            <div>
+              <h3>Прегради от картата</h3>
+              {editor.edges.some((e) => automatic(e) && !inferred(e)) && (
+                <span className="vision-shared">
+                  <span className="vision-key model" />
+                  От модела
+                </span>
+              )}
+              {editor.edges.some(inferred) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={c.tracing !== false}
+                    onChange={() => cfg({ tracing: c.tracing === false })}
+                  />
+                  <span className="vision-key art" />
+                  Стени от рисунката
+                </label>
+              )}
+              {!!edits.length && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    cfg({
+                      removed: [...removed].filter((k) => !known.has(k)),
+                      converted: [...converted].filter((k) => !known.has(k)),
+                      opened: [...opened].filter((k) => !known.has(k))
+                    })
+                  }
+                >
+                  Възстанови преградите · {edits.length}
+                </button>
+              )}
+            </div>
+          )}
           {tool in effects && (
             <div>
               <h3>{tools[tool]}</h3>
@@ -739,6 +828,11 @@ function Editor({
             )}
             {s && (
               <>
+                <span className="vision-shared">
+                  {character
+                    ? "Сетивата и носената светлина следват героя във всички сцени на кампанията."
+                    : "Настройките остават с фигурката в кутийката. За да ги споделя с други фигурки, свържи я с персонаж в подробностите за жетона."}
+                </span>
                 {c.mode !== "single" && (
                   <label>
                     <input type="checkbox" checked={s.shares} onChange={() => sense({ shares: !s.shares })} />

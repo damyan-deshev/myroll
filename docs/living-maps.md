@@ -88,18 +88,34 @@ For maps with levels, the server checks the board version, support and occupancy
 
 ### Automatic vision for any campaign
 
-[Table instructions in Bulgarian](adventure-tables.md#кой-вижда-на-общия-екран). Store the scene's illumination, user-drawn walls, door states, effects, mode and explored masks on the scene-map link. Senses and carried effects belong to a token. The same image in another encounter starts independently. A GET of the vision editor supplies an optimistic version. POST previews have no side effects. PUT applies settings to the last published projection if the scene is on screen. Resume and movement recompute it. The GM can drop a piece anywhere legal. The result uses the final supported cell.
+[Table instructions in Bulgarian](adventure-tables.md#кой-вижда-на-общия-екран). Store the scene's illumination, user-drawn walls, door states, effects, mode and explored masks on the scene-map link. Each campaign stores one vision profile per linked character, identified by entity ID or, for a recurring cast member, by cast key. This includes sharing, blindness, special senses and the carried effect. Renaming a character or replacing all its tokens preserves the profile. Unlinked pieces keep their own settings through the figure case. Reusing an image leaves exploration and door states independent. A stale editor cannot overwrite another scene's changes. A GET of the vision editor supplies an optimistic version. POST previews have no side effects. PUT applies settings to the last published projection if the scene is on screen. Resume and movement recompute it. The GM can drop a piece anywhere legal. The result uses the final supported cell.
 
 Use the terrain grid or the upload's configured size and offset. Distances are Euclidean in three dimensions between cell centres, eyes four feet above support. Intersect closed wall panels and solid platform faces, including grazing corners. The rectangular bounds in `surfaces` include solid tiles that cannot hold figures. Add those to the deck and its shading without adding a movement target. Sight and lighting are independent. Distinguish visibility of a lit target across an unlit interval from a cloud that intersects the ray. The optional scene horizon caps each observer in feet. Switching between 3D and its plan retains observers on all supports. An upper floor alone shows a neutral footprint over unseen ground. Manual concealment, GM hide, force reveal, observer vision and memory are evaluated in that order. Memory stores one bit of knowledge per surface and never stores actors. The display receives just the aggregate field and filtered tokens. In automatic mode this applies to plain markers too. A missing renderer fails closed. The map artwork remains a shared display asset.
 
-The map compiler can supply an optional private `sight` object on its layout. Omit it for an open board. Campaign content belongs in map data and render modules. The shared solver uses these conventions.
+#### Preparing walls
+
+Run the following from the repository root with the Python environment active and frontend packages installed. Both the atlas and relief builders run this step automatically. Use it directly after changing a model, a procedural scene or its plan. The thumbnail publisher checks the result before rendering.
+
+```sh
+python -m scripts.atlas.sight
+python -m scripts.atlas.sight --check
+```
+
+Commit `bundled/terrain/sight-v1.json` with the board and restart the backend. The check regenerates the catalog from all registered layouts, so it detects a changed model even when the underlying map image stays the same. Keep this catalog on the server. Public layouts omit private sight metadata.
+
+- For models, the builder slices the stationary triangle mesh at eye height above the supports, collects cutaway walls and uses the same placement rules as the renderer for solid columns and scenery. Give a new atlas prop a solid core or put it in the transparent set in `scripts/atlas/sight.py`. Use the placement callback after clearance and scale are final. Keep mobile actors and particles separate.
+- For paintings, the builder traces strokes once per source. Raised versions reuse the drawing and add their own geometry. Imported images run the same detector on the local server with the configured grid. High contrast plans can have light or dark backgrounds. Coverage on illustrations varies with shadows and furniture. Inspect key openings and sightlines with a character on each side.
+- The GM can toggle the drawing layer, remove a generated obstruction or turn a contour into a door. These edits reference stable segment keys in the scene. The line overlay is a separate preview control. Hand-drawn walls remain independent.
+- For a bespoke board, supply an explicit private `sight` object as the authoritative plan. It takes precedence over tracing. Supply `{"walls":[]}` for deliberately open ground. New procedural builders should expose their static geometry to `frontend/scripts/bake-sight.mjs` or produce this object alongside the visible plan. Keep campaign-specific data in map modules.
+
+The shared solver uses these conventions.
 
 - `walls` contains vertical segments with `x, y, end_x, end_y` in cells from the upper left, optional `base, top` in vertical grid units, and a stable `key` for each `kind: "door"`. Windows pass sight. User-drawn segments instead persist in original image pixels, with base and height in feet.
 - `storeys` contains disjoint rectangles as `[left, top, right, bottom, id]` with exclusive upper bounds for unfolded plans. Each id isolates a floor. `floor_fill` can set `[column, row, height]` for structural cells that cannot hold figures. Bridges and galleries on a common board use distinct supports and elevation tests.
 - `veils` optionally lists separate footprints by `surface` with `key`, GM `label` and approach `distance` in feet. The surface must have one support per column. A near observer below the surface sees its outline. An observer at that height can resolve occupants under the ordinary sight rules. A custom renderer may use the corresponding numeric signal in layout order. Camera position never unlocks the footprint.
-- An image does not describe opaque features. Draw those in the editor or supply the above geometry. Decorative lamps have no rules effect until marked. Partial vision suppresses decorative local illumination and cast shadows on the player display to prevent giveaways.
+- Decorative lamps have no rules effect until marked. Partial vision suppresses decorative local illumination and cast shadows on the player display to prevent giveaways.
 
-For each new family test a fresh campaign, an upload with a shifted grid, a blocked doorway and two supports at the same XY. Check the GM preview and the actual player canvas in both views. The regression suites are `backend/tests/test_vision.py`, `frontend/src/map/sight.test.ts` and `frontend/e2e/vision.spec.ts`.
+For each new family test a fresh campaign, an upload with a shifted grid, a blocked doorway and two supports at the same XY. Check the GM preview and the actual player canvas in both views. The regression suites are `backend/tests/test_auto_sight.py`, `backend/tests/test_vision.py`, `frontend/src/map/sight.test.ts` and `frontend/e2e/vision.spec.ts`.
 
 ## Adding a map to the atlas
 
@@ -187,7 +203,8 @@ For a compatible visual update, compare the proposed board with the version in u
 
 ```sh
 cmp artifacts/terrain-preview/board.json bundled/terrain/obsidian-v1/board.json &&
-  cp artifacts/terrain-preview/*.glb.gz frontend/public/terrain/obsidian-v1/
+  cp artifacts/terrain-preview/*.glb.gz frontend/public/terrain/obsidian-v1/ &&
+  python -m scripts.atlas.sight
 ```
 
 A changed layout needs a new terrain version and a review of saved supports. The bundled board is shared by the server and client. The application supplies the versioned meshes and texture kit, while the campaign archive stores the source art and scene state. The court-specific lighting, magma, cloth, rope and character motion live in `frontend/src/map/living/`. The two compressed GLBs separate the four reusable miniatures from the terrain.

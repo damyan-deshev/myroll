@@ -12,11 +12,7 @@ ART = json.loads((PACK / "manifest.json").read_text())["assets"][0]
 GRID = ART["grid"]
 
 # Front of the bench, the throne, the pillars and the edges of the factory wall.
-RESERVED = {
-    (-12, 1),
-    (-11, 1),
-    (-10, 1),
-    (10, 4),
+PILLARS = (
     (6, 2),
     (7, 4),
     (10, 5),
@@ -25,7 +21,8 @@ RESERVED = {
     (13, -2),
     (10, -3),
     (7, -2),
-}
+)
+RESERVED = {(-12, 1), (-11, 1), (-10, 1), (10, 4), *PILLARS}
 
 
 def support(x: int, y: int) -> tuple[str, float] | None:
@@ -54,8 +51,40 @@ def support(x: int, y: int) -> tuple[str, float] | None:
     return "lake", 0
 
 
+def round_walls(x, y, radius, base, top, count, key, entrance=False):
+    """Match the radial construction of the drums and open-front huts."""
+
+    def point(angle):
+        return x + radius * sin(angle), y + radius * cos(angle)
+
+    for i in range(count):
+        if entrance and cos(i * tau / count) > 0.92:
+            continue
+        x0, y0 = point((i - 0.5) * tau / count)
+        x1, y1 = point((i + 0.5) * tau / count)
+        yield {
+            "x": x0,
+            "y": y0,
+            "end_x": x1,
+            "end_y": y1,
+            "base": base,
+            "top": top,
+            "key": f"mesh:{key}-{i}" if entrance else f"solid:{key}",
+        }
+
+
 def factory_walls(grid, ox=0, oy=0):
-    """Factory footprint with gaps to the bridge and south stairs."""
+    """Factory with gaps to the bridge and south stairs, and court columns."""
+    for x, y in PILLARS:
+        yield from round_walls(
+            x + grid["cols"] / 2 - ox,
+            -y + grid["rows"] / 2 - oy,
+            0.24,
+            1.2,
+            4.893 - 0.062 * (x - 10) + 0.027 * (1 - y),
+            8,
+            f"pillar-{x}-{y}",
+        )
 
     def at(i):
         a = i * tau / 72

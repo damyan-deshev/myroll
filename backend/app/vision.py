@@ -81,6 +81,9 @@ class Settings(Model):
     # Optional GM limit for weather or an uncharted board. 0 = open horizon.
     horizon: float = Field(default=0, ge=0, le=5000000)
     memory: bool = True
+    tracing: bool = True
+    removed: list[str] = Field(default_factory=list)
+    converted: list[str] = Field(default_factory=list)
     open_veils: list[str] = Field(default_factory=list, max_length=512)
     opened: list[str] = Field(default_factory=list, max_length=512)
     walls: list[Panel] = Field(default_factory=list, max_length=400)
@@ -352,7 +355,74 @@ def display_layout(scene, kind, published):
     return selected, True
 
 
-def revision(scene, board, kind, tokens, fog, flat):
+def character(t):
+    if t.entity_id:
+        return "entity:" + t.entity_id
+    if t.cast_key:
+        return "cast:" + t.cast_key
+    return None
+
+
+@dataclass
+class Context:
+    campaign: object
+    profiles: dict
+    extra: tuple
+
+    def senses(self, t):
+        key = character(t)
+        if key and key in self.profiles:
+            return Senses.model_validate(self.profiles[key])
+        return Senses.model_validate_json(t.senses_json)
+
+    def commit(self, tokens, actors):
+        # A fresh appearance shares a character profile, never a position,
+        # visibility flag, room, exploration history or another campaign's data.
+        changes = {}
+        for t in tokens:
+            key = character(t)
+            entry = actors[t.id]
+            if not key:
+                t.senses_json = entry.model_dump_json(exclude_defaults=True)
+            elif self.senses(t) != entry:
+                changes[key] = entry.model_dump(exclude_defaults=True)
+        if changes:
+            self.profiles.update(changes)
+            self.campaign.sight_profiles_json = json.dumps(
+                self.profiles, sort_keys=True
+            )
+
+    def check(self, tokens, actors):
+        shared = {}
+        for t in tokens:
+            key = character(t)
+            if key and shared.setdefault(key, actors[t.id]) != actors[t.id]:
+                raise api_error(
+                    422,
+                    "inconsistent_senses",
+                    "Двете фигурки на героя трябва да споделят едни и същи сетива.",
+                )
+
+
+def rebind(campaign, token, entity_id):
+    """Adopt an unbound piece once. Never copy a different hero's traits."""
+    if token.entity_id == entity_id:
+        return
+    context = Context(campaign, json.loads(campaign.sight_profiles_json), ())
+    old = character(token)
+    prior = context.senses(token)
+    token.entity_id = entity_id
+    new = character(token)
+    if not new:
+        token.senses_json = prior.model_dump_json(exclude_defaults=True)
+    else:
+        if not old and new not in context.profiles and prior != Senses():
+            context.profiles[new] = prior.model_dump(exclude_defaults=True)
+            campaign.sight_profiles_json = json.dumps(context.profiles, sort_keys=True)
+        token.senses_json = "{}"
+
+
+def revision(scene, board, kind, tokens, fog, flat, context):
     key = (
         scene.vision_json,
         scene.view_3d,
@@ -363,25 +433,29 @@ def revision(scene, board, kind, tokens, fog, flat):
         board.grid_offset_x,
         board.grid_offset_y,
         terrain.version(tokens),
-        [(t.id, t.senses_json) for t in tokens],
+        [
+            (t.id, character(t), context.senses(t).model_dump(exclude_defaults=True))
+            for t in tokens
+        ],
         fog.revision if fog else 0,
     )
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()
 
 
-def editor(scene, board, kind, tokens, fog, flat):
+def editor(scene, board, kind, tokens, fog, flat, context):
     cfg = Settings.model_validate_json(scene.vision_json)
     g = Grid.create(board, kind, cfg.feet)
 
     return {
         "config": cfg,
-        "version": revision(scene, board, kind, tokens, fog, flat),
+        "version": revision(scene, board, kind, tokens, fog, flat, context),
         "flat": flat,
         "grid": asdict(g),
         "kind": kind,
-        "edges": [w._asdict() for w in architecture(kind)],
+        "edges": [w._asdict() for w in architecture(kind, context.extra)],
         "veils": metadata(kind).get("veils", []),
-        "actors": {t.id: Senses.model_validate_json(t.senses_json) for t in tokens},
+        "actors": {t.id: context.senses(t) for t in tokens},
+        "characters": {t.id: character(t) for t in tokens if character(t)},
     }
 
 
@@ -408,6 +482,7 @@ def projection(
     flat,
     tokens,
     mask,
+    context,
     *,
     draft=None,
     look=None,
@@ -415,7 +490,7 @@ def projection(
     commit=False,
 ):
     cfg = draft.config if draft else Settings.model_validate_json(scene.vision_json)
-    space = Space(board, kind, cfg, flat)
+    space = Space(board, kind, cfg, flat, context.extra)
     # Different layouts can have unrelated floors at the same image coordinates.
     key = json.dumps([kind, asdict(space.grid)], sort_keys=True)
     records = json.loads(scene.explored_json)
@@ -433,7 +508,7 @@ def projection(
             index = landing(space, look, source or kind)
         people[t.id] = (
             index,
-            draft.actors[t.id] if draft else Senses.model_validate_json(t.senses_json),
+            draft.actors[t.id] if draft else context.senses(t),
         )
     result = calculate(space, cfg, people, seen, mask)
     if cfg.memory and commit:

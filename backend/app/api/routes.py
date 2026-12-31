@@ -17,6 +17,7 @@ from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from backend.app import bavlorna, downfall_lake, map_search, npc_sheets, terrain, vision, witchlight
+from backend.app.sight_geometry import imported_plan
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
 from backend.app.bundled_assets import BundledAssetPackError, BundledMap, find_bundled_map, load_bundled_packs
@@ -6079,7 +6080,8 @@ def _create_public_map_payload(
     if vision.Settings.model_validate_json(scene_map.vision_json).mode != "manual":
         fog = _fog_for_scene_map(db, scene_map.id)
         sight = vision.projection(scene_map, campaign_map, projected, flat,
-            _tokens_for_scene_map(db, scene_map.id), _vision_mask(settings, fog, campaign_map), commit=True)
+            _tokens_for_scene_map(db, scene_map.id), _vision_mask(settings, fog, campaign_map),
+            _vision_context(db, settings, scene_map, campaign_map, asset, projected), commit=True)
         field = sight.wire()
         # A self-contained revision: the next mask and tokens travel together.
         digest = hashlib.sha256(_canonical_json(field).encode()).hexdigest()[:12]
@@ -6130,7 +6132,7 @@ def _apply_token_data(
     if "entity_id" in normalized:
         entity_id = normalized["entity_id"] if normalized["entity_id"] is None else str(normalized["entity_id"])
         _validate_entity_reference(db, token.campaign_id, entity_id)
-        token.entity_id = entity_id
+        vision.rebind(_require_campaign(db, token.campaign_id), token, entity_id)
     for key in (
         "name",
         "x",
@@ -8433,14 +8435,25 @@ def activate_scene_map(scene_map_id: UUID, db: DbSession) -> SceneMapOut:
     return _scene_map_out(db, scene_map)
 
 
-def _vision_table(db: Session, scene: SceneMap):
+def _vision_context(db, settings, scene, board, asset, kind):
+    campaign = _require_campaign(db, scene.campaign_id)
+    extra = ()
+    if kind == terrain.TABLE:
+        path = resolve_asset_path(settings, asset.relative_path)
+        if path.is_file():
+            extra = imported_plan(board, path, asset.checksum)
+    return vision.Context(campaign, json.loads(campaign.sight_profiles_json), extra)
+
+
+def _vision_table(db: Session, scene: SceneMap, settings):
     board = _require_map(db, scene.map_id)
     asset = _require_asset(db, board.asset_id)
     kind = terrain.terrain_id(asset.checksum, board.width, board.height)
     display = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
     pinned = _parse_json_object(display.payload_json) if display and display.mode == "map" else {}
     projected, flat = vision.display_layout(scene, kind, pinned if pinned.get("scene_map_id") == scene.id else None)
-    return (board, projected, _tokens_for_scene_map(db, scene.id), _fog_for_scene_map(db, scene.id), flat)
+    return (board, projected, _tokens_for_scene_map(db, scene.id), _fog_for_scene_map(db, scene.id), flat,
+            _vision_context(db, settings, scene, board, asset, projected))
 
 
 def _vision_mask(settings, fog, board):
@@ -8451,10 +8464,11 @@ def _vision_mask(settings, fog, board):
 
 
 def _check_vision_edit(scene, table, change):
-    board, kind, tokens, fog, flat = table
+    board, kind, tokens, fog, flat, context = table
     version = vision.revision(scene, *table)
     if version != change.version or set(change.actors) != {t.id for t in tokens}:
         raise api_error(409, "vision_changed", "Картата е променена. Зареди отново зрението.")
+    context.check(tokens, change.actors)
     for z in [*change.config.zones, *change.config.walls]:
         if z.x > board.width or z.y > board.height or (
             isinstance(z, vision.Panel) and (z.end_x > board.width or z.end_y > board.height)
@@ -8466,7 +8480,7 @@ def _check_vision_edit(scene, table, change):
 def get_vision(scene_map_id: UUID, request: Request, db: DbSession):
     _require_gm_request(request)
     scene = _require_scene_map(db, scene_map_id)
-    return vision.editor(scene, *_vision_table(db, scene))
+    return vision.editor(scene, *_vision_table(db, scene, request.app.state.settings))
 
 
 @router.post("/api/scene-maps/{scene_map_id}/vision/preview")
@@ -8474,15 +8488,15 @@ def preview_vision(scene_map_id: UUID, request: Request, db: DbSession,
                    draft: vision.Change | None = None, look: vision.Look | None = None):
     _require_gm_request(request)
     scene = _require_scene_map(db, scene_map_id)
-    table = _vision_table(db, scene)
-    board, kind, tokens, fog, flat = table
+    table = _vision_table(db, scene, request.app.state.settings)
+    board, kind, tokens, fog, flat, context = table
     if draft:
         _check_vision_edit(scene, table, draft)
     elif vision.Settings.model_validate_json(scene.vision_json).mode == "manual":
         return None
     source = vision.selected_kind(_map_out(db, board).terrain, scene) if look else None
     result = vision.projection(scene, board, kind, flat,
-        tokens, _vision_mask(request.app.state.settings, fog, board), draft=draft, look=look, source=source)
+        tokens, _vision_mask(request.app.state.settings, fog, board), context, draft=draft, look=look, source=source)
     target = None
     if look:
         space = result.space
@@ -8500,13 +8514,12 @@ def set_vision(scene_map_id: UUID, change: vision.Change, request: Request, db: 
     with db.begin():
         db.execute(text("BEGIN IMMEDIATE"))
         scene = _require_scene_map(db, scene_map_id)
-        table = _vision_table(db, scene)
+        table = _vision_table(db, scene, request.app.state.settings)
         _check_vision_edit(scene, table, change)
-        board, kind, tokens, fog, flat = table
+        board, kind, tokens, fog, flat, context = table
         if change.config.mode != "manual":
-            vision.Space(board, kind, change.config, flat)
-        for t in tokens:
-            t.senses_json = change.actors[t.id].model_dump_json(exclude_defaults=True)
+            vision.Space(board, kind, change.config, flat, context.extra)
+        context.commit(tokens, change.actors)
         if change.clear_memory:
             scene.explored_json = "{}"
         scene.vision_json = change.config.model_dump_json(exclude_defaults=True)

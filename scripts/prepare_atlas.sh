@@ -4,6 +4,8 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source "${MYROLL_VENV_DIR:-$PWD/.venv}/bin/activate"
+# Verify geometry and art before publishing thumbnails and updating search.
+python -m scripts.atlas.sight --check
 mkdir -p artifacts
 export ATLAS_OUT
 ATLAS_OUT="$(mktemp -d "$PWD/artifacts/atlas-XXXXXXXX")"

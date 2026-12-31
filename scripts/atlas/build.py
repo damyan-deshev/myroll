@@ -635,6 +635,8 @@ def main():
     else:
         path.write_text(content)
     print(len(plans), Counter(len(p["decks"]) + 1 for p in plans.values()))
+    from scripts.atlas.sight import freeze
+    freeze(args.check)
 
 
 if __name__ == "__main__":

@@ -251,6 +251,9 @@ export function useGmWorkspaceState(): GmWorkspaceState {
     if (!sessionsQuery.data || sessionsQuery.isFetching) return;
     const runtimeSessionId = runtimeQuery.data?.active_session_id;
     const sessions = sessionsQuery.data ?? [];
+    // A campaign can have several scenes before its first session. Keep
+    // the selected one while the scene query checks its membership.
+    if (!sessions.length && selectedSessionId === null) return;
     if (selectedSessionId && sessions.some((session) => session.id === selectedSessionId)) return;
     if (runtimeQuery.data === undefined && runtimeQuery.isFetching) return;
     if (runtimeSessionId && sessions.some((session) => session.id === runtimeSessionId)) {
@@ -8197,7 +8200,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
               onChange={(event) => setSelectedTokenAssetId(event.target.value || null)}
               aria-label="Token portrait asset"
             >
-              <option value="">No portrait</option>
+              <option value="">Без портрет</option>
               {tokenAssets.map((asset) => (
                 <option key={asset.id} value={asset.id}>
                   {asset.name} · {asset.visibility}
@@ -8212,7 +8215,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
               onChange={(event) => setSelectedTokenEntityId(event.target.value || null)}
               aria-label="Token entity"
             >
-              <option value="">No entity</option>
+              <option value="">Самостоятелна фигурка</option>
               {tokenEntities.map((entity) => (
                 <option key={entity.id} value={entity.id}>
                   {entity.name} · {entity.kind}

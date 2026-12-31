@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page, type APIRequestContext } from "@playwright/test";
 import { WORKSPACE_SELECTION_KEY } from "../src/workspaceSelection";
 const api = process.env.MYROLL_E2E_API_BASE ?? "http://127.0.0.1:8000";
 test.use({
@@ -210,17 +210,7 @@ for (const stage of ["court", "house", "lake", "downfall", "carnival"]) {
     }
   );
 }
-test("an uploaded plan, GM doors, drag and remembered senses on a generic 3D table", async ({
-  page,
-  context,
-  request
-}, info) => {
-  test.setTimeout(80000);
-  const errors: string[] = [];
-  context.on("weberror", (e) => errors.push(e.error().message));
-  context.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
-  });
+async function uploadPlan(page: Page, request: APIRequestContext, ink: boolean) {
   const campaign = await (
     await request.post(api + "/api/campaigns", { data: { name: "Independent " + Date.now() } })
   ).json();
@@ -233,7 +223,7 @@ test("an uploaded plan, GM doors, drag and remembered senses on a generic 3D tab
   });
   await page.goto("/gm/map");
   await page.getByRole("button", { name: "Добави карта", exact: true }).click();
-  const png = await page.evaluate(() => {
+  const png = await page.evaluate((withInk) => {
     const c = document.createElement("canvas");
     c.width = 840;
     c.height = 490;
@@ -242,8 +232,14 @@ test("an uploaded plan, GM doors, drag and remembered senses on a generic 3D tab
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.fillStyle = "#005e4b";
     ctx.fillRect(420, 0, 420, 490);
+    if (withInk) {
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = "black";
+      ctx.fillRect(414, 0, 12, 490);
+    }
     return c.toDataURL().split(",")[1];
-  });
+  }, ink);
   const opened = page.waitForResponse((r) => r.url().endsWith("/vision"));
   await page
     .getByLabel("Качи карта", { exact: true })
@@ -274,6 +270,64 @@ test("an uploaded plan, GM doors, drag and remembered senses on a generic 3D tab
   await enter.click();
   await dialog.getByRole("button", { name: "Един герой" }).click();
   await dialog.getByLabel("Фигурка за зрение").selectOption({ label: "Scout" });
+  return { dialog, enter };
+}
+
+test("a traced wall can be corrected or opened directly on the plan", async ({ page, request }, info) => {
+  const { dialog, enter } = await uploadPlan(page, request, true);
+  const wall = dialog.locator("g[data-origin=art]");
+  const tools = dialog.getByLabel("Инструмент");
+  const count = dialog.locator("footer");
+  const ink = dialog.getByText("Стени от рисунката");
+  await expect(count).toContainText("Видими фигурки · 1");
+  await expect(wall).toHaveCount(3);
+  await dialog.getByLabel("Покажи линиите").uncheck();
+  await expect(wall).toHaveCount(0);
+  await expect(count).toContainText("Видими фигурки · 1");
+  await dialog.getByLabel("Покажи линиите").check();
+  await ink.click();
+  await expect(count).toContainText("Видими фигурки · 2");
+  await ink.click();
+  await expect(count).toContainText("Видими фигурки · 1");
+  const clickWall = async () => {
+    const svg = dialog.locator(".vision-sheet svg");
+    const box = (await svg.boundingBox())!;
+    await svg.click({ position: { x: box.width * 0.495, y: box.height * 0.5 } });
+  };
+  await tools.selectOption("erase");
+  await clickWall();
+  await expect(wall).toHaveCount(2);
+  await expect(count).toContainText("Видими фигурки · 2");
+  await dialog.getByRole("button", { name: "Възстанови преградите · 1" }).click();
+  await expect(count).toContainText("Видими фигурки · 1");
+  await tools.selectOption("door");
+  await clickWall();
+  await expect(wall.nth(1).locator("title")).toHaveText("Отвори врата");
+  await tools.selectOption("inspect");
+  await clickWall();
+  await expect(count).toContainText("Видими фигурки · 2");
+  await dialog.screenshot({ path: info.outputPath("open-door.png") });
+  await dialog.getByRole("button", { name: "Приложи" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await enter.click();
+  await expect(wall.nth(1).locator("title")).toHaveText("Затвори врата");
+  await expect(count).toContainText("Видими фигурки · 2");
+  await clickWall();
+  await expect(count).toContainText("Видими фигурки · 1");
+});
+test("an uploaded plan, GM doors, drag and remembered senses on a generic 3D table", async ({
+  page,
+  context,
+  request
+}, info) => {
+  test.setTimeout(80000);
+  const errors: string[] = [];
+  context.on("weberror", (e) => errors.push(e.error().message));
+  context.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  const { dialog, enter } = await uploadPlan(page, request, false);
   await dialog.getByLabel("Инструмент").selectOption("door");
   const click = async (y: number) => {
     const svg = dialog.locator(".vision-sheet svg");
@@ -350,4 +404,100 @@ test("an uploaded plan, GM doors, drag and remembered senses on a generic 3D tab
   );
   await player.screenshot({ path: info.outputPath("import.png") });
   expect(errors).toEqual([]);
+});
+
+test("the house keeps its painted walls, model and character after a change of scene", async ({
+  page,
+  request,
+  context
+}, info) => {
+  const campaign = await (
+    await request.post(api + "/api/campaigns", { data: { name: "Дом " + Date.now() } })
+  ).json();
+  const base = api + "/api/campaigns/" + campaign.id;
+  const hero = await (await request.post(base + "/entities", { data: { kind: "pc", name: "Кира" } })).json();
+  const house = await (
+    await request.post(base + "/bundled-maps", {
+      data: {
+        pack_id: "myroll_battle_maps_production_v1",
+        asset_id: "myroll.battle_map.fantasy.core.interior.house_floor.001"
+      }
+    })
+  ).json();
+  const visit = async (title: string) => {
+    const scene = await (await request.post(base + "/scenes", { data: { title } })).json();
+    const board = await (
+      await request.post(base + "/scenes/" + scene.id + "/maps", {
+        data: { map_id: house.map.id, is_active: true, player_grid_visible: false }
+      })
+    ).json();
+    for (const [name, col, row] of [
+      ["Кира", 9, 3],
+      ["Пазач", 3, 3],
+      ["Лисичка", 9, 7]
+    ] as const) {
+      const res = await request.post(api + "/api/scene-maps/" + board.id + "/tokens", {
+        data: {
+          name,
+          x: (col + 0.5) * 80,
+          y: (row + 0.5) * 80,
+          visibility: "player_visible",
+          entity_id: name === "Кира" ? hero.id : null
+        }
+      });
+      expect(res.ok()).toBe(true);
+    }
+    return { campaignId: campaign.id, sceneId: scene.id, sessionId: null };
+  };
+  const morning = await visit("Сутрин");
+  const night = await visit("Вечер");
+  await page.addInitScript(
+    ({ key, morning }) => {
+      if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, JSON.stringify(morning));
+    },
+    { key: WORKSPACE_SELECTION_KEY, morning }
+  );
+  await page.goto("/gm/map");
+  const enter = page.getByRole("button", { name: "Зрение и светлина", exact: true });
+  const editor = page.getByRole("dialog", { name: "Зрение и светлина" });
+  const pick = editor.getByLabel("Фигурка за зрение");
+  const sense = editor.getByLabel("Тъмнозрение", { exact: true });
+  const scenePicker = page.getByRole("combobox", { name: "Сцена", exact: true });
+  await expect(scenePicker).toHaveValue(morning.sceneId);
+  await enter.click();
+  await editor.getByRole("button", { name: "Група", exact: true }).click();
+  await pick.selectOption({ label: "Кира" });
+  const shares = editor.getByLabel("Споделя зрение");
+  await shares.check();
+  await sense.fill("60");
+  await expect(editor.locator("footer")).toContainText("Видими фигурки · 2");
+  const drawing = editor.getByText("Стени от рисунката");
+  await drawing.click();
+  await expect(editor.locator("footer")).toContainText("Видими фигурки · 3");
+  await expect(editor.locator("g[data-origin=model]").first()).toBeAttached();
+  await drawing.click();
+  await expect(editor.locator("footer")).toContainText("Видими фигурки · 2");
+  await page.mouse.move(0, 0);
+  await editor.screenshot({ path: info.outputPath("house.png") });
+  await editor.getByRole("button", { name: "Приложи" }).click();
+  const publication = page.waitForResponse((r) => r.url().endsWith("/player-display/show-map"));
+  await page.getByRole("button", { name: "Покажи на играчите", exact: true }).click();
+  const shared = (await (await publication).json()).payload;
+  expect(shared.tokens).toHaveLength(2);
+  expect(JSON.stringify(shared)).not.toContain("Пазач");
+  const player = await context.newPage();
+  await player.goto("/player");
+  await expect(player.locator("canvas[data-fog]")).toHaveAttribute("data-fog", String(shared.fog.revision));
+  await player.screenshot({ path: info.outputPath("table.png") });
+  await page.bringToFront();
+  await scenePicker.selectOption(night.sceneId);
+  await expect(scenePicker).toHaveValue(night.sceneId);
+  await expect(page.locator(".vision-row")).toContainText("Ръчно");
+  await page.reload();
+  await expect(scenePicker).toHaveValue(night.sceneId);
+  await expect(page.locator(".vision-row")).toContainText("Ръчно");
+  await enter.click();
+  await pick.selectOption({ label: "◉ Кира" });
+  await expect(shares).toBeChecked();
+  await expect(sense).toHaveValue("60");
 });

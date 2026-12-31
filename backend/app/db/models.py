@@ -19,6 +19,7 @@ class AppMeta(Base):
 class Campaign(Base):
     __tablename__ = "campaigns"
 
+    sight_profiles_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
     npc_profiles_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
     npc_names_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
 

@@ -188,6 +188,8 @@ def main():
             parser.error("Saved relief differs from the original terrain")
     else:
         path.write_text(content)
+    from scripts.atlas.sight import freeze
+    freeze(args.check)
     print(
         len(output),
         "outdoor boards,",

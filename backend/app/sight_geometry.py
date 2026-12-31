@@ -1,11 +1,15 @@
 """Cell centre sight in board space. +x east, +y south, +z up (one unit per square)."""
 
+import hashlib
+import json
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import NamedTuple
 
 from backend.app import terrain
 from backend.app.api.errors import api_error
+from backend.app.sight_art import trace_file
 
 EPS = 1e-8
 
@@ -111,12 +115,145 @@ def metadata(kind):
     return terrain.LAYOUTS.get(kind, {}).get("sight", {})
 
 
-def architecture(kind):
-    return [Wall(**w) for w in metadata(kind).get("walls", [])]
+@lru_cache(maxsize=1)
+def _catalog():
+    path = terrain.ROOT / "sight-v1.json"
+    if not path.exists():
+        return {"models": {}, "art": {}}
+    return json.loads(path.read_text())
+
+
+def _key(source, values):
+    return source + ":" + hashlib.sha256(json.dumps(values).encode()).hexdigest()[:20]
+
+
+def _contour(source, line, base, top):
+    # Raster diagonals may pass exactly through a playable cell centre. Use
+    # one consistent subpixel tie-break for the entire contour so it stays
+    # closed and the observer falls on one side. Hash unmodified coordinates.
+    x, y, u, v = line[:4]
+    dx, dy = 0.0007, 0.0007 * math.sqrt(2)
+    return Wall(x + dx, y + dy, u + dx, v + dy, base, top, _key(source, line))
+
+
+def traced_segments(rows, g, *, uploaded=False):
+    for x, y, u, v in rows:
+        if uploaded:
+            x, y = x - g.left / g.size, y - g.top / g.size
+            u, v = u - g.left / g.size, v - g.top / g.size
+        # A long stroke can have a local correction without removing a whole wing.
+        n = max(1, math.ceil(math.hypot(u - x, v - y) / 2.5))
+        for i in range(n):
+            line = (
+                x + (u - x) * i / n,
+                y + (v - y) * i / n,
+                x + (u - x) * (i + 1) / n,
+                y + (v - y) * (i + 1) / n,
+            )
+            yield _contour("art", line, 0, 10 / g.feet)
+
+
+def imported_plan(board, path, checksum):
+    """Trace once per immutable image and grid. The editor can rescale heights later."""
+    g = Grid.create(board, terrain.TABLE, 5)
+    if g.cols * g.rows > 40000 or max(g.cols, g.rows) > 2048:
+        return ()
+    rows = trace_file(path, checksum, board.width / g.size, board.height / g.size)
+    return tuple(traced_segments(rows, g, uploaded=True))
+
+
+@lru_cache(maxsize=64)
+def _model(kind, source):
+    catalog = _catalog()
+    model = catalog["models"].get(kind)
+    if not model or model["source"] != source:
+        return ()
+    g = Grid.create(None, kind, 5)
+    parts = list(traced_segments(catalog["art"].get(source, []), g))
+    for line in model["lines"]:
+        parts.append(_contour("mesh", line, *line[4:]))
+    for solid in model["solids"]:
+        x, y, w, d, base, top = solid
+        key = _key("solid", solid)
+        l, t, r, b = (
+            max(0, x - w / 2),
+            max(0, y - d / 2),
+            min(g.cols, x + w / 2),
+            min(g.rows, y + d / 2),
+        )
+        for edge in ((l, t, r, t), (r, t, r, b), (r, b, l, b), (l, b, l, t)):
+            parts.append(Wall(*edge, base, top, key))
+    return tuple(parts)
+
+
+def architecture(kind, extra=()):
+    authored = [Wall(**w) for w in metadata(kind).get("walls", [])]
+    source = terrain.LAYOUTS.get(kind, {}).get("source")
+    if source and not metadata(kind):
+        authored.extend(_model(kind, source))
+    return authored + list(extra)
+
+
+def active_walls(kind, config, g, extra):
+    removed = set(config.removed)
+    doors = set(config.converted)
+    for w in architecture(kind, extra):
+        if w.key in removed and w.key.startswith(("art:", "mesh:", "solid:")):
+            continue
+        if w.key.startswith("art:"):
+            if not config.tracing:
+                continue
+            w = w._replace(top=10 / g.feet)
+        if w.key in doors and w.key.startswith(("art:", "mesh:")):
+            w = w._replace(kind="door")
+        yield w
+
+
+# A ray on a large plan visits only the buckets on its path. Every panel
+# is inserted with EPS padding, so even exact corner hits are retained.
+BUCKET = 4
+
+
+def _buckets(panels):
+    bins, long = {}, []
+    if len(panels) < 80:
+        return bins, panels
+    for panel in panels:
+        x, y, u, v = (math.floor(n / BUCKET) for n in panel[:4])
+        if (u - x + 1) * (v - y + 1) > 64:
+            long.append(panel)
+            continue
+        for col in range(x, u + 1):
+            for row in range(y, v + 1):
+                bins.setdefault((col, row), []).append(panel)
+    return bins, long
+
+
+def _path(bins, a, b):
+    x, y = math.floor(a.x / BUCKET), math.floor(a.y / BUCKET)
+    u, v = math.floor(b.x / BUCKET), math.floor(b.y / BUCKET)
+    dx, dy = b.x - a.x, b.y - a.y
+    sx, sy = (1 if dx > 0 else -1), (1 if dy > 0 else -1)
+    tx = ((x + (sx > 0)) * BUCKET - a.x) / dx if dx else math.inf
+    ty = ((y + (sy > 0)) * BUCKET - a.y) / dy if dy else math.inf
+    step_x = BUCKET / abs(dx) if dx else math.inf
+    step_y = BUCKET / abs(dy) if dy else math.inf
+    while True:
+        bucket = bins.get((x, y))
+        if bucket:
+            yield from bucket
+        if x == u and y == v:
+            return
+        if y == v or (x != u and tx <= ty):
+            x += sx
+            tx += step_x
+        else:
+            y += sy
+            ty += step_y
 
 
 class Space:
-    def __init__(self, board, kind, config, flat=False):
+    def __init__(self, board, kind, config, flat=False, extra=()):
         self.kind = kind
         self.grid = g = Grid.create(board, kind, config.feet)
         if g.cols * g.rows > 40000 or max(g.cols, g.rows) > 2048:
@@ -197,7 +334,7 @@ class Space:
                 self.points[idx] = Point(x, y, z, storey)
                 if col[z] is not None:
                     self.keys[col[z]] = idx
-        self.walls = architecture(kind)
+        self.walls = list(active_walls(kind, config, g, extra))
         if kind in terrain.RELIEFS:
             # Relief is a continuous surface. A ray below a step's top cannot
             # pass through its side, while an observer above can see over it.
@@ -246,6 +383,7 @@ class Space:
             for w in self.walls
             if w.kind != "window" and not (w.kind == "door" and w.key in config.opened)
         ]
+        self.bins, self.long = _buckets(self.solid)
         self.eye = 4 / g.feet
 
     def at(self, x, y, layer=0):
@@ -270,7 +408,17 @@ class Space:
         if self.solid:
             lx, hx = (a.x, b.x) if a.x <= b.x else (b.x, a.x)
             ly, hy = (a.y, b.y) if a.y <= b.y else (b.y, a.y)
-            for x, y, u, v, w in self.solid:
+            if self.bins:
+                for x, y, u, v, w in _path(self.bins, a, b):
+                    if (
+                        x <= hx
+                        and y <= hy
+                        and u >= lx
+                        and v >= ly
+                        and intersects(a, b, w)
+                    ):
+                        return False
+            for x, y, u, v, w in self.long:
                 if x <= hx and y <= hy and u >= lx and v >= ly and intersects(a, b, w):
                     return False
         if self.slabs:

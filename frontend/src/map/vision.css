@@ -249,3 +249,19 @@
 .vision-editor .vision-tools button {
   flex: 0 0 auto;
 }
+
+.vision-shared {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  font-size: 13px;
+  color: #b8c9c4;
+}
+.vision-key {
+  display: inline-block;
+  width: 17px;
+  border-top: 2px solid #8ce2d9;
+}
+.vision-key.art {
+  border-color: #ffd078;
+}

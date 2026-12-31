@@ -1,7 +1,7 @@
 import * as T from "three";
 
 const { PI, cos, sin } = Math;
-export function landmarks({ layout, p, scene, R, glow, part }) {
+export function landmarks({ layout, p, scene, R, glow, part, onSite }) {
   const { tile, trim, fire, base, wood, hot } = p;
   const animate = [];
   const { cols: w, rows: h } = layout.grid;
@@ -18,6 +18,10 @@ export function landmarks({ layout, p, scene, R, glow, part }) {
     );
     const s = Math.min(size, (ceiling - 0.47) / (kind === "tree" ? 2.9 : kind === "tower" ? 3.33 : 2.1));
     if (s < 0.14) continue;
+    if (onSite) {
+      onSite(kind, u, v, s);
+      continue;
+    }
     function add(type, mat, color, dx, y, dz, width, height, depth, ry, rz, rx) {
       part(type, mat, color, x + dx * s, y * s, z + dz * s, width * s, height * s, depth * s, ry, rz, rx);
     }

@@ -39,6 +39,9 @@ export type Draft = {
     ambient: "day" | "dim" | "dark";
     feet: number;
     memory: boolean;
+    tracing: boolean;
+    removed: string[];
+    converted: string[];
     horizon: number;
     open_veils: string[];
     opened: string[];
@@ -52,6 +55,7 @@ export type VisionEditor = Draft & {
   kind: string;
   flat: boolean;
   edges: Panel[];
+  characters: Record<string, string>;
   veils: { key: string; label: string; distance: number }[];
 };
 export type Preview = {
