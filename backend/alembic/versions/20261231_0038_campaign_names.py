@@ -19,6 +19,9 @@ def upgrade() -> None:
     )
     op.add_column("scene_map_tokens", sa.Column("cast_key", sa.String(), nullable=True))
     # Upgrade existing, unmodified defaults on the published boards only.
+    bind = op.get_bind()
+    if not bind.execute(sa.text("SELECT 1 FROM scene_map_tokens WHERE miniature IS NOT NULL LIMIT 1")).first():
+        return
     root = Path(__file__).resolve().parents[3] / "bundled"
     cast = json.loads((root / "terrain/witchlight/cast.json").read_text())
     hashes = [
@@ -28,7 +31,6 @@ def upgrade() -> None:
             (root / "asset_packs" / pack / "manifest.json").read_text()
         )["assets"]
     ]
-    bind = op.get_bind()
     rows = bind.execute(
         sa.text("""
       SELECT t.id,t.name,t.miniature,a.checksum FROM scene_map_tokens t

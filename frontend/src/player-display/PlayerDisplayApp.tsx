@@ -63,7 +63,7 @@ function tokenPayloadFromUnknown(value: unknown): PublicMapToken | null {
     tone: payloadNumber(raw, "tone") ?? undefined,
     surface: payloadString(raw, "surface"),
     carving,
-    miniature: carving ? "hero" : model === "azure" || model === "red" || model === "wolf" || model === "chest" || isDownfallPiece(model) ? model : null,
+    miniature: carving ? "hero" : typeof model==="string" && /^piece-[a-f0-9]{64}$/.test(model) ? model as `piece-${string}` : model === "azure" || model === "red" || model === "wolf" || model === "chest" || isDownfallPiece(model) ? model : null,
     entity_id: payloadString(raw, "entity_id"),
     asset_id: payloadString(raw, "asset_id"),
     asset_url: payloadString(raw, "asset_url"),
@@ -119,6 +119,7 @@ function mapPayloadFromDisplayState(state: PlayerDisplayState): MapRenderPayload
   const terrain = payload.terrain;
   return {
     type: "map",
+    decor:Array.isArray(payload.decor)?payload.decor.filter((s):s is string=>typeof s==="string" && /^[a-f0-9]{64}$/.test(s)):undefined,
     terrain: terrain === "obsidian-v1" || terrain === "table-v1" || isAtlas(terrain) ? terrain : undefined,
     scene_map_id: sceneMapId,
     map_id: mapId,

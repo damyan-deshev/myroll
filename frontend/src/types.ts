@@ -142,7 +142,7 @@ export type Carving = {
   frame:string; head:string; hair:string; hat:string; coat:string; detail:string; hand:string; back:string;
   cloth:string; accent:string; timber:string; hair_color:string;
 };
-export type Miniature = "hero" | keyof typeof import("./map/living/catalog").downfallPieces | "azure" | "red" | "wolf" | "chest";
+export type Miniature = `piece-${string}` | "hero" | keyof typeof import("./map/living/catalog").downfallPieces | "azure" | "red" | "wolf" | "chest";
 export type Landing = { cell: number } | { x: number; y: number };
 export type TerrainResult = {
   board: TokensResponse;
@@ -1108,6 +1108,7 @@ export type CombatEncounterStatus = "active" | "paused" | "ended";
 export type CombatantDisposition = "pc" | "ally" | "neutral" | "enemy" | "hazard" | "other";
 
 export type PartyNames = {
+  actors?:Record<string,{label:string,en:string,places:string[],also:string[],sculpt:string}>|null;
   names: Record<string, (string | null)[]>;
   extra_cast: Record<string, string>;
   version_titles: Record<string, string[]>;
@@ -1342,6 +1343,7 @@ export type SceneMap = {
 };
 
 export type MapRenderPayload = {
+  decor?:string[];
   terrain?: Terrain;
   type: "map";
   scene_map_id: string;

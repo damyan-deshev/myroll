@@ -1,5 +1,6 @@
 import * as T from "three";
 import { gardenShots } from "./downfall/garden.js";
+import { packageWorld, portableFigures } from "./packageWorld.js";
 import { projectionLink } from "./projection.js";
 import { cadence } from "./cadence";
 import { prepareLights, shadowChanges } from "./renderWork.js";
@@ -212,7 +213,7 @@ export function createBoard(el, payload, events, layout) {
     restUntil = 0;
   let section = lake ? "lake" : house ? "F1" : "";
   let storey = 1;
-  const maxZoom = realm ? 21 : house ? 16 : 4.6;
+  const maxZoom = layout?.pack?.maxZoom ?? (realm ? 21 : house ? 16 : 4.6);
   const roomDistance = cineDistance;
   const atGate = () => house && Object.hasOwn(gardenShots, section);
   // Floor, east, south, height above boards, vertical half-span, orbit, elevation.
@@ -267,7 +268,9 @@ export function createBoard(el, payload, events, layout) {
     invalidate();
     events.section?.(key);
   }
+  let activeShot;
   function inView(i) {
+    if (layout?.pack && activeShot?.level!=null) return cells[i]?.level===activeShot.level && (!activeShot.on||cells[i]?.on===activeShot.on);
     if (house) return cells[i]?.level === storey && (!atGate() || cells[i].on === "B6");
     if (!lake || section !== "close") return true;
     const c = cells[i];
@@ -363,6 +366,7 @@ export function createBoard(el, payload, events, layout) {
     const dist = view === "cine" ? cineDistance : 45;
     if (view === "cine") {
       camera = film;
+      if(layout?.pack)camera.far=Math.max(160,dist+Math.max(layout.grid.rows,layout.grid.cols)*1.5);
       camera.aspect = w / h;
       const half = natural
         ? Math.max((waterfall ? 16.2 : 15.5) / camera.aspect, waterfall ? 11.97 : 10.45)
@@ -375,7 +379,7 @@ export function createBoard(el, payload, events, layout) {
       camera.fov = T.MathUtils.radToDeg(
         2 *
           Math.atan(
-            (realm
+            (activeShot?.span ? activeShot.span*Math.max(1,1.42/camera.aspect) : realm
               ? Math.max((layout.grid.cols * 0.63) / camera.aspect, layout.grid.rows * 0.52)
               : section === "lake"
                 ? Math.max(64 / camera.aspect, 49)
@@ -486,10 +490,20 @@ export function createBoard(el, payload, events, layout) {
   function setSpot(key) {
     const p = realm.points.find((p) => "spot-" + p.id === key);
     section = p ? key : "spot-all";
+    if(layout.pack){
+      activeShot=p;
+      world.shot(p);
+      el.dataset.floor=String(p?.level??0);
+      for(const a of actors.values()) {
+        a.piece.visible=a.cell>=0&&inView(a.cell);
+        if(a.piece.visible)a.piece.position.copy(ground(a.cell));
+      }
+      renderer.shadowMap.needsUpdate=true;
+    }
     el.dataset.section = section;
-    cineDistance = p
+    cineDistance = p?.distance ?? (p
       ? Math.max(15, Math.max(p.r, p.d || 0) * 5)
-      : Math.max(layout.grid.rows, layout.grid.cols) * 1.78;
+      : Math.max(layout.grid.rows, layout.grid.cols) * 1.78);
     events.section?.(section);
     return p;
   }
@@ -504,14 +518,15 @@ export function createBoard(el, payload, events, layout) {
       mode === "cine"
         ? Math.max((layout.grid.cols * 0.63) / aspect, layout.grid.rows * 0.52)
         : Math.max(((layout.grid.cols + 1) * 0.5) / aspect, (layout.grid.rows + 1) * 0.5);
-    theta = p && view === "cine" ? 0.21 : 0;
-    phi = p ? (p.id === "C1" ? 0.454 : p.d ? 0.91 : 0.64) : 1.01;
+    theta = p && view === "cine" ? (p.theta??0.21) : 0;
+    phi = p ? (p.phi ?? (p.id === "C1" ? 0.454 : p.d ? 0.91 : 0.64)) : 1.01;
     if (p) {
       panX = p.x;
       panY = p.z - (view === "cine" ? 0.5 : 0);
-      panHeight = view === "plan" ? p.h : p.h + 0.9 - focusHeight;
+      panHeight = view === "plan" ? p.h : p.h + (p.span?0:0.9) - focusHeight;
       zoom = Math.min(maxZoom, half / Math.max((span + 2.35) / aspect, span * 0.74 + 1.23));
       if (events.editable) zoom *= 0.87;
+      if(p.span && mode==="cine")zoom=1;
     } else if (events.editable) {
       zoom = 0.77;
       panY = layout.grid.rows * 0.091;
@@ -1076,7 +1091,7 @@ export function createBoard(el, payload, events, layout) {
     release(scene, ...(world?.templates ?? []));
     renderer.dispose();
   }
-  const baseWorld = realm
+  const baseWorld = layout?.pack ? packageWorld(scene,layout,payload,signal,invalidate) : realm
     ? import("./witchlight/world.js").then(({ journeyWorld }) =>
         journeyWorld(scene, layout, signal, invalidate)
       )
@@ -1112,18 +1127,23 @@ export function createBoard(el, payload, events, layout) {
   loaded
     .then((result) => {
       world = result;
+      portableFigures(world,layered?navigation.grid.pxPerCell:1/unit,signal,!events.editable,()=>{renderer.shadowMap.needsUpdate=true;invalidate()},events.failure);
       if (signal.aborted) {
         unload();
         return;
       }
       prepareLights(scene);
       if (lake) focus(section);
-      if (realm) visitSpot(layout.id === "witch-carnival-v1" ? "spot-C1" : "spot-all");
+      if(layout?.pack){
+        if (layout.pack.effects.covered) {roofs=true;world.toggleRoofs();}
+        visitSpot("spot-"+layout.pack.start);
+      }
+      else if (realm) visitSpot(layout.id === "witch-carnival-v1" ? "spot-C1" : "spot-all");
       else if (house) visitRoom(events.demo ? "south" : "F1");
       else home();
       if (events.editable && events.initialSection) command(events.initialSection);
       if (!events.editable && !events.demo && el.closest(".player-map"))
-        projection = projectionLink(payload, framing, follow);
+        projection = projectionLink(payload, framing, follow, maxZoom);
       sync(snapshot, version);
       cancelAnimationFrame(raf);
       draw(performance.now());

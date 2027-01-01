@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app import witchlight
+from backend.app.legacy_boards import witchlight, available
 from backend.app.db.models import AdventureSource, AdventureSourceSection, Campaign
 
 BOOK = "The Wild Beyond the Witchlight"
@@ -252,8 +252,20 @@ def update(saved: dict, patch: ProfilePatch):
 def profile(db: Session, campaign: Campaign, key: str, lang: str):
     saved = json.loads(campaign.npc_profiles_json).get(key, {})
     base = {}
-    index = SOURCES.get(key)
+    index = None if campaign.adventure_json or not available else SOURCES.get(key)
     section = None
+    if campaign.adventure_json:
+        binding = json.loads(campaign.adventure_json)
+        ref = binding["actors"].get(key, {}).get("section")
+        books = binding["books"]
+        edition_ref = books.get(lang) or books.get("bg") or books.get("en")
+        if ref and edition_ref and ref in edition_ref["sections"]:
+            section = db.scalar(select(AdventureSourceSection.id).where(
+                AdventureSourceSection.source_id == edition_ref["id"],
+                AdventureSourceSection.import_revision == edition_ref["revision"],
+                AdventureSourceSection.order_index == edition_ref["sections"].index(ref),
+                AdventureSourceSection.review_status != "quarantined",
+            ))
     if index is not None:
         sheets = db.execute(
             select(AdventureSource.title, AdventureSourceSection)

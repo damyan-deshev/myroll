@@ -16,7 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import bindparam, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from backend.app import bavlorna, character_figures, character_sheets, downfall_lake, map_search, npc_sheets, terrain, vision, witchlight
+from backend.app import adventure_pack as packs
+from backend.app import character_figures, character_sheets, map_search, npc_sheets, terrain, vision
+from backend.app.legacy_boards import bavlorna, downfall_lake, witchlight
 from backend.app.sight_geometry import imported_plan
 from backend.app.api.errors import api_error
 from backend.app.asset_store import AssetImportError, resolve_asset_path, store_image_path, store_image_stream
@@ -697,7 +699,7 @@ class TokenOut(BaseModel):
     cast_key: str | None = None
     nickname: str | None = None
     surface: str | None
-    miniature: terrain.Miniature | Literal["hero"] | None
+    miniature: terrain.ModelId | Literal["hero"] | None
     id: str
     campaign_id: str
     scene_id: str
@@ -767,7 +769,7 @@ class TokenDeleteOut(BaseModel):
 
 
 class TokenCreate(BaseModel):
-    miniature: terrain.Miniature | None = None
+    miniature: terrain.ModelId | None = None
     name: str = Field(default="Token", min_length=1, max_length=160)
     x: float | None = None
     y: float | None = None
@@ -797,7 +799,7 @@ class TokenCreate(BaseModel):
 
 
 class TokenPatch(BaseModel):
-    miniature: terrain.Miniature | Literal["hero"] | None = None
+    miniature: terrain.ModelId | Literal["hero"] | None = None
     name: str | None = Field(default=None, min_length=1, max_length=160)
     x: float | None = None
     y: float | None = None
@@ -5695,7 +5697,7 @@ def _map_asset_url(asset_id: str) -> str:
 def _map_out(db: Session, campaign_map: CampaignMap) -> MapOut:
     asset = db.get(Asset, campaign_map.asset_id)
     return MapOut(
-        terrain=terrain.terrain_id(asset.checksum if asset else "", campaign_map.width, campaign_map.height),
+        terrain=packs.board_kind(db, campaign_map, asset),
         id=campaign_map.id,
         campaign_id=campaign_map.campaign_id,
         asset_id=campaign_map.asset_id,
@@ -6086,10 +6088,20 @@ def _create_public_map_payload(
     if fog_payload is not None:
         public_payload["fog"] = fog_payload
     # Keep the published view when an edit changes only the mask or cast.
-    kind = terrain.terrain_id(asset.checksum, campaign_map.width, campaign_map.height)
+    kind = packs.board_kind(db, campaign_map, asset)
+    if published and kind.startswith("pack-"):
+        _, board = packs.package_board(db, kind)
+        if board.legacy and published.get("terrain") == board.legacy:
+            published = {**published, "terrain": kind}
     projected, flat = vision.display_layout(scene_map, kind, published)
     if not flat:
         public_payload["terrain"] = projected
+        if projected.startswith("pack-"):
+            book, board = packs.package_board(db, projected)
+            if board.variants:
+                state = packs.binding(_require_campaign(db, scene_map.campaign_id))
+                public_payload["decor"] = (published["decor"] if published and "decor" in published
+                                           else packs.decor(book, board, state))
     sight = None
     if vision.Settings.model_validate_json(scene_map.vision_json).mode != "manual":
         fog = _fog_for_scene_map(db, scene_map.id)
@@ -6136,10 +6148,11 @@ def _apply_token_data(
     if "miniature" in data:
         if data["miniature"] == "hero" and not db.get(CharacterFigure, token.id):
             raise api_error(422, "unknown_figure", "Избери фигурката на героя от кутийката.")
+        packs.check_piece(db, _require_campaign(db, token.campaign_id), data["miniature"])
         token.miniature = data["miniature"]
     if any(normalized.get(axis) is not None and normalized[axis] != getattr(token, axis) for axis in ("x", "y")):
-        # Dragging on the source image is an explicit GM placement back on the ground.
-        token.surface = None
+        token.surface = packs.support(db, campaign_map, normalized.get("x", token.x),
+                                      normalized.get("y", token.y), token.surface)
     if "asset_id" in data:
         asset_id = data["asset_id"]
         _validate_token_asset(db, token.campaign_id, asset_id if asset_id is not None else None)
@@ -6788,7 +6801,7 @@ def upload_asset_batch(
 @router.get("/api/terrain/{kind}")
 def terrain_layout(kind: str) -> dict:
     # Only public, immutable bundled layouts. No campaign or token data.
-    if kind not in terrain.LAYOUTS:
+    if kind.startswith("pack-") or kind not in terrain.LAYOUTS:
         raise api_error(404, "terrain_not_found", "Непозната карта.")
     return {k:v for k,v in terrain.LAYOUTS[kind].items() if k != "sight"}
 
@@ -7635,6 +7648,61 @@ def list_adventure_sources(campaign_id: UUID, request: Request, db: DbSession) -
     )
 
 
+def _materialize_source(db, campaign_id, source_id, source_title, filename, parsed, now,
+                        license_name=None, license_url=None, attribution_text=None):
+    sections: list[AdventureSourceSection] = []
+    source = AdventureSource(
+        id=source_id,
+        campaign_id=str(campaign_id),
+        title=source_title,
+        original_filename=safe_display_text(filename, fallback="adventure.md", limit=240),
+        lifecycle_status="imported",
+        import_revision=1,
+        source_hash=parsed.source_hash,
+        decoded_char_count=parsed.decoded_char_count,
+        section_count=len(parsed.sections),
+        extraction_flags_json=json.dumps(parsed.extraction_flags, ensure_ascii=False),
+        license_name=safe_display_text(license_name, fallback="", limit=160) if license_name else None,
+        license_url=safe_display_text(license_url, fallback="", limit=500) if license_url else None,
+        attribution_text=safe_display_text(attribution_text, fallback="", limit=4000) if attribution_text else None,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(source)
+    db.flush()
+    id_by_order: dict[int, str] = {}
+    for parsed_section in parsed.sections:
+        section_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"myroll:adventure-section:{source_id}:{parsed_section.section_key}"))
+        id_by_order[parsed_section.order_index] = section_id
+        section = AdventureSourceSection(
+            id=section_id,
+            campaign_id=str(campaign_id),
+            source_id=source.id,
+            parent_section_id=id_by_order.get(parsed_section.parent_index) if parsed_section.parent_index is not None else None,
+            import_revision=1,
+            section_key=parsed_section.section_key,
+            order_index=parsed_section.order_index,
+            depth=parsed_section.depth,
+            heading=parsed_section.heading,
+            heading_path_json=json.dumps(parsed_section.heading_path, ensure_ascii=False),
+            body=parsed_section.body,
+            body_hash=parsed_section.body_hash,
+            start_line=parsed_section.start_line,
+            end_line=parsed_section.end_line,
+            block_type=parsed_section.block_type,
+            review_status="unreviewed",
+            extraction_flags_json=json.dumps(parsed_section.extraction_flags, ensure_ascii=False),
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(section)
+        sections.append(section)
+    db.flush()
+    for section in sections:
+        _upsert_adventure_section_fts(db, section)
+    return source, sections
+
+
 @router.post(
     "/api/campaigns/{campaign_id}/adventure-sources/import-upload",
     response_model=AdventureSourceDetailOut,
@@ -7663,58 +7731,9 @@ def import_adventure_source_upload(
 
     now = utc_now_z()
     source_title = safe_display_text(title, fallback=Path(filename).stem, limit=160)
-    sections: list[AdventureSourceSection] = []
     with db.begin():
         _require_campaign(db, campaign_id)
-        source = AdventureSource(
-            id=source_id,
-            campaign_id=str(campaign_id),
-            title=source_title,
-            original_filename=safe_display_text(filename, fallback="adventure.md", limit=240),
-            lifecycle_status="imported",
-            import_revision=1,
-            source_hash=parsed.source_hash,
-            decoded_char_count=parsed.decoded_char_count,
-            section_count=len(parsed.sections),
-            extraction_flags_json=json.dumps(parsed.extraction_flags, ensure_ascii=False),
-            license_name=safe_display_text(license_name, fallback="", limit=160) if license_name else None,
-            license_url=safe_display_text(license_url, fallback="", limit=500) if license_url else None,
-            attribution_text=safe_display_text(attribution_text, fallback="", limit=4000) if attribution_text else None,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(source)
-        db.flush()
-        id_by_order: dict[int, str] = {}
-        for parsed_section in parsed.sections:
-            section_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"myroll:adventure-section:{source_id}:{parsed_section.section_key}"))
-            id_by_order[parsed_section.order_index] = section_id
-            section = AdventureSourceSection(
-                id=section_id,
-                campaign_id=str(campaign_id),
-                source_id=source.id,
-                parent_section_id=id_by_order.get(parsed_section.parent_index) if parsed_section.parent_index is not None else None,
-                import_revision=1,
-                section_key=parsed_section.section_key,
-                order_index=parsed_section.order_index,
-                depth=parsed_section.depth,
-                heading=parsed_section.heading,
-                heading_path_json=json.dumps(parsed_section.heading_path, ensure_ascii=False),
-                body=parsed_section.body,
-                body_hash=parsed_section.body_hash,
-                start_line=parsed_section.start_line,
-                end_line=parsed_section.end_line,
-                block_type=parsed_section.block_type,
-                review_status="unreviewed",
-                extraction_flags_json=json.dumps(parsed_section.extraction_flags, ensure_ascii=False),
-                created_at=now,
-                updated_at=now,
-            )
-            db.add(section)
-            sections.append(section)
-        db.flush()
-        for section in sections:
-            _upsert_adventure_section_fts(db, section)
+        source, sections = _materialize_source(db, campaign_id, source_id, source_title, filename, parsed, now, license_name, license_url, attribution_text)
     return AdventureSourceDetailOut(
         source=_adventure_source_out(source),
         sections=[_adventure_section_summary_out(db, section) for section in sections],
@@ -7793,8 +7812,10 @@ def patch_adventure_source(campaign_id: UUID, source_id: UUID, payload: Adventur
 def delete_adventure_source(campaign_id: UUID, source_id: UUID, request: Request, db: DbSession) -> Response:
     actor = _require_gm_request(request)
     with db.begin():
-        _require_campaign(db, campaign_id)
+        campaign = _require_campaign(db, campaign_id)
         source = _require_adventure_source(db, source_id, campaign_id)
+        if any(b["id"] == source.id for b in packs.binding(campaign).get("books", {}).values()):
+            raise api_error(409, "book_in_use", "Изданието се използва от приключението на тази маса.")
         campaign_id = source.campaign_id
         now = utc_now_z()
         deletion_correlation_id = _new_id()
@@ -8554,7 +8575,7 @@ def assign_scene_map(campaign_id: UUID, scene_id: UUID, payload: SceneMapCreate,
         db.add(scene_map)
         db.flush()
         kind = _map_out(db, campaign_map).terrain
-        if kind in terrain.DOWNFALL:
+        if kind in terrain.DOWNFALL or kind.startswith("pack-"):
             _place_downfall_cast(db, scene_map, now, kind)
             scene_map.view_3d = True
         if payload.is_active:
@@ -8622,7 +8643,7 @@ def _vision_context(db, settings, scene, board, asset, kind, pieces):
 def _vision_table(db: Session, scene: SceneMap, settings):
     board = _require_map(db, scene.map_id)
     asset = _require_asset(db, board.asset_id)
-    kind = terrain.terrain_id(asset.checksum, board.width, board.height)
+    kind = packs.board_kind(db, board, asset)
     display = db.get(PlayerDisplayRuntime, PLAYER_DISPLAY_ID)
     pinned = _parse_json_object(display.payload_json) if display and display.mode == "map" else {}
     projected, flat = vision.display_layout(scene, kind, pinned if pinned.get("scene_map_id") == scene.id else None)
@@ -8793,6 +8814,7 @@ def create_scene_map_token(
         normalized = _normalize_token_payload(data, campaign_map)
         _validate_token_asset(db, scene_map.campaign_id, payload.asset_id)
         _validate_entity_reference(db, scene_map.campaign_id, payload.entity_id)
+        packs.check_piece(db, _require_campaign(db, scene_map.campaign_id), payload.miniature)
         now = utc_now_z()
         token = SceneMapToken(
             id=_new_id(),
@@ -8803,6 +8825,7 @@ def create_scene_map_token(
             asset_id=str(payload.asset_id) if payload.asset_id else None,
             name=str(normalized["name"]),
             miniature=payload.miniature,
+            surface=packs.support(db, campaign_map, normalized["x"], normalized["y"]),
             x=float(normalized["x"]),
             y=float(normalized["y"]),
             width=float(normalized["width"]),
@@ -8839,7 +8862,7 @@ def _terrain_turn(db: Session, scene_map_id: UUID, turn: terrain.BoardRequest) -
     tokens = _tokens_for_scene_map(db, scene_map.id)
     if not scene_map.view_3d or turn.relief != scene_map.view_relief or terrain.version(tokens) != turn.version:
         raise api_error(409, "board_changed", "Картата е променена. Зареди отново позициите.")
-    kind = terrain.terrain_id(asset.checksum, board.width, board.height)
+    kind = packs.board_kind(db, board, asset)
     return scene_map, board, terrain.RELIEF_IDS[kind] if turn.relief else kind, tokens
 
 
@@ -8860,6 +8883,9 @@ def move_miniature(scene_map_id: UUID, payload: terrain.Move, request: Request, 
 
 
 def _place_downfall_cast(db: Session, scene_map: SceneMap, now: str, kind: str) -> None:
+    if kind.startswith("pack-"):
+        packs.seed(db, scene_map, kind, now)
+        return
     downfall = terrain.DOWNFALL[kind]
     for order, piece in enumerate(downfall.CAST):
         index = piece["cell"]
@@ -8878,6 +8904,11 @@ def _place_downfall_cast(db: Session, scene_map: SceneMap, now: str, kind: str) 
 
 
 def _check_character(actor, db, campaign_id):
+    bound = packs.binding(_require_campaign(db, campaign_id))
+    if bound:
+        if actor is not None and actor not in bound["actors"]:
+            raise api_error(404, "unknown_actor", "Непознат персонаж.")
+        return actor
     if (actor is not None and actor not in witchlight.CHARACTERS
             and actor not in npc_sheets.extras(_require_campaign(db, campaign_id))):
         raise api_error(404, "unknown_actor", "Непознат персонаж.")
@@ -8918,6 +8949,7 @@ class PartyName(BaseModel):
 
 
 class PartyNamesOut(BaseModel):
+    actors: dict | None = None
     extra_cast: dict[str, str] = Field(default_factory=dict)
     version_titles: dict[str, list[str]] = Field(default_factory=dict)
     names: dict[str, list[str | None]]
@@ -8929,7 +8961,8 @@ def _party_names_response(campaign: Campaign, names: dict, display=None) -> Part
     return PartyNamesOut(
         names=names,
         player_display=display,
-        extra_cast=sheets.get("_extras", {}),
+        actors=packs.binding(campaign).get("actors"),
+        extra_cast={} if campaign.adventure_json else sheets.get("_extras", {}),
         version_titles={
             key: [v["title"] for v in sheet["variants"].values()]
             for key, sheet in sheets.items() if key != "_extras" and sheet.get("variants")
@@ -8959,6 +8992,9 @@ def _initiative_name(db: Session, combatant: Combatant) -> str:
     if combatant.cast_key:
         k = combatant.cast_key
         alias = _party_names(db, _require_campaign(db, combatant.campaign_id)).get(k, [None])[-1]
+        bound = packs.binding(_require_campaign(db, combatant.campaign_id))
+        if bound:
+            return alias or bound["actors"].get(k, {}).get("label", k)
         name = witchlight.CHARACTERS[k]["label"] if k in witchlight.CHARACTERS else k
         return alias or _cast_display_name(name)
     token = db.get(SceneMapToken, combatant.token_id) if combatant.token_id else None
@@ -9113,10 +9149,16 @@ def cross_threshold(scene_map_id: UUID, payload: Crossing, request: Request, db:
     settings = request.app.state.settings
     with db.begin():
         source, _, kind, pieces = _terrain_turn(db, scene_map_id, payload)
-        other = {downfall_lake.KIND: bavlorna.KIND, bavlorna.KIND: downfall_lake.KIND}.get(kind)
+        passage = None
+        if kind.startswith("pack-"):
+            _, source_board = packs.package_board(db, kind)
+            passage = source_board.passages.get(payload.passage)
+            other = packs.terrain_ref(kind.split("-", 2)[1], passage.target) if passage else None
+        else:
+            other = {downfall_lake.KIND: bavlorna.KIND, bavlorna.KIND: downfall_lake.KIND}.get(kind)
         board = _require_map(db, payload.map_id)
         if (not other or board.campaign_id != source.campaign_id or _map_out(db, board).terrain != other
-                or payload.passage not in bavlorna.PASSAGES):
+                or (not passage and payload.passage not in bavlorna.PASSAGES)):
             raise api_error(422, "invalid_passage", "Няма такъв вход между тези карти.")
         links = db.scalars(select(SceneMap).where(
             SceneMap.scene_id == source.scene_id, SceneMap.campaign_id == source.campaign_id,
@@ -9134,7 +9176,7 @@ def cross_threshold(scene_map_id: UUID, payload: Crossing, request: Request, db:
             db.flush()
             _place_downfall_cast(db, target, now, other)
         display = None
-        entry = bavlorna.landing(other, payload.passage, set())
+        entry = passage.cells[0] if passage else bavlorna.landing(other, payload.passage, set())
         if entry is None:
             raise api_error(422, "missing_threshold", "Входът няма опора.")
         if payload.token_id is None:
@@ -9147,7 +9189,8 @@ def cross_threshold(scene_map_id: UUID, payload: Crossing, request: Request, db:
                 raise api_error(404, "token_not_found", "Фигурата липсва от картата.")
             arrivals = _tokens_for_scene_map(db, target.id)
             taken = {terrain.cell_of(t, other) for t in arrivals}
-            cell = bavlorna.landing(other, payload.passage, taken)
+            cell = (next((c for c in passage.cells if c not in taken), None) if passage
+                    else bavlorna.landing(other, payload.passage, taken))
             if cell is None:
                 raise api_error(409, "crowded_threshold", "Няма свободно поле край входа.")
             before = [(m, _public_payload_before_token_mutation(db, settings, m)) for m in (source, target)]
@@ -9167,7 +9210,7 @@ def cross_threshold(scene_map_id: UUID, payload: Crossing, request: Request, db:
         return CrossingOut(
             source=_tokens_response(db, source.id), destination=_scene_map_out(db, target),
             arrivals=_tokens_response(db, target.id), player_display=display,
-            section=("D12" if other == downfall_lake.KIND else
+            section=("spot-" + passage.shot if passage else "D12" if other == downfall_lake.KIND else
                      "south" if payload.passage == "south" else bavlorna.BOARD["cells"][entry]["on"]),
         )
 
@@ -9183,7 +9226,7 @@ def add_miniatures(scene_map_id: UUID, payload: terrain.BoardRequest, request: R
             raise api_error(409, "empty_court_required", "За комплекта е нужна празна карта с нива.")
         before = _public_payload_before_token_mutation(db, settings, scene_map)
         now = utc_now_z()
-        if kind in terrain.DOWNFALL:
+        if kind in terrain.DOWNFALL or kind.startswith("pack-"):
             _place_downfall_cast(db, scene_map, now, kind)
             display = _republish_scene_map_if_public_payload_changed(db, settings, scene_map, before)
             return TerrainResult(board=_tokens_response(db, scene_map.id), route=[], player_display=display)

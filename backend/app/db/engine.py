@@ -50,6 +50,7 @@ def reset_engine_cache() -> None:
 def session_for_settings(settings: Settings) -> Iterator[Session]:
     factory = sessionmaker(bind=get_engine(settings), autoflush=False, expire_on_commit=False)
     with factory() as session:
+        session.info["settings"] = settings
         yield session
 
 

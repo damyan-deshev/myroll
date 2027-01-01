@@ -16,7 +16,19 @@ class AppMeta(Base):
     updated_at: Mapped[str] = mapped_column(nullable=False)
 
 
+class AdventureRelease(Base):
+    __tablename__ = "adventure_releases"
+    __table_args__ = (UniqueConstraint("code", "revision"),)
+    digest: Mapped[str] = mapped_column(primary_key=True)
+    code: Mapped[str]
+    revision: Mapped[int]
+    title: Mapped[str]
+    listed: Mapped[bool]
+
+
 class Campaign(Base):
+    adventure_json: Mapped[str | None] = mapped_column(Text)
+
     __tablename__ = "campaigns"
 
     sight_profiles_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}", server_default="{}")
@@ -209,6 +221,7 @@ class AppRuntime(Base):
 
 
 class CampaignMap(Base):
+    terrain_ref: Mapped[str | None] = mapped_column()
     __tablename__ = "maps"
     __table_args__ = (
         CheckConstraint("width > 0", name="ck_maps_width_positive"),

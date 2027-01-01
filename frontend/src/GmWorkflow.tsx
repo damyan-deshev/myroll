@@ -1,3 +1,4 @@
+import { AdventureLibrary } from "./map/living/Adventure";
 import {word} from "./map/living/witchlight/words";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
@@ -195,6 +196,7 @@ export function GmWorkflow({ state, panels: P }: { state: GmWorkspaceState; pane
     <main className="flow-main">
       {campaignsQuery.isLoading ? <p role="status">Зареждане на кампаниите…</p> : null}
       {shared.campaigns.length ? <div className="flow-context">
+        <AdventureLibrary campaign={shared.selectedCampaignId} name={shared.selectedCampaign?.name}/>
         <label>Кампания<select aria-label="Кампания" value={shared.selectedCampaignId ?? ""} onChange={e => shared.setSelectedCampaignId(e.target.value)}>{shared.campaigns.map(c => <option key={c.id} value={c.id}>{word(c.name)}</option>)}</select></label>
         <label>Сесия<select aria-label="Сесия" value={session?.id ?? ""} onChange={e => shared.setSelectedSessionId(e.target.value)}><option value="" disabled>Избери сесия</option>{sessionList.map(s => <option key={s.id} value={s.id}>{word(s.title)}{s.ended_at ? " · приключена" : ""}</option>)}</select></label>
         <button className="flow-quiet" disabled={!creationReady} onClick={() => beginCreate("session")}><Plus size={15} />Нова сесия</button>
@@ -204,6 +206,7 @@ export function GmWorkflow({ state, panels: P }: { state: GmWorkspaceState; pane
         <span className="flow-eyebrow">Твоята следваща история</span><h1>Всичко нужно за следващата игра.</h1>
         <p>Започни с име и няколко бележки. Добавяй карти и персонажи, когато ти потрябват.</p>
         <button className="flow-primary" disabled={!creationReady} onClick={() => beginCreate("campaign")}><Plus size={18} />Нова кампания</button>
+        <AdventureLibrary/>
       </section> : null}
 
       {creating ? <Card title={creating === "campaign" ? "Нова кампания" : creating === "session" ? "Нова сесия" : "Нова сцена"} className="flow-create">

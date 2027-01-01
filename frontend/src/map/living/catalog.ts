@@ -1,5 +1,6 @@
 import { word } from "./witchlight/words";
-import places from "../../../../bundled/terrain/witchlight/index.json";
+const places=Object.values(import.meta.glob<JourneyIndexByArea>("../../../../bundled/terrain/witchlight/index.json",{eager:true,import:"default"}))[0]??{};
+type JourneyIndexByArea=Record<string,JourneyIndex>;
 import type { BundledMap } from "../../types";
 import plans from "virtual:myroll-atlas";
 import landscapes from "../../../../bundled/terrain/atlas-v1/landscapes.json";
@@ -115,7 +116,12 @@ export const journey: Record<string, JourneyIndex> = Object.fromEntries(
     { ...b, title: word(b.title), places: b.places.map(([id, n, ...rest]) => [id, word(String(n)), ...rest]) }
   ])
 );
+export type PackId = `pack-${string}`;
+export function isPack(id:unknown):id is PackId {
+  return typeof id==="string" && /^pack-[a-f0-9]{64}-[A-Za-z0-9_-]{1,63}$/.test(id);
+}
 export type AtlasId =
+  | PackId
   | JourneyId
   | BaseId
   | typeof DOWNFALL
@@ -128,14 +134,14 @@ function baseId(id: string) {
 }
 
 export function isAtlas(id: unknown): id is AtlasId {
-  if (isJourney(id) || id === DOWNFALL || id === LAKE || id === HOUSE) return true;
+  if (isPack(id) || isJourney(id) || id === DOWNFALL || id === LAKE || id === HOUSE) return true;
   if (typeof id !== "string") return false;
   const base = baseId(id);
   return Object.hasOwn(plans, base) && (base === id || !!plans[base].landscape);
 }
 
 export function atlasEntry(id: unknown) {
-  if (!isAtlas(id)) return;
+  if (!isAtlas(id) || isPack(id)) return;
   if (isJourney(id)) {
     const book = journey[id.slice(6, -3)];
     return {

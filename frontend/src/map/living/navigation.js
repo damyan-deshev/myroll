@@ -14,9 +14,9 @@ export function createNavigation(board = original) {
   function cellOf(token) {
     const x = Math.floor(token.x / grid.pxPerCell) + 0.5 - grid.cols / 2;
     const y = grid.rows / 2 - Math.floor(token.y / grid.pxPerCell) - 0.5;
-    const support = token.surface?.startsWith("relief-") ? "court" : (token.surface ?? "court");
+    const support = !board.pack && token.surface?.startsWith("relief-") ? "court" : (token.surface ?? "court");
     return cells.findIndex(
-      (c) => (board.relief || board.placement === "lift" || c.on === support) && c.x === x && c.y === y
+      (c) => (board.relief || (board.placement === "lift" && board.single!==false) || c.on === support) && c.x === x && c.y === y
     );
   }
   function ground(i) {
@@ -32,13 +32,13 @@ export function createNavigation(board = original) {
     const x = Math.floor(c.x + grid.cols / 2);
     const column = (x >= 26 ? String.fromCharCode(64 + Math.floor(x / 26)) : "") + String.fromCharCode(65 + (x % 26));
     return (
-      (board.realm ? word(labels[c.on]) : labels[c.on]) +
+      (board.realm ? word(labels[c.on]??"") : labels[c.on]) +
       " · " +
       column +
       Math.ceil(grid.rows / 2 - c.y) +
       " · " +
       (h ? "+" + Math.round(h * 10) / 10 : 0) +
-      (board.realm || board.placement === "lift" ? " фута" : " ft")
+      (board.realm || (board.placement === "lift" && board.single!==false) ? " фута" : " ft")
     );
   }
   // A solid but unusable tile blocks drops onto the floor underneath by default.

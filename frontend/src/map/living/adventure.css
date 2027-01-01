@@ -1,0 +1,205 @@
+.pack-modal,
+.pack-reader,
+.pack-line {
+  --ink: #f3e7cd;
+  background: #182727f5;
+  color: var(--ink);
+  border: 1px solid #716145;
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 12px 40px #03090966;
+  pointer-events: auto;
+  font-size: 14px;
+  text-align: left;
+}
+.pack-modal {
+  width: min(670px, 94vw);
+  max-height: 85dvh;
+  margin: auto;
+}
+.pack-modal::backdrop {
+  background: #0209099e;
+  backdrop-filter: blur(4px);
+}
+.pack-modal section {
+  border-top: 1px solid #5b6156;
+  padding: 15px 0;
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 15px;
+}
+.pack-modal section strong,
+.pack-modal small,
+.pack-modal label,
+.pack-modal label input {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+}
+.pack-modal small {
+  color: #d5b67f;
+}
+.pack-modal header,
+.pack-modal footer,
+.pack-reader header,
+.pack-tools,
+.pack-line,
+.pack-line label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.pack-modal header,
+.pack-reader header {
+  justify-content: space-between;
+}
+.pack-modal button.pack-drop {
+  justify-content: center;
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  background: #213b35;
+  border: 1px dashed #90ac98;
+  color: #f1ddba;
+  margin: 12px auto;
+  padding: 24px;
+}
+.pack-reader,
+.pack-line {
+  position: relative;
+  z-index: 6;
+}
+.pack-line {
+  padding: 5px 7px;
+  gap: 5px;
+  font-size: 12px;
+  max-width: 100%;
+  align-self: stretch;
+}
+.pack-line select,
+.pack-line button,
+.pack-line input,
+.pack-reader :is(input, button, select, textarea),
+.pack-modal :is(input, button) {
+  border: 1px solid #526460;
+  border-radius: 6px;
+  padding: 6px 8px;
+  min-height: 32px;
+  background: #233736;
+  color: #f9eedb;
+  font: inherit;
+}
+.pack-line select {
+  max-width: min(210px, 36vw);
+  min-width: 72px;
+  width: auto;
+}
+.pack-line input {
+  max-width: 58px;
+}
+.pack-line button,
+.pack-reader button,
+.pack-modal button {
+  cursor: pointer;
+}
+.pack-line button:hover,
+.pack-modal button:hover,
+.pack-reader button:hover,
+.pack-line button[data-hover] {
+  border-color: #e8bc79;
+  background: #3c584d;
+}
+.pack-reader {
+  position: fixed;
+  right: 2vw;
+  top: 8vh;
+  bottom: 4vh;
+  width: min(562px, 94vw);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+  background: #182727;
+}
+.pack-reader article,
+.pack-reader textarea {
+  flex: 1;
+  min-height: 180px;
+  overflow: auto;
+  line-height: 1.55;
+  padding: 0 10px 24px;
+}
+.pack-reader select {
+  flex: 1;
+  min-width: 100px;
+}
+.pack-reader article table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.pack-reader :is(td, th) {
+  border: 1px solid #536963;
+  padding: 6px;
+}
+.pack-reader .found-room,
+.pack-reader article h3,
+.pack-reader article strong {
+  color: #ecc98a;
+}
+.pack-reader .found-room {
+  background: #604820;
+}
+.pack-results {
+  max-height: 138px;
+  overflow: auto;
+}
+.pack-card {
+  padding: 10px;
+  border: 1px solid #9a855a;
+  display: grid;
+  gap: 5px;
+}
+
+.pack-modal .pack-plan {
+  width: 110px;
+  height: 82px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #736746;
+  grid-row: span 2;
+}
+.pack-modal .pack-detail strong {
+  font-size: 17px;
+  line-height: 1.26;
+}
+.pack-modal .pack-detail small {
+  margin-bottom: 0;
+  font-size: 13px;
+}
+.pack-modal .pack-archive {
+  background: none;
+  border-color: transparent;
+  color: #b5c4c0;
+  font-size: 12px;
+  padding: 3px;
+}
+.pack-modal label input {
+  margin-top: 5px;
+  max-width: none;
+}
+@media (max-width: 620px) {
+  .pack-modal section {
+    grid-template-columns: 74px minmax(0, 1fr);
+  }
+  .pack-modal .pack-plan {
+    grid-row: span 1;
+    width: 74px;
+    height: 68px;
+  }
+  .pack-modal section footer {
+    grid-column: span 2;
+  }
+}

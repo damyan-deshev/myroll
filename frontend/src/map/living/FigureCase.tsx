@@ -1,4 +1,4 @@
-import { word, figureName, terms } from "./witchlight/words";
+import { portraitURL, word, figureName, terms } from "./witchlight/words";
 import { HeroFigure } from "./HeroFigure";
 import { downfallPieces } from "./catalog";
 import { useRef, useEffect, useState, type PointerEvent } from "react";
@@ -14,7 +14,7 @@ export type CaseControls = {
   transfer: (token: CaseItem, target?: Landing) => void;
 };
 export function Portrait({ token: t }: { token: CaseItem }) {
-  const source = t.miniature ? "/terrain/case/" + t.miniature + ".webp" : t.asset_url;
+  const source = t.miniature?.startsWith("piece-")? "/api/figures/"+t.miniature+"/portrait" : t.miniature ? "/terrain/case/" + t.miniature + ".webp" : t.asset_url;
   return (
     <span className="case-portrait" style={{ borderColor: t.color }}>
       {t.miniature === "hero" && t.carving ? (
@@ -186,6 +186,7 @@ export function SculpturePicker({
         <span>Фигура в 3D</span>
         <select value={value ?? ""} onChange={(e) => choose((e.target.value || null) as Sculpture)}>
           <option value="">Жетон</option>
+          {value?.startsWith("piece-")&&<option value={value}>Оригинална фигурка</option>}
           {carving && <option value="hero">Лична фигурка</option>}
           {Object.entries(sculpts).map(([id, name]) => (
             <option key={id} value={id}>
@@ -207,7 +208,7 @@ export function SculpturePicker({
         {value === "hero" && carving ? (
           <HeroFigure design={carving} />
         ) : value && value !== "hero" ? (
-          <img src={"/terrain/case/" + value + ".webp"} alt="" />
+          <img src={portraitURL(value)} alt="" />
         ) : (
           <Archive size={16} />
         )}

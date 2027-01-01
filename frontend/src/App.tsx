@@ -1,3 +1,4 @@
+import { PackBar, useAdventure } from "./map/living/Adventure";
 import { CharacterEditor } from "./CharacterEditor";
 import {CombatSheet} from "./map/living/witchlight/Sheet";
 import {Cast} from "./map/living/witchlight/Cast";
@@ -48,7 +49,7 @@ import {
   PLAYER_DISPLAY_CHANNEL
 } from "./playerDisplayTransport";
 import { AtlasPicker, initialLevels } from "./map/living/AtlasPicker";
-import { atlasEntry, DOWNFALL, LAKE, HOUSE, isJourney } from "./map/living/catalog";
+import { atlasEntry, DOWNFALL, LAKE, HOUSE, isPack, isJourney } from "./map/living/catalog";
 import { FigureCase, SculpturePicker, type CaseControls } from "./map/living/FigureCase";
 import { Vision, type VisionHandle } from "./map/Vision";
 import { LivingMap } from "./map/living/LivingMap";
@@ -6544,7 +6545,7 @@ function CombatScopeWidget(props: SharedWidgetProps) {
       {advanced || (combatantEditorOpen && selectedEncounter) ? <div className="party-section">
         <strong>{advanced ? "Combatant" : selectedCombatant ? `Участник: ${selectedCombatant.name}` : "Нов участник"}</strong>
         <p className="muted" role="status">{combatantDraftStatus}</p>
-        {props.selectedCampaignId && (sheetKey||sceneMapsQuery.data?.some(m=>isJourney(m.map.terrain)||[LAKE,DOWNFALL,HOUSE].includes(m.map.terrain??""))) &&
+        {props.selectedCampaignId && (sheetKey||sceneMapsQuery.data?.some(m=>isPack(m.map.terrain)||isJourney(m.map.terrain)||[LAKE,DOWNFALL,HOUSE].includes(m.map.terrain??""))) &&
         <CombatSheet campaign={props.selectedCampaignId}
           key={selectedCombatant?.id??"new"}
           actor={sheetKey??tokens.find(t=>t.id===combatantTokenId)?.cast_key}
@@ -6887,6 +6888,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
     [activeSceneMap, sceneMapsQuery.data, selectedSceneMapId]
   );
   const selectedAtlas = atlasEntry(selectedSceneMap?.map.terrain);
+  const {data:adventure}=useAdventure(props.selectedCampaignId);
+  const packArea=Object.keys(adventure?.maps??{}).find(k=>adventure?.maps[k]===selectedSceneMap?.map_id);
+  const adventureBoard=packArea&&adventure?adventure.boards[packArea]:undefined;
+  function openBoard(key:string,shot:string) {
+    const map=mapsQuery.data?.find(m=>m.id===adventure?.maps[key]);
+    if(map)startMapChoice({kind:"campaign",map,section:"spot-"+shot});
+  }
   const relief = !!selectedSceneMap?.view_relief && !!selectedAtlas?.reliefId;
   const atlasLevels = isJourney(selectedAtlas?.id) ? "Призмир" : selectedAtlas?.id === DOWNFALL || selectedAtlas?.id === LAKE ? word("Hither") : selectedAtlas ? `${selectedAtlas.levels} нива` : "";
   const { data: display } = useQuery({
@@ -7348,7 +7356,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
   }, [fogQuery.data, gridColor, gridEnabled, gridOffsetX, gridOffsetY, gridOpacity, gridSize, localTokens, playerFitMode, selectedSceneMap]);
 
   const chooseMap = useMutation({
-    mutationFn: async (choice: { kind: "campaign"; map: MapRecord } | { kind: "bundled"; packId: string; assetId: string; living?: boolean; relief?: boolean; section?:string } | { kind: "upload"; file: File } | { kind: "asset"; asset: Asset }) => {
+    mutationFn: async (choice: { kind: "campaign"; map: MapRecord; section?:string } | { kind: "bundled"; packId: string; assetId: string; living?: boolean; relief?: boolean; section?:string } | { kind: "upload"; file: File } | { kind: "asset"; asset: Asset }) => {
       const campaignId = props.selectedCampaignId!;
       const editor = latestDraftRef.current;
       let map: MapRecord;
@@ -7389,7 +7397,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
       if (choice.kind === "bundled" && choice.living !== undefined && (choice.living !== sceneMap.view_3d || !!choice.relief !== !!sceneMap.view_relief)) {
         sceneMap = await api.patchSceneMap(sceneMap.id, { view_3d: choice.living, view_relief: !!choice.relief });
       }
-      return { scene, sceneMap, map, editor, createdScene, section:choice.kind==="bundled"?choice.section:undefined };
+      return { scene, sceneMap, map, editor, createdScene, section:choice.kind==="bundled"||choice.kind==="campaign"?choice.section:undefined };
     },
     onSuccess: (result) => {
       if (!result) return;
@@ -7763,7 +7771,8 @@ function MapScopeWidget(props: SharedWidgetProps) {
     <div className="map-widget">
       <div className="map-primary-actions">
         <div><strong>{selectedSceneMap?.view_3d && selectedAtlas ? `${selectedAtlas.title} · ${relief ? "Релеф" : atlasLevels}` : selectedSceneMap?.view_3d && selectedSceneMap.map.terrain === "obsidian-v1" ? "Обсидиановият двор" : word(selectedSceneMap?.map.name ?? "Карта за играта")}</strong><p className="muted" role="status">{screenStatus}</p></div>
-        {props.selectedCampaignId && (isJourney(selectedAtlas?.id)||selectedAtlas?.id===LAKE||selectedAtlas?.id===HOUSE||selectedAtlas?.id===DOWNFALL||tray.items.some(t=>t.cast_key)||tray.table.some(t=>t.cast_key)) && <Cast key={props.selectedCampaignId} campaign={props.selectedCampaignId} display={applyPlayerDisplayResult}/>}
+        {adventure && !packArea && <button onClick={()=>{const start=adventure.places[adventure.start];openBoard(start.board,start.shot)}}>Към приключението</button>}
+        {props.selectedCampaignId && (adventure||isJourney(selectedAtlas?.id)||selectedAtlas?.id===LAKE||selectedAtlas?.id===HOUSE||selectedAtlas?.id===DOWNFALL||tray.items.some(t=>t.cast_key)||tray.table.some(t=>t.cast_key)) && <Cast key={props.selectedCampaignId} campaign={props.selectedCampaignId} display={applyPlayerDisplayResult}/>}
         <button onClick={() => setMapPickerOpen((value) => !value)} aria-expanded={mapPickerOpen} disabled={chooseMap.isPending}>
           <Plus size={14} /> {selectedSceneMap ? "Смени карта" : "Добави карта"}
         </button>
@@ -7787,6 +7796,7 @@ function MapScopeWidget(props: SharedWidgetProps) {
         </button>
         {(gridDirty || playerSettingsDirty || tokenDirty) ? <span className="map-publish-note" role="status">Показва се последният записан вариант. Запазете промените, за да ги покажете.</span> : null}
       </div>
+      {packArea && props.selectedCampaignId && !selectedSceneMap?.view_3d && <PackBar area={packArea} campaign={props.selectedCampaignId} go={openBoard}/>}
       {advancedInterface ? <div className="map-controls">
         <label>
           <span>Map image asset</span>
@@ -7853,35 +7863,35 @@ function MapScopeWidget(props: SharedWidgetProps) {
       {mapPickerOpen || advancedInterface ? <div className="map-picker" aria-label="Избор на карта" aria-busy={chooseMap.isPending}>
         <AtlasPicker key={selectedBundledPackId} maps={bundledMapsQuery.data ?? []} disabled={chooseMap.isPending}
           onSelect={(map, living, relief) => startMapChoice({ kind: "bundled", packId: map.pack_id, assetId: map.id, living, relief })} />
-        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-journey-v1") && (
+        {!adventure && bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-journey-v1") && (
           <button type="button" className="downfall-feature" disabled={chooseMap.isPending}
             onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-journey-v1", assetId: "witchlight.carnival", living: true })}>
             <img src="/terrain/witchlight/witch-carnival-v1.jpg" alt="" />
             <span>Карнавалът „Вещерска светлина“ <small>Билетна каса · Призмир · Петте глави</small></span>
           </button>
         )}
-        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-journey-v1") && (
+        {!adventure && bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-journey-v1") && (
           <button type="button" className="downfall-feature" disabled={chooseMap.isPending}
             onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-journey-v1", assetId: "witchlight.farm", living: true })}>
             <img src="/terrain/witchlight/witch-farm-v1.jpg" alt="" />
             <span><strong>Стопанството на Мадрик</strong><small>Поръчението на вещера · Завръщане за наградата</small></span>
           </button>
         )}
-        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
+        {!adventure && bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
           <button type="button" className="downfall-feature" disabled={chooseMap.isPending}
             onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-v1", assetId: "witchlight.downfall.d4-d6", living: true })}>
             <img src="/terrain/downfall-v1/preview.jpg" alt="" />
             <span><strong>Даунфол · D4–D6</strong><small>Фабриката, мостът и беседката · 33 подвижни фигурки</small></span>
           </button>
         )}
-        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
+        {!adventure && bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
           <button type="button" className="downfall-feature lake-feature" disabled={chooseMap.isPending}
             onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-v1", assetId: "witchlight.downfall.lake", living: true })}>
             <img src="/terrain/downfall-v1/lake.jpg" alt="" />
             <span><strong>Даунфол · D1–D19</strong><small>Цялото езеро · 89 фигурки · четирите простора</small></span>
           </button>
         )}
-        {bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
+        {!adventure && bundledPacksQuery.data?.some((pack) => pack.id === "witchlight-v1") && (
           <button type="button" className="downfall-feature house-feature" disabled={chooseMap.isPending}
             onClick={() => startMapChoice({ kind: "bundled", packId: "witchlight-v1", assetId: "witchlight.downfall.cottage", living: true })}>
             <img src="/terrain/downfall-v1/cottage.jpg" alt="" />
@@ -8005,13 +8015,13 @@ function MapScopeWidget(props: SharedWidgetProps) {
       {previewPayload || advancedInterface ? <>
       {previewPayload && selectedSceneMap?.view_3d ? (
         <LivingMap
-          payload={{ ...previewPayload, terrain: relief ? selectedAtlas?.reliefId : selectedSceneMap.map.terrain,
+          payload={{ ...previewPayload, decor:adventureBoard?.decor, terrain: relief ? selectedAtlas?.reliefId : selectedSceneMap.map.terrain,
             tokens: renderTokensFromSceneTokens(tokensQuery.data?.tokens) }}
           edit={{
             look: (id, target) => visionRef.current?.aim(id, target),
             tray, campaignId: selectedSceneMap.campaign_id,
             initialSection: arrival?.id===selectedSceneMap.id ? arrival.section : undefined,
-            visit: (key, spot) => startMapChoice({
+            visit: packArea?openBoard:(key, spot) => startMapChoice({
               kind: "bundled", packId: key === "lake" || key === "house" ? "witchlight-v1" : "witchlight-journey-v1",
               assetId: key === "lake" ? "witchlight.downfall.lake" : key === "house" ? "witchlight.downfall.cottage" : "witchlight." + key,
               section: key === "lake" || key === "house" ? spot : "spot-" + spot, living: true
@@ -8021,7 +8031,9 @@ function MapScopeWidget(props: SharedWidgetProps) {
               const editor=latestDraftRef.current;
               const {campaign_id,id}=selectedSceneMap;
               const destination=selectedAtlas?.id===HOUSE?LAKE:HOUSE;
-              let map=sceneMapsQuery.data?.find(m=>m.map.terrain===destination)?.map;
+              const packTarget=adventureBoard?.passages[passage]?.target;
+              let map=packTarget ? mapsQuery.data?.find(m=>m.id===adventure?.maps[packTarget]) : sceneMapsQuery.data?.find(m=>m.map.terrain===destination)?.map;
+              if(packArea&&!map)return;
               if(!map){
                 const asset_id=destination===HOUSE?"witchlight.downfall.cottage":"witchlight.downfall.lake";
                 map=(await api.addBundledMapToCampaign(campaign_id,{pack_id:"witchlight-v1",asset_id})).map;

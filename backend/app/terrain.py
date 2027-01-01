@@ -5,12 +5,12 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.app import bavlorna, downfall, downfall_lake, witchlight
+from backend.app.legacy_boards import bavlorna, downfall, downfall_lake, witchlight, available
 from backend.app.api.errors import api_error
 from backend.app.atlas import compile_board
 from backend.app.db.models import CampaignMap, SceneMapToken
@@ -27,6 +27,7 @@ Miniature = Literal[
     "hat", "ooze", "pad", "flies", "wasps", "dragon", "frogs", "bavlorna", "charm", "lornling", "fallen", "gloam",
     "bird", "chef", "vulture", "satyr", "campestri", "wisp", "twig", "shadow", "mannequin", "skull",
 ]
+ModelId = Miniature | Annotated[str, Field(pattern=r"^piece-[a-f0-9]{64}$")]
 COURT = "obsidian-v1"
 TABLE = "table-v1"
 ROOT = Path(__file__).resolve().parents[2] / "bundled" / "terrain"
@@ -48,20 +49,21 @@ if len(BY_IMAGE) != len(BOARDS):
 RELIEF_PLANS = json.loads((ROOT / "atlas-v1" / "relief.json").read_text())
 RELIEF_IDS = {key: key.replace("rise-", "relief-", 1) for key in RELIEF_PLANS}
 RELIEFS = {RELIEF_IDS[k]: compile_relief(p, PLANS[k]) for k, p in RELIEF_PLANS.items()}
-DOWNFALL = {board.KIND: board for board in (downfall, downfall_lake, bavlorna)}
+DOWNFALL = {board.KIND: board for board in (downfall, downfall_lake, bavlorna) if available}
 JOURNEY = {board.KIND: board for board in witchlight.load()}
 DOWNFALL.update(JOURNEY)
 for key, board in DOWNFALL.items():
     BY_IMAGE[board.BOARD["source"], board.ART["image"]["width"], board.ART["image"]["height"]] = key
 # Existing campaigns keep the artwork they imported and share the current 3D board.
-BY_IMAGE["3fdd101458238af9ad7a0eb84857487d57b13a054fc64ec37a7158703873eb3a", 3400, 3000] = downfall_lake.KIND
-BY_IMAGE["007699cfc7c828340f84fea041dca6bc4cc5ba20db93e02d8629540ace22dedc", 1728, 3264] = bavlorna.KIND
-BY_IMAGE["8a5f3b6dab01ef8888a097d485931345f40123aa853de2818db9c037455e243d", 2240, 1088] = downfall.KIND
-BY_IMAGE["deac22b31079fcb35d7d55efb14d0a45b4d9ca776efd9575434f932efd405eae", 3400, 3000] = downfall_lake.KIND
-BY_IMAGE["f9b91c11f1b340b3b715f3b3a0a58d18694cff1c2695a3d5bab6036845d36dce", 1728, 3264] = bavlorna.KIND
-BY_IMAGE["e71c2e104e6d0876721d70bc378f9ac190cf27b6a5d15e8c7af1b5322cd21aec", 2240, 1088] = downfall.KIND
-BY_IMAGE["3334c633f25dc1083c6a0a531529cab5bcca790a82d5f02f72e611f2bc374054", 3400, 3000] = downfall_lake.KIND
-BY_IMAGE["2c9bcdf4138ad98a59fff2c05862bf3bca87c859d426f31768021311ec2f0284", 1728, 3264] = bavlorna.KIND
+if available:
+    BY_IMAGE["3fdd101458238af9ad7a0eb84857487d57b13a054fc64ec37a7158703873eb3a", 3400, 3000] = downfall_lake.KIND
+    BY_IMAGE["007699cfc7c828340f84fea041dca6bc4cc5ba20db93e02d8629540ace22dedc", 1728, 3264] = bavlorna.KIND
+    BY_IMAGE["8a5f3b6dab01ef8888a097d485931345f40123aa853de2818db9c037455e243d", 2240, 1088] = downfall.KIND
+    BY_IMAGE["deac22b31079fcb35d7d55efb14d0a45b4d9ca776efd9575434f932efd405eae", 3400, 3000] = downfall_lake.KIND
+    BY_IMAGE["f9b91c11f1b340b3b715f3b3a0a58d18694cff1c2695a3d5bab6036845d36dce", 1728, 3264] = bavlorna.KIND
+    BY_IMAGE["e71c2e104e6d0876721d70bc378f9ac190cf27b6a5d15e8c7af1b5322cd21aec", 2240, 1088] = downfall.KIND
+    BY_IMAGE["3334c633f25dc1083c6a0a531529cab5bcca790a82d5f02f72e611f2bc374054", 3400, 3000] = downfall_lake.KIND
+    BY_IMAGE["2c9bcdf4138ad98a59fff2c05862bf3bca87c859d426f31768021311ec2f0284", 1728, 3264] = bavlorna.KIND
 LAYOUTS = {**BOARDS, **RELIEFS, **{key: board.BOARD for key, board in DOWNFALL.items()}}
 SUPPORTS = {
     key: {(c["on"], c["x"], c["y"]): i for i, c in enumerate(b["cells"])}
@@ -114,6 +116,21 @@ def pixels(index: int, kind: str = COURT) -> tuple[float, float]:
             (grid["rows"] / 2 - c["y"]) * grid["pxPerCell"])
 
 
+def plan_support(kind,x,y,previous=None):
+    if not kind or not kind.startswith("pack-"):
+        return None
+    layout=LAYOUTS[kind]
+    g=layout['grid']
+    col=math.floor(x/g['pxPerCell'])+.5-g['cols']/2
+    row=g['rows']/2-math.floor(y/g['pxPerCell'])-.5
+    if (previous,col,row) in SUPPORTS[kind]:
+        return previous
+    matches=(c for c in layout['cells'] if c['x']==col and c['y']==row)
+    hit=max(matches,key=lambda c:c['z'],default=None)
+    if not hit:
+        raise api_error(422,'invalid_landing','Избери поле с опора.')
+    return hit['on']
+
 def cell_of(token: SceneMapToken, kind: str = COURT) -> int | None:
     # A legacy token is grounded on the courtyard. Never silently lift it onto a bridge.
     grid = LAYOUTS[kind]["grid"]
@@ -124,7 +141,7 @@ def cell_of(token: SceneMapToken, kind: str = COURT) -> int | None:
     if kind in OUTDOOR_CELLS:
         return OUTDOOR_CELLS[kind].get((x, y))
     support = token.surface or "court"
-    if support.startswith("relief-"):
+    if not kind.startswith("pack-") and support.startswith("relief-"):
         support = "court"
     return SUPPORTS[kind].get((support, x, y))
 

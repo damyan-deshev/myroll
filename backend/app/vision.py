@@ -517,9 +517,8 @@ def editor(scene, board, kind, tokens, fog, flat, context):
     }
 
 
-def landing(space, look, source):
-    # A 2D drag explicitly returns to ground. A 3D drag carries an authored
-    # surface. Interpret the resulting position in the audience's layout.
+def landing(space, look, source, previous=None):
+    # Preview the same support the editor will commit in either layout.
     if look.cell is not None:
         cells = terrain.LAYOUTS.get(source, {}).get("cells", [])
         if look.cell >= len(cells):
@@ -527,7 +526,7 @@ def landing(space, look, source):
         x, y = terrain.pixels(look.cell, source)
         surface = cells[look.cell]["on"]
     elif look.x is not None and look.y is not None:
-        x, y, surface = look.x, look.y, None
+        x, y, surface = look.x, look.y, terrain.plan_support(source, look.x, look.y, previous)
     else:
         raise api_error(422, "vision_cell", "Избери позиция.")
     return space.token_index(SimpleNamespace(x=x, y=y, surface=surface))
@@ -563,7 +562,7 @@ def projection(
             continue
         index = space.token_index(t)
         if look and t.id == look.token_id:
-            index = landing(space, look, source or kind)
+            index = landing(space, look, source or kind, t.surface)
         people[t.id] = (
             index,
             draft.actors[t.id] if draft else context.senses(t),

@@ -1,7 +1,8 @@
+import { PackBar } from "./Adventure";
 import { rooms, sites } from "./witchlight/guide";
 import { word, figureName } from "./witchlight/words";
 import { createPortal } from "react-dom";
-import { atlasEntry, DOWNFALL, LAKE, HOUSE, downfallPieces, isJourney, journey } from "./catalog";
+import { isPack, atlasEntry, DOWNFALL, LAKE, HOUSE, downfallPieces, isJourney, journey } from "./catalog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Camera, Expand, Minus, Pause, Play, Plus, RotateCcw, RotateCw, Shrink, Undo2 } from "lucide-react";
 import { ApiError } from "../../api";
@@ -74,7 +75,7 @@ export function LivingMap(props: Props) {
   const { payload } = props;
   return (
     <BoardView
-      key={[payload.scene_map_id, payload.terrain, payload.asset_id, !!props.edit].join("/")}
+      key={[payload.scene_map_id, payload.terrain, payload.asset_id, payload.decor?.join(","), !!props.edit].join("/")}
       {...props}
     />
   );
@@ -82,15 +83,18 @@ export function LivingMap(props: Props) {
 
 function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
   const entry = atlasEntry(payload.terrain);
+  const packed=isPack(payload.terrain);
   const area = isJourney(entry?.id) ? entry.id.slice(6, -3) : "";
   const book = journey[area];
   const lake = entry?.id === LAKE;
   const house = entry?.id === HOUSE;
   const downfall = entry?.id === DOWNFALL || lake;
   const [section, setSection] = useState(house ? "F1" : "lake");
+  const [canRoof,setCanRoof]=useState(false);
+  const [shots,setShots]=useState<string[]>([]);
   const [roofs, setRoofs] = useState(lake);
   const [group, setGroup] = useState("");
-  const layered = !!entry || payload.terrain === "obsidian-v1";
+  const layered = packed || !!entry || payload.terrain === "obsidian-v1";
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const board = useRef<Board | null>(null);
@@ -175,9 +179,9 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
       }
     };
     const stop = new AbortController();
-    const layout = entry
-      ? fetch("/api/terrain/" + entry.id, { signal: stop.signal }).then((response) => {
-          if (!response.ok) throw Error("Missing terrain " + entry.id);
+    const layout = entry || packed
+      ? fetch(packed ? "/api/boards/"+payload.terrain+(latest.current.edit?"":"?audience=true"):"/api/terrain/" + entry!.id, { signal: stop.signal }).then((response) => {
+          if (!response.ok) throw Error("Missing terrain " + payload.terrain);
           return response.json();
         })
       : undefined;
@@ -185,6 +189,8 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
       .then(([{ createBoard }, geometry]) => {
         if (closed || !canvas.current) return;
         const { payload, edit } = latest.current;
+        if (packed) setShots(geometry.realm.points.map((p:{id:string})=>p.id));
+        setCanRoof(Object.values(geometry?.pack?.effects?.layers??{}).includes("roof"));
         board.current = createBoard(
           canvas.current,
           payload,
@@ -237,7 +243,10 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
   useLayoutEffect(() => {
     board.current?.sync(payload, edit?.version);
   }, [payload, edit?.version]);
-  if (failed && payload.fog?.sight)
+  useEffect(()=>{
+    if(ready&&packed&&edit?.initialSection) board.current?.command(edit.initialSection as Action);
+  },[edit?.initialSection,ready,packed]);
+  if (failed && (packed||payload.fog?.sight))
     return <div className="map-unavailable" role="alert">3D изгледът е недостъпен. Покажи плана от екрана на водещия.</div>;
   if (failed)
     return (
@@ -340,7 +349,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
           role="status"
           className="living-cover"
           style={
-            layered && !payload.fog?.enabled && !((downfall || house || book) && !edit && !demo)
+            layered && !packed && !payload.fog?.enabled && !((downfall || house || book) && !edit && !demo)
               ? {
                   backgroundImage: `linear-gradient(#080b12aa,#080b12bb), url(${entry?.image ?? "/terrain/obsidian-v1/preview.jpg"})`
                 }
@@ -356,6 +365,11 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
             createPortal(
               <div className="flow-actions flow-display-actions projection-actions">
                 {shortcuts}
+                {packed && <select aria-label="Кадър на общия екран" value={section} onChange={event=>visit(event.target.value as Action)}>
+                  <option value="spot-all">Общо</option>
+                  {shots.map(id=><option key={id} value={"spot-"+id}>{id}</option>)}
+                </select>}
+                {packed && canRoof && <button aria-pressed={roofs} onClick={()=>command("roofs")}>Покриви</button>}
                 {!lake &&
                   downfall &&
                   (["D4", "D5", "D6"] as const).map((key) => (
@@ -472,6 +486,9 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                   {error || hint}
                 </div>
               )}
+              {packed && edit.campaignId && edit.visit && <PackBar campaign={edit.campaignId} area={payload.terrain!.slice(70)} section={section} go={edit.visit}
+                visit={shot=>visit(`spot-${shot}`)} roof={canRoof?()=>command("roofs"):undefined}
+                cross={passage=>{if(edit.version)void edit.cross?.(edit.version,passage)}}/>}
               {(book || lake || house) && edit.visit && edit.campaignId && (
                 <Journey
                   key={edit.campaignId + entry?.id}
@@ -619,7 +636,7 @@ function BoardView({ payload, edit, reconnecting, demo, remote }: Props) {
                       </span>
                     </button>
                   ))}
-                {layered && !book && edit.version && edit.tokens.length === 0 && (
+                {layered && !packed && !book && edit.version && edit.tokens.length === 0 && (
                   <button
                     className="living-add"
                     disabled={pending}

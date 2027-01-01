@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, RotateCcw, Swords, X } from "lucide-react";
 import { api } from "../../../api";
 import type { NpcProfile, SheetCommand } from "../../../types";
-import { canonical, cast, language, withNames } from "./words";
+import { canonical, portraitURL, cast, language, withNames } from "./words";
 import "./sheet.css";
 const stats = { cr: "CR", ac: "Броня", hp: "Живот", proficiency: "Владеене", speed: "Скорост" };
 const abilities = {
@@ -134,13 +134,13 @@ function Form({
       <header>
         <img
           src={
-            "/terrain/case/" + (cast[actor]?.sculpt ?? names.data?.extra_cast?.[actor] ?? "mask") + ".webp"
+            portraitURL(names.data?.actors?.[actor]?.sculpt ?? cast[actor]?.sculpt ?? names.data?.extra_cast?.[actor] ?? "mask")
           }
           alt=""
         />
         <div>
           <strong>{name}</strong>
-          <small>{canonical(actor) === name ? "Бойни данни" : canonical(actor)}</small>
+          <small>{canonical(actor,names.data?.actors) === name ? "Бойни данни" : canonical(actor,names.data?.actors)}</small>
         </div>
         <button
           type="button"
@@ -261,7 +261,7 @@ function Form({
                 <p key={k}>
                   <strong>{n}</strong>
                   {"\n"}
-                  {withNames(values[k] ?? saved.defaults[k] ?? "", names.data.names)}
+                  {withNames(values[k] ?? saved.defaults[k] ?? "", names.data.names,names.data.actors)}
                 </p>
               ))}
             </details>
@@ -366,7 +366,7 @@ export function NpcSheet({ campaign, actor, apply }: Props) {
                 apply={apply}
                 profile={sheet.data}
                 close={close}
-                name={names.data?.names[actor]?.at(-1) || canonical(actor)}
+                name={names.data?.names[actor]?.at(-1) || canonical(actor,names.data?.actors)}
               />
             ) : (
               <p>
@@ -398,9 +398,9 @@ export function CombatSheet({
     <div className="combat-sheet">
       <select aria-label="Персонаж от приключението" value={pick} onChange={(e) => set(e.target.value)}>
         <option value="">Персонаж от приключението…</option>
-        {[...Object.keys(names.data?.extra_cast ?? {}), ...actors].map((k) => (
+        {[...Object.keys(names.data?.extra_cast ?? {}), ...(names.data?.actors?Object.keys(names.data.actors):actors)].map((k) => (
           <option key={k} value={k}>
-            {names.data?.names[k]?.at(-1) || canonical(k)}
+            {names.data?.names[k]?.at(-1) || canonical(k,names.data?.actors)}
           </option>
         ))}
       </select>

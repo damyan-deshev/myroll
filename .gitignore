@@ -38,3 +38,6 @@ artifacts/playwright-results/
 
 # Local model weights and derived map embeddings
 data/map-search/
+
+# Adventure releases contain the GM’s private books and artwork
+*.myroll

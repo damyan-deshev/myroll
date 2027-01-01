@@ -10,6 +10,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from backend.app.adventure_import import MAX_ADVENTURE_UPLOAD_BYTES
 from backend.app.api.errors import install_error_handlers
 from backend.app.api.routes import router
+from backend.app.api.pack_routes import router as pack_router
 from backend.app.api.routes_llm import router as llm_router
 from backend.app.settings import Settings, get_settings
 from backend.app.api.llm.codex_runtime import register_settings as register_auth_storage_settings
@@ -139,5 +140,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(resolved.allowed_hosts))
     install_error_handlers(app)
     app.include_router(router)
+    app.include_router(pack_router)
     app.include_router(llm_router)
     return app

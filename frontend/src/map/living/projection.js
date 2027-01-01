@@ -2,7 +2,7 @@
 // Keep one local framing per tab during blackout or a temporary switch to 2D.
 let remembered;
 
-export function projectionLink(payload, read, apply) {
+export function projectionLink(payload, read, apply, maximum) {
   const key = ["myroll.projection.v1", payload.scene_map_id, payload.terrain].join("/");
   const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(key) : null;
   if (remembered?.key === key) apply(remembered.pose);
@@ -20,7 +20,7 @@ export function projectionLink(payload, read, apply) {
         !numbers.every(Number.isFinite) ||
         data.zoom < 0.38 ||
         data.zoom >
-          (payload.terrain?.startsWith("witch-") ? 21 : payload.terrain === "bavlorna-v1" ? 16 : 4.6)
+          (maximum ?? (payload.terrain?.startsWith("witch-") ? 21 : payload.terrain === "bavlorna-v1" ? 16 : 4.6))
       )
         return;
       if (frame === undefined) apply(data);

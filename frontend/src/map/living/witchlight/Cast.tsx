@@ -4,11 +4,11 @@ import { UsersRound, X } from "lucide-react";
 import { api } from "../../../api";
 import type { PlayerDisplayState } from "../../../types";
 import { journey } from "../catalog";
-import { canonical, cast, terms, word } from "./words";
+import { canonical as titleFor, cast, terms, word, portraitURL } from "./words";
 import { NpcSheet } from "./Sheet";
 import "./cast.css";
 
-const people = Object.keys(cast).sort((a, b) => canonical(a).localeCompare(canonical(b), "bg"));
+
 const where = (k: string) =>
   word(
     k === "downfall-lake" ? "Downfall" : k === "bavlorna" ? "Bavlorna’s Cottage" : (journey[k]?.title ?? k)
@@ -31,19 +31,22 @@ export function Cast({
   const queryClient = useQueryClient();
   const queryKey = ["party-names", campaign];
   const names = useQuery({ queryKey, queryFn: () => api.partyNames(campaign), enabled: open || !!actor });
+  const roster=names.data?.actors;
+  const canonical=(key:string)=>titleFor(key,roster);
+  const people=Object.keys(roster??cast).sort((a,b)=>canonical(a).localeCompare(canonical(b),"bg"));
   const entries = names.data?.names ?? {};
   const history = entries[focus] ?? [];
   const current = history.at(-1);
   const [draft, set] = useState("");
   const extras = names.data?.extra_cast ?? {};
   const versions = names.data?.version_titles ?? {};
-  const portrait = (k: string) => cast[k]?.sculpt ?? extras[k] ?? "mask";
-  const places = (k: string) => cast[k]?.places.map(where) ?? ["От предишната кампания"];
+  const portrait = (k: string) => roster?.[k]?.sculpt ?? cast[k]?.sculpt ?? extras[k] ?? "mask";
+  const places = (k: string) => roster?.[k]?.places ?? cast[k]?.places.map(where) ?? ["От предишната кампания"];
   const visible = [...Object.keys(extras), ...people].filter(
     (k) =>
       (!inPlay || entries[k]?.at(-1)) &&
       (!versioned || versions[k]?.length) &&
-      [k, ...(versions[k] ?? []), ...terms(k), ...(entries[k] ?? []), ...places(k)]
+      [k, ...(versions[k] ?? []), ...terms(k,roster), ...(entries[k] ?? []), ...places(k)]
         .join(" ")
         .toLowerCase()
         .includes(term.trim().toLowerCase())
@@ -137,7 +140,7 @@ export function Cast({
                           change.reset();
                         }}
                       >
-                        <img src={"/terrain/case/" + portrait(k) + ".webp"} alt="" loading="lazy" />
+                        <img src={portraitURL(portrait(k))} alt="" loading="lazy" />
                         <span>
                           {nick || canonical(k)}
                           <small>
@@ -158,7 +161,7 @@ export function Cast({
                         change.mutate(draft.trim() === canonical(focus) ? null : draft.trim());
                     }}
                   >
-                    <img src={"/terrain/case/" + portrait(focus) + ".webp"} alt="" />
+                    <img src={portraitURL(portrait(focus))} alt="" />
                     <strong>{canonical(focus)}</strong>
                     <small>{places(focus).join(" · ")}</small>
                     <label>
